@@ -13,6 +13,9 @@ export type { DaxColumnType, DaxFilter, DaxOptions, DaxQuery, DaxValue } from ".
 export { buildDataView, columnIndex, normalizeRef, bareName } from "./dataview";
 export { applyPersist, dropOverridden, rebaseObjects } from "./host";
 export { ROLES, VERSIONS } from "./_generated";
+// Skalengruppen der Notation (docs/notation.md, 4.2), auch für die CLI (applyNotation)
+export { scaleGroup, scaleDir, scaleUnit } from "../../scale/src/groups";
+export type { ScaleDir, ScaleInput, ScaleKey, ScaleObjects, ScaleVisual } from "../../scale/src/groups";
 export type {
     Bindings, MountOptions, QueryTable, SelectionKey, TooltipItem, VisualHandle, VisualKind, VisualObjects,
 } from "./types";

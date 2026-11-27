@@ -17,6 +17,9 @@ import { valueProblem } from "../../pbip/lib/pbir.mjs";
 import { zones as gridZones, inside, DWG_CHROME } from "../../layout/pixelgrid.mjs";
 import { installFonts } from "./fonts.mjs";
 import { PAGES_DAX, visibleFiltersOf, writeFabscanConfig } from "./fabscan.mjs";
+import { isNotationSpec, notationProblems } from "../../notation/lib/source.mjs";
+import { applyNotation } from "../../notation/lib/apply.mjs";
+import { loadCatalog } from "../../templates/lib/catalog.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DIST = path.resolve(HERE, "../../visuals/dist");
@@ -142,6 +145,8 @@ export function specProblems(spec) {
     if (spec.locale != null && (typeof spec.locale !== "string" || !LOCALE_RX.test(spec.locale))) {
         problems.push(`locale „${spec.locale}“ ist kein Gebietsschema wie de-DE oder en-US.`);
     }
+    // Notation (docs/notation.md, 2.3 und 2.4): specVersion, notation, pages[].notation, tiles[].measure
+    problems.push(...notationProblems(spec));
     if (!Array.isArray(spec.pages)) { problems.push("pages fehlt oder ist keine Liste."); return problems; }
     const shell = isShellSpec(spec);
     const ids = new Map();
@@ -317,8 +322,15 @@ export async function generateAppPages({ appDir, spec, connector, model: modelDi
     }
 
     checkSpec(spec);
+    // Notation (docs/notation.md, 2.5): Einheit, Titel und Skalengruppen kommen aus dem Modell; ohne Modell wären App
+    // und Bericht (pbip pages liest das Modell immer) verschieden
+    if (isNotationSpec(spec) && !modelDir) {
+        throw new Error("Die Spec hat eine Notation (specVersion 2 oder notation-Block): dwg app page braucht dann --model <X.SemanticModel> " +
+            "(Einheiten, Titel und Skalengruppen kommen aus den Formatstrings des Modells, wie im Power-BI-Bericht).");
+    }
     const { daxQuery, ROLES } = await import(pathToFileURL(path.join(DIST, "dwg-visuals.js")).href);
     const model = modelDir ? readModel(modelDir) : null;
+    if (isNotationSpec(spec)) { spec = applyNotation(spec, loadCatalog(), model).spec; }
     const problems = [];
     const notes = [];               // Hinweise ohne Abbruch (dynamischer Formatstring)
     const written = [];

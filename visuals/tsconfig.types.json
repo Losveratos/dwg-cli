@@ -8,7 +8,7 @@
     "declaration": true,
     "emitDeclarationOnly": true,
     "outDir": "dist/types",
-    "rootDir": "src",
+    "rootDir": "..",
     "skipLibCheck": true,
     "resolveJsonModule": true,
     "paths": {

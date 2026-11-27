@@ -21,6 +21,8 @@ import { createEngine } from "../../app/test/minidax.mjs";
 import { readModel } from "../lib/tmdl.mjs";
 import { modelDirOf, VISUAL_KINDS } from "../lib/report.mjs";
 import { tileFormats } from "../../app/lib/app.mjs";
+import { applyNotation } from "../../notation/lib/apply.mjs";
+import { loadCatalog } from "../../templates/lib/catalog.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DWG = path.resolve(HERE, "../..");
@@ -91,7 +93,8 @@ function containerBox(vco = {}) {
 // ---------------------------------------------------------------- Kacheln einsammeln
 const jobs = [];
 if (APP_MODE) {
-    const spec = readJson(SPEC);
+    // Objekte nach applyNotation, wie generateAppPages sie in die Seiten-Spec schreibt (ohne Notation dieselbe Spec)
+    const spec = applyNotation(readJson(SPEC), loadCatalog(), model).spec;
     const slicerDefaults = (spec.slicers ?? []).filter(s => s.default?.length).map(s => ({ column: s.column, values: s.default }));
     for (const page of spec.pages) {
         if (ONLY && !ONLY.has(page.template)) { continue; }

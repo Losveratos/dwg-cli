@@ -195,6 +195,8 @@ export function addPages(reportDir, spec) {
     needReport(reportDir);
     checkSpec(spec);
     const model = readModel(modelDirOf(reportDir));
+    // Notation (docs/notation.md, 2.5): dieselben objects wie in der App; das App-Feld scale ignoriert der Bericht
+    if (isNotationSpec(spec)) { spec = applyNotation(spec, loadCatalog(), model).spec; }
     const typeProblems = valueProblems(spec, model);
     if (typeProblems.length) { throw new Error(`Werte passen nicht zum Datentyp der Spalte:\n  ${typeProblems.join("\n  ")}`); }
     const visuals = registeredVisuals(reportDir);
