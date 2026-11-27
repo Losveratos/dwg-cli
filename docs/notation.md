@@ -492,8 +492,8 @@ Durchgang 1 (ohne Injektion, bzw. mit expliziten Werten):
   s_k = L_k / D_k                         // px je Einheit, so wie die Kachel es von sich aus zeichnet
 Zielmaßstab:
   s(G) = min über k von s_k               // die Kachel, die am meisten Platz braucht, gibt den Maßstab vor
-  Kacheln mit explizitem fixedMax oder capOverflow: ihr s_k ist fest; s(G) muss ≤ allen festen s_k sein,
-  sonst SCALE_MIXED Fall 5
+  Kacheln mit explizitem fixedMax oder capOverflow: ihr s_k ist fest und zählt im Minimum mit; ist ein festes
+  s_k > s(G), braucht eine andere Kachel mehr Platz: SCALE_MIXED Fall 5
 Durchgang 2:
   für jede Kachel ohne expliziten Wert: fixedMax_k = L_k / s(G), fixedVarMax_k = L∆_k / s(G)
 Prüfung:
@@ -568,7 +568,7 @@ Weitere Regeln:
 |---|---|
 | Negative Werte | Keines der Visuals hat ein `fixedMin`. Die Domain beginnt bei min(0, Daten); bei unterschiedlichen Minima stimmt der Maßstab trotz Injektion nicht. Die Messung erkennt es (Fall 6), Fußnote „Skala nicht gleich (negative Werte)“. Visual-Lücke K2. |
 | Ausreißer | `measure.scaleGroup: false` (Kachel aus der Gruppe) oder `scale.capOverflow` (Kappung mit Doppelstrich, CH 4.4, die Kachel zählt als fest). P&L kappt im Standard nur Pins (`capPins` an, `capBars` aus). |
-| Lupe im Visual | ChartKitchen vergrößert zu kleine Δ um einen runden Faktor („ΔPY ×4“). Gleiches s(G) und gleiche Δ-Länge ergeben den gleichen Faktor; geprüft in `scale-e2e`. |
+| Lupe im Visual | ChartKitchen vergrößert zu kleine Δ um einen runden Faktor („ΔPY ×4“). Der Faktor hängt an der Länge des Δ-Panels, nicht an s(G): Kacheln mit großen und kleinen Δ behalten auch bei gleichem s(G) verschiedene Faktoren. Bekannte Grenze, die Rechnung gleicht das nicht an; die Prüfung meldet Fall 6 „Lupe ungleich“, geprüft in `scale-e2e`. |
 | Persistierte Werte | `rebaseObjects` legt das Protokoll über die Spec-Objekte (`host.ts:172`). P&L-Templates schreiben `numbers` per Merge (P&L AGENT-GUIDE, Falle 1); im Quellstand 536970c schreibt kein Template `fixedMax`/`fixedVarMax`. 1.1 entfernt die Skalenschlüssel vor dem Speichern, ein Test sichert beides ab. |
 | Leere Daten | Kachel ohne Zeilen meldet keine Domain und trägt nichts bei; Gruppe ohne Werte bekommt keine Injektion. |
 | Einheit gleich, Größenordnung verschieden | `scaling` ist Notation, nicht Skala: Gruppen bilden sich über die Einheit, die Berichtseinheit der Seite gilt für alle (`DIGITS` meldet Ausreißer). |

@@ -51,9 +51,12 @@ export interface ScaleMeasure {
 
 export const SCALE_SELECTOR = '[data-icd="scale"]';
 
+/** Nur Dezimalzahlen mit Punkt (auch mit Exponent wie aus Number#toString); Komma, 0x…, 0b…, Infinity ergeben null */
+const DECIMAL = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/;
 const num = (s: string | null): number | null => {
-    if (s == null || s.trim() === "") { return null; }
-    const v = Number(s.trim());
+    const t = s?.trim() ?? "";
+    if (!DECIMAL.test(t)) { return null; }
+    const v = Number(t);
     return Number.isFinite(v) ? v : null;
 };
 const text = (s: string | null): string | null => (s == null || s.trim() === "" ? null : s.trim());
