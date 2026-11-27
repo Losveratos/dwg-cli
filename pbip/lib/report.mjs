@@ -120,7 +120,7 @@ function frameVisuals(spec, page, model, zFrom) {
     const stack = slicerStack(L, (spec.slicers ?? []).length);
     const add = json => out.push({ name: json.name, json });
     const title = [{ text: pageLabel(page), size: 14, color: "#1F2328", bold: true }];
-    if (page.group) { title.push({ text: `   ${page.group}`, size: 9, color: "#C25A2D", bold: true }); }
+    if (page.group) { title.push({ text: `   ${page.group}`, size: 9, color: "#A84A22", bold: true }); }
     const paragraphs = [{ runs: title }];
     if (page.description) { paragraphs.push({ text: page.description, size: 10, color: "#5F6368" }); }
     add(textbox({ name: newName(), rect: [L.m0, header.y, header.w - 2 * L.m0, header.h], z: zFrom, tabOrder: zFrom, paragraphs }));
@@ -220,7 +220,7 @@ export function addPages(reportDir, spec) {
         }
         const reused = Boolean(pageId);
         pageId ??= newName();
-        const filters = (page.filters ?? []).map(f => categoricalFilter(resolveField(model, f.column, "Grouping"), f.values));
+        const filters = (page.filters ?? []).map(f => categoricalFilter(resolveField(model, f.column, "Grouping"), f.values, f.label));
 
         page.tiles.forEach((tile, i) => {
             const prefix = VISUAL_KINDS[tile.visual];
@@ -269,7 +269,7 @@ export function addPages(reportDir, spec) {
                 objs: objects(tile.objects),
                 title: tile.title,
                 subtitle: tile.subtitle,
-                filters: (tile.filters ?? []).map(f => categoricalFilter(resolveField(model, f.column, "Grouping"), f.values)),
+                filters: (tile.filters ?? []).map(f => categoricalFilter(resolveField(model, f.column, "Grouping"), f.values, f.label)),
             }));
         });
 

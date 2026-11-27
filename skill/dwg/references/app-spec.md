@@ -11,8 +11,8 @@ Navigation `specs/showcase.json` (Abschnitt „App-Rahmen“ unten).
   "pages": [{
     "name": "Übersicht",
     "width": 1920, "height": 1080,
-    "background": "#F4F4F1",
-    "filters": [{ "column": "'Calender'[Year]", "values": [2026] }],
+    "background": "#EDECE7",
+    "filters": [{ "column": "'Calender'[Year]", "label": "Year", "values": [2026] }],
     "tiles": [{
       "id": "umsatz",
       "visual": "chartkitchen",
@@ -36,7 +36,7 @@ Navigation `specs/showcase.json` (Abschnitt „App-Rahmen“ unten).
 | Feld | Bedeutung |
 | --- | --- |
 | `pages[].width/height` | Seitengröße in Pixeln wie in Power BI; die App skaliert auf die Breite, unter 900 px stapelt sie |
-| `pages[].filters` | feste Seitenfilter (`TREATAS` in der App, Seitenfilter in Power BI). Die App zeigt feste Filter als nicht klickbare Chips im Seitenkopf. Für wählbare Zeiträume besser ein Slicer mit `default`; `dwg check` weist auf feste Jahres-, Monats- und Datumswerte hin |
+| `pages[].filters` | feste Seitenfilter (`TREATAS` in der App, Seitenfilter in Power BI). Die App zeigt feste Filter als nicht klickbare Chips im Seitenkopf. Für wählbare Zeiträume besser ein Slicer mit `default`; `dwg check` weist auf feste Jahres-, Monats- und Datumswerte hin. Optional `label`: Beschriftung im Chip und auf der Filterkarte in Power BI (Standard: Spaltenname, z. B. für englische Apps auf einem deutschen Modell) |
 | `tiles[].visual` | `chartkitchen` oder `pnl` |
 | `tiles[].rect` | `[x, y, Breite, Höhe]` in Seitenpixeln |
 | `tiles[].bindings` | Rolle → Feld. Spalten immer mit Tabelle: `'Tabelle'[Spalte]`. Kennzahlen: Modell-Measure `'Tabelle'[Measure]` (Pflicht für Power BI) oder ein DAX-Ausdruck (nur App) |

@@ -50,7 +50,7 @@ export interface DwgTileColors {
   accentSoft: string;
 }
 const TILE_COLORS: Record<'light' | 'dark', DwgTileColors> = {
-  light: { surface: '#ffffff', panel: '#fbfaf7', border: '#e1dfd6', text: '#1f2328', muted: '#5f6368', accent: '#c25a2d', accentSoft: 'rgba(194, 90, 45, 0.10)' },
+  light: { surface: '#ffffff', panel: '#fbfaf7', border: '#d9d6cc', text: '#1f2328', muted: '#5f6368', accent: '#a84a22', accentSoft: 'rgba(168, 74, 34, 0.10)' },
   dark: { surface: '#16191d', panel: '#14171a', border: '#2c3138', text: '#e8eaed', muted: '#9aa0a6', accent: '#d9774b', accentSoft: 'rgba(217, 119, 75, 0.16)' },
 };
 

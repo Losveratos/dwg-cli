@@ -249,7 +249,7 @@ export function fixedFilterChips(page: DwgPageSpec, lang: DwgLang = 'de', locale
     const key = `${column}|${f.values.map((v) => valueKey(filterValue(v, type), type)).join('|')}`;
     const parts = splitColumn(column);
     const chip = chips.get(key) ?? {
-      label: parts ? parts[1] : column,
+      label: f.label?.trim() || (parts ? parts[1] : column),
       values: fixedValuesText(f.values.map((v) => filterValue(v, type)), lang, locale),
       column,
       tiles: [],

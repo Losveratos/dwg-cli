@@ -59,7 +59,16 @@ import { DwgPage, FixedFilterChips } from './DwgPage';
 
 const FONT = "'Geist', 'Segoe UI', system-ui, sans-serif";
 
-/** Ruhige Flächen, ein Akzent (Daten-WG). Dunkel passend zum Visual-Hintergrund #16191d. */
+/**
+ * Dezenter Schatten der Kacheln (hell): hebt die weißen Kacheln vom Seitengrund ab. Power BI zeichnet denselben Schatten
+ * (pbip/lib/pbir.mjs TILE_FRAME.shadow: Farbe #1F2328, 90 % transparent, Abstand 1, Unschärfe 6).
+ */
+const TILE_SHADOW = '0 1px 6px rgba(31, 35, 40, 0.10)';
+
+/**
+ * Ruhige Flächen, ein Akzent (Daten-WG). Hell: warmer, leicht grauer Seitengrund #edece7, weiße Kacheln mit Rand #d9d6cc
+ * und Schatten, wie der Power-BI-Bericht (TILE_FRAME, Seitenhintergrund der Spec). Dunkel passend zum Visual-Hintergrund #16191d.
+ */
 function palette(isDark: boolean) {
   return isDark
     ? {
@@ -72,17 +81,19 @@ function palette(isDark: boolean) {
         accent: '#d9774b',
         accentSoft: 'rgba(217, 119, 75, 0.16)',
         onAccent: '#14171a',
+        tileShadow: 'none',
       }
     : {
-        bg: '#f4f4f1',
+        bg: '#edece7',
         surface: '#ffffff',
         panel: '#fbfaf7',
-        border: '#e1dfd6',
+        border: '#d9d6cc',
         text: '#1f2328',
         muted: '#5f6368',
-        accent: '#c25a2d',
-        accentSoft: 'rgba(194, 90, 45, 0.10)',
+        accent: '#a84a22',
+        accentSoft: 'rgba(168, 74, 34, 0.10)',
         onAccent: '#ffffff',
+        tileShadow: TILE_SHADOW,
       };
 }
 type Palette = ReturnType<typeof palette>;
@@ -1176,12 +1187,12 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
                 loc={loc}
                 style={
                   scaled && z?.filter
-                    ? { ...px(z.filter), padding: m, background: c.panel, borderRight: `1px solid ${c.border}`, overflowY: 'auto' }
+                    ? { ...px(z.filter), padding: m, background: c.bg, borderRight: `1px solid ${c.border}`, overflowY: 'auto' }
                     : {
                         gridColumn: '1',
                         gridRow: narrow ? '1' : '1 / span 2',
                         padding: 20,
-                        background: c.panel,
+                        background: c.bg,
                         borderRight: narrow ? 'none' : `1px solid ${c.border}`,
                         borderBottom: narrow ? `1px solid ${c.border}` : 'none',
                       }
@@ -1219,8 +1230,8 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
                 }
                 tileStyle={
                   scaled
-                    ? { background: c.surface, border: `1px solid ${c.border}`, borderRadius: Math.round(6 * k), padding: Math.round(6 * k), pointerEvents: 'auto' }
-                    : { background: c.surface, border: `1px solid ${c.border}`, borderRadius: 8, padding: 8 }
+                    ? { background: c.surface, border: `1px solid ${c.border}`, borderRadius: Math.round(6 * k), padding: Math.round(6 * k), boxShadow: c.tileShadow, pointerEvents: 'auto' }
+                    : { background: c.surface, border: `1px solid ${c.border}`, borderRadius: 8, padding: 8, boxShadow: c.tileShadow }
                 }
               />
             </div>

@@ -107,6 +107,8 @@ npm run test:all
 | `objects` | DataView `metadata.objects` | `visual.objects` als Literale |
 | `filters` (Seite) | TREATAS in jeder Abfrage | Seitenfilter im Filterbereich |
 | `filters` (Kachel) | TREATAS nur in dieser Abfrage | Visual-Filter |
+| `filters[].label` | Beschriftung des festen Filter-Chips (Standard: Spaltenname) | Anzeigename der Filterkarte |
+| `pages[].background` | nicht genutzt: die Shell malt ihren Seitengrund #EDECE7, Kacheln weiß mit Rand #D9D6CC und Schatten | Seitenhintergrund; Kachelrahmen wie in der App (`TILE_FRAME` in `pbip/lib/pbir.mjs`) |
 | Klick in einer Kachel | TREATAS für die anderen Kacheln, Filter-Chip | Querfilter von Power BI |
 | `sortBy` | ORDER BY | nur Prüfung: „Nach Spalte sortieren" muss im Modell stehen |
 | `formats` (Kachel) | Formatstring je Measure-Rolle (`[actual]`); ohne Eintrag gilt mit `--model` der Formatstring des Measures aus dem TMDL | Formatstring des Measures im Modell |
@@ -283,7 +285,7 @@ Hinweise, am Ende „n Seiten, m Kacheln, k Probleme, h Hinweise“. Exit 1 bei 
 `--json` liefert `{ pages, tiles, problems, warnings }`. Geprüft wird:
 - *Aufbau* (`checkSpec`): `pages` und `tiles` sind Listen, jede Seite hat einen `name`, jede Kachel eine `id` (je Seite
   eindeutig), ein `visual` aus `chartkitchen` oder `pnl` (genau so klein geschrieben) und `bindings` als Objekt;
-  `filters` auf Seite und Kachel sind Listen von `{ "column": "'T'[Spalte]", "values": [mindestens ein Wert] }`; dazu
+  `filters` auf Seite und Kachel sind Listen von `{ "column": "'T'[Spalte]", "values": [mindestens ein Wert], "label"?: Text }`; dazu
   Slicer, Auflösung, Seitenkennungen und `rect` im Inhaltsbereich.
 - *Rollen und Bindungen* je Kachel mit `daxQuery` aus dem Adapter, derselbe Aufruf wie in `dwg app page`, nur ohne zu
   schreiben: unbekannte Rollen, falsche Anzahl Felder, ungültige Spaltenreferenzen.
