@@ -1,6 +1,8 @@
 // VARIANCE_SIGN: Kosten werden wie Erlöse gewertet (docs/notation.md, 3.2).
 // ChartKitchen: Kennzahl mit Kostentoken im Namen, aber weder measure.good noch chart.invert noch invertList.
-// P&L: Kostenzeile (good down) ohne gebundene Rolle varianceInvert. Ein ausdrückliches chart.invert: false gilt als
+// P&L: ohne gebundene Rolle varianceInvert wertet das Visual jede Zeile gleich (nur die Rolle kehrt um, keine
+// Eigenschaft), außer measure.good ist ausdrücklich up oder neutral. Kacheln ohne Vergleich (nur actual gebunden)
+// haben keine Abweichung und bleiben ohne Befund. Ein ausdrückliches chart.invert: false gilt als
 // gewollt und gehört zu NOTATION_OVERRIDE. Mit ausdrücklichem measure.good setzt applyNotation invert selbst.
 import { effectiveObjects } from "../../../notation/lib/apply.mjs";
 
@@ -20,6 +22,8 @@ export default {
             const name = row.measure.name ?? "die Kennzahl";
             if (row.visual === "chartkitchen") {
                 if (row.measure.source?.good !== "name" || row.measure.good !== "down") { continue; }
+                const b = isObj(tile.bindings) ? tile.bindings : {};
+                if (!b.previousYear && !b.plan && !b.forecast) { continue; }
                 // Template, Notation und explizite Objekte zusammen: invert und invertList aus jeder Quelle zählen
                 const eff = effectiveObjects(ctx.catalog, ctx.applied.spec.pages[row.page].tiles[row.tile]);
                 const chart = isObj(eff.chart) ? eff.chart : {};
@@ -36,12 +40,12 @@ export default {
                         : [{ op: "add", path: ctx.ptr.tile(row.page, row.tile, "measure"), value: { good: "down" } }],
                 });
             } else if (row.visual === "pnl") {
-                if (row.measure.good !== "down") { continue; }
                 if (tile.bindings?.varianceInvert) { continue; }
+                if (row.measure.source?.good === "measure" && row.measure.good !== "down") { continue; }
                 out.push({
                     ...where,
-                    text: `Die GuV-Kachel wertet Kosten (good down), hat aber keine Rolle varianceInvert gebunden: Abweichungen von Kostenzeilen färben falsch.`,
-                    hint: `Im Kontenplan die Spalte VarianceInvert pflegen und sie in bindings.varianceInvert binden. Das P&L-Visual kennt keine Eigenschaft dafür, ein Patch ist nicht möglich.`,
+                    text: `Die GuV-Kachel hat keine Rolle varianceInvert gebunden: Alle Zeilen werden gleich gewertet, Kostenzeilen färben bei einem Anstieg grün.`,
+                    hint: `Im Kontenplan die Spalte VarianceInvert pflegen und sie in bindings.varianceInvert binden. Das P&L-Visual kennt keine Eigenschaft dafür, ein Patch ist nicht möglich. Enthält die Kachel keine Kosten, measure.good ausdrücklich auf "up" oder "neutral" setzen.`,
                     patch: null,
                 });
             }

@@ -26,7 +26,8 @@
           ],
           "bindings": {
             "category": "'Calender'[Month Name Short]",
-            "actual": "'Sales Demo'[Kosten]"
+            "actual": "'Sales Demo'[Kosten]",
+            "plan": "'Sales Demo'[PL]"
           },
           "objects": {
             "chart": {

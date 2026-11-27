@@ -1,0 +1,87 @@
+{
+  "name": "Regeltest",
+  "specVersion": 2,
+  "notation": {},
+  "pages": [
+    {
+      "name": "Kosten",
+      "width": 1920,
+      "height": 900,
+      "background": "#F4F4F1",
+      "filters": [
+        {
+          "column": "'Calender'[Year]",
+          "values": [
+            2026
+          ]
+        }
+      ],
+      "tiles": [
+        {
+          "id": "a",
+          "visual": "chartkitchen",
+          "rect": [
+            340,
+            130,
+            900,
+            400
+          ],
+          "bindings": {
+            "category": "'Calender'[Month Name Short]",
+            "actual": "'Sales Demo'[Umsatz]",
+            "plan": "'Sales Demo'[PL]"
+          },
+          "objects": {
+            "chart": {
+              "orientation": "columns"
+            },
+            "ibcsTitle": {
+              "kpi": "Umsatz",
+              "period": "2026"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Zweite",
+      "width": 1920,
+      "height": 900,
+      "background": "#F4F4F1",
+      "filters": [
+        {
+          "column": "'Calender'[Year]",
+          "values": [
+            2026
+          ]
+        }
+      ],
+      "tiles": [
+        {
+          "id": "b",
+          "visual": "chartkitchen",
+          "rect": [
+            340,
+            130,
+            900,
+            400
+          ],
+          "bindings": {
+            "category": "'Calender'[Month Name Short]",
+            "actual": "'Sales Demo'[Umsatz]",
+            "plan": "'Sales Demo'[PL]"
+          },
+          "objects": {
+            "chart": {
+              "orientation": "columns"
+            },
+            "ibcsTitle": {
+              "kpi": "Umsatz",
+              "period": "2026"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
