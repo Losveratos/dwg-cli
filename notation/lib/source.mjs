@@ -52,6 +52,8 @@ export const SCALE_MODES = ["page", "off"];
 export const MEASURE_FIELDS = ["unit", "kind", "good", "scaleGroup"];
 export const KINDS = ["flow", "stock", "ratio"];
 export const GOODS = ["up", "down", "neutral"];
+/** Szenarien mit Hausbegriff im Visual (labels.labelAc … labelFc, beide Visuals) */
+export const TERM_SCENARIOS = ["AC", "PY", "PL", "FC"];
 
 const HEX_RX = /^#[0-9a-fA-F]{6}$/;
 const CODE_RX = /^[A-Z][A-Z0-9_]*$/;
@@ -73,6 +75,8 @@ function blockProblems(n, at, notation) {
         else {
             for (const [k, v] of Object.entries(n.terms)) {
                 if (!notation.scenarios[k]) { problems.push(`${at}: terms.${k}: Szenario gibt es nicht (${Object.keys(notation.scenarios).join(", ")}).`); }
+                // Benchmark hat in keinem Visual eine Eigenschaft für den Hausbegriff (nur labelAc, labelPy, labelPl, labelFc)
+                else if (!TERM_SCENARIOS.includes(k)) { problems.push(`${at}: terms.${k}: dafür gibt es im Visual keinen Hausbegriff (nur ${TERM_SCENARIOS.join(", ")}).`); }
                 else if (typeof v !== "string" || !v.trim()) { problems.push(`${at}: terms.${k} muss ein Text sein.`); }
             }
         }
@@ -163,7 +167,8 @@ export function resolveNotation(spec, pageIndex = null) {
     const own = isObject(spec?.notation) ? spec.notation : {};
     const page = pageIndex != null && Array.isArray(spec?.pages) ? spec.pages[pageIndex] : null;
     const pn = isObject(page?.notation) ? page.notation : {};
-    const pick = key => (pn[key] !== undefined ? pn[key] : own[key] !== undefined ? own[key] : undefined);
+    // ungültige Werte (meldet notationProblems) zählen als nicht gesetzt, auch bei direktem Aufruf ohne checkSpec
+    const pick = (key, valid) => [pn[key], own[key]].find(v => v !== undefined && valid(v));
     const terms = Object.fromEntries(Object.entries(base.scenarios).map(([k, v]) => [k, v.label]));
     for (const src of [own.terms, pn.terms]) {
         for (const [k, v] of Object.entries(isObject(src) ? src : {})) {
@@ -171,12 +176,14 @@ export function resolveNotation(spec, pageIndex = null) {
         }
     }
     const houseColors = {};
+    const okPreset = v => typeof v === "string" && Object.hasOwn(base.colors.presets, v);
+    const okHex = v => typeof v === "string" && HEX_RX.test(v);
     for (const src of [own.colors, pn.colors]) {
         if (!isObject(src)) { continue; }
         // ein Preset der Seite ersetzt Hex-Farben der Spec und umgekehrt (eine Quelle je Ebene)
-        if (src.preset !== undefined) { delete houseColors.good; delete houseColors.bad; houseColors.preset = src.preset; }
-        if (src.good !== undefined || src.bad !== undefined) { delete houseColors.preset; }
-        for (const k of ["good", "bad"]) { if (src[k] !== undefined) { houseColors[k] = src[k]; } }
+        if (okPreset(src.preset)) { delete houseColors.good; delete houseColors.bad; houseColors.preset = src.preset; }
+        if (okHex(src.good) || okHex(src.bad)) { delete houseColors.preset; }
+        for (const k of ["good", "bad"]) { if (okHex(src[k])) { houseColors[k] = src[k]; } }
     }
     const colors = JSON.parse(JSON.stringify(base.colors));
     const preset = houseColors.preset ? base.colors.presets[houseColors.preset] : null;
@@ -190,11 +197,11 @@ export function resolveNotation(spec, pageIndex = null) {
         ...JSON.parse(JSON.stringify(base)),
         colors,
         houseColors,
-        entity: typeof pick("entity") === "string" && pick("entity").trim() ? pick("entity").trim() : null,
-        currency: typeof pick("currency") === "string" && pick("currency") ? pick("currency") : null,
+        entity: pick("entity", v => typeof v === "string" && v.trim() !== "")?.trim() ?? null,
+        currency: pick("currency", v => typeof v === "string" && /^[A-Z]{3}$/.test(v)) ?? null,
         terms,
-        scaling: pick("scaling") ?? "auto",
-        scale: pick("scale") ?? "page",
+        scaling: pick("scaling", v => SCALING.includes(v)) ?? "auto",
+        scale: pick("scale", v => SCALE_MODES.includes(v)) ?? "page",
         waive,
     };
 }

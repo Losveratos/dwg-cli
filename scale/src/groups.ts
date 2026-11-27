@@ -26,7 +26,7 @@ export interface ScaleInput {
 export interface ScaleKey {
     /** `unit|dir|scaleGroup`, null = keine Gruppe (Einheit unbekannt, keine Richtung, ausgenommen) */
     group: string | null;
-    /** angezeigte Einheit (100 %-Anteile, Index und Mittelwert weichen von der Kennzahl ab) */
+    /** angezeigte Einheit als Schlüssel (share%, index, mean:<Einheit> weichen von der Kennzahl ab) */
     unit: string | null;
     dir: ScaleDir | null;
 }
@@ -34,18 +34,26 @@ export interface ScaleKey {
 /** Templates der P&L-Berichtsreihe 12 mit Δ-Balken je Zeile */
 const PNL_BAR_TEMPLATES = new Set(["12A", "12G", "12H"]);
 
-const get = (o: ScaleObjects | undefined, obj: string, prop: string): unknown => o?.[obj]?.[prop];
+const get = (o: ScaleObjects | undefined, obj: string, prop: string): unknown => {
+    const x = o?.[obj];
+    return x != null && typeof x === "object" ? (x as Record<string, unknown>)[prop] : undefined;
+};
+const bound = (v: unknown): boolean => (Array.isArray(v) ? v.length > 0 : typeof v === "string" && v !== "");
 
 /**
- * Angezeigte Einheit: `chart.stackNormalize = pct100` zeigt Anteile, `chart.lineIndex = base100` einen Index,
- * `chart.multiplesAgg = mean` den Mittelwert; diese Kacheln bilden keine Gruppe mit der Kennzahl selbst.
+ * Angezeigte Einheit als sprachneutraler Schlüssel (die Beschriftung kommt mit dem Seitenkopf, Paket 2.6):
+ *   `chart.stackNormalize = pct100` → `share%`, `chart.lineIndex = base100` → `index`, `chart.multiplesAgg = mean` bei
+ *   gebundenen Small Multiples → `mean:<Einheit>`; sonst die Einheit der Kennzahl.
+ * 100 %-Anteile bilden bewusst eine eigene Gruppe, auch neben Quoten in %: ihre Achse reicht je Kategorie immer bis
+ * 100 %, sie zeigt Anteile und keine Größe der Kennzahl; mit einer Margen-Kachel in einer Gruppe bekäme die Marge eine
+ * 100 %-Achse (oder die Anteile eine gestauchte), beides verfälscht.
  */
-export function scaleUnit(visual: string, objects: ScaleObjects | undefined, unit: string | null): string | null {
+export function scaleUnit(visual: string, objects: ScaleObjects | undefined, unit: string | null, bindings?: Record<string, unknown>): string | null {
     if (!unit) { return null; }
     if (visual !== "chartkitchen") { return unit; }
-    if (get(objects, "chart", "stackNormalize") === "pct100") { return "Anteil %"; }
-    if (get(objects, "chart", "lineIndex") === "base100") { return "Index"; }
-    if (get(objects, "chart", "multiplesAgg") === "mean") { return `Ø ${unit}`; }
+    if (get(objects, "chart", "stackNormalize") === "pct100") { return "share%"; }
+    if (get(objects, "chart", "lineIndex") === "base100") { return "index"; }
+    if (get(objects, "chart", "multiplesAgg") === "mean" && bound(bindings?.multiples)) { return `mean:${unit}`; }
     return unit;
 }
 
@@ -53,12 +61,13 @@ export function scaleUnit(visual: string, objects: ScaleObjects | undefined, uni
  * Richtung der Wertachse aus den wirksamen Objekten, null = keine Gruppe.
  *   v: columns (Standard), line, waterfall, intwaterfall, stockflow, pareto, catbridge mit Säulen
  *   h: bars, dumbbell, catbridge mit Balken, ChartKitchen table/pnl mit Δ-Balken, P&L 12A/12G/12H und P&L mit Δ-Balken
- *   null: cards (eigene Skala über cardSameScale), scatter (zwei Achsen), slope, catbridge mit bridgeOrientation auto
- *   (das Visual wählt erst beim Zeichnen), P&L ohne Balken und die Baumansicht
+ *   null: cards (eigene Skala über cardSameScale), scatter (zwei Achsen), slope, P&L ohne Balken und die Baumansicht
+ * catbridge ohne bridgeOrientation oder mit `auto` zeichnet das Visual waagrecht (settings.ts Standard auto,
+ * visual.ts 1.58: auto ergibt Balken).
  */
 export function scaleDir(visual: string, objects?: ScaleObjects): ScaleDir | null {
     if (visual === "pnl") {
-        const tpl = String(get(objects, "columns", "template") ?? "");
+        const tpl = String(get(objects, "columns", "template") ?? "").toUpperCase();
         const ui = get(objects, "state", "uiState");
         if (typeof ui === "string" && /"view"\s*:\s*"tree"/.test(ui)) { return null; }
         if (PNL_BAR_TEMPLATES.has(tpl)) { return "h"; }
@@ -74,7 +83,7 @@ export function scaleDir(visual: string, objects?: ScaleObjects): ScaleDir | nul
             return "h";
         case "catbridge": {
             const b = get(objects, "chart", "bridgeOrientation");
-            return b === "columns" ? "v" : b === "bars" ? "h" : null;
+            return b === "columns" ? "v" : "h";
         }
         case "table": case "pnl":
             // Δ-Balken der Tabelle (Standard an), ohne Abweichungen bleibt nur Text
@@ -84,19 +93,18 @@ export function scaleDir(visual: string, objects?: ScaleObjects): ScaleDir | nul
     }
 }
 
-const bound = (v: unknown): boolean => (Array.isArray(v) ? v.length > 0 : typeof v === "string" && v !== "");
-
 /**
  * Gruppenschlüssel einer Kachel. Small Multiples (ChartKitchen mit Rolle `multiples`) teilen die Skala intern, ihre
  * Achse ist die Zelle, nicht die Kachel: ohne Messung eine eigene Gruppe je Kachel.
  */
 export function scaleGroup(input: ScaleInput): ScaleKey {
-    const unit = scaleUnit(input.visual, input.objects, input.unit);
+    const unit = scaleUnit(input.visual, input.objects, input.unit, input.bindings);
     const dir = scaleDir(input.visual, input.objects);
     let name: string | null = typeof input.scaleGroup === "string" && input.scaleGroup ? input.scaleGroup : "page";
     if (input.scaleGroup === false) { name = null; }
     else if (input.visual === "chartkitchen" && bound(input.bindings?.multiples) && !(typeof input.scaleGroup === "string" && input.scaleGroup)) {
-        name = `multiples:${input.id ?? ""}`;
+        // ohne id keine eindeutige eigene Gruppe: dann keine Gruppe
+        name = input.id ? `multiples:${input.id}` : null;
     }
     const group = unit && dir && name ? `${unit}|${dir}|${name}` : null;
     return { group, unit, dir };

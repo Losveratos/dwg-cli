@@ -9,11 +9,17 @@ export const AC_ROLE = { chartkitchen: "actual", pnl: "ac" };
 
 /** Währungszeichen mit eindeutigem Code; `$` und `¥` sind mehrdeutig (USD, CAD, AUD …; JPY, CNY) */
 const SYMBOL = { "€": "EUR", "£": "GBP" };
-/** Gebietsschema-Code `[$$-409]`: Zeichen plus Gebietsschema (LCID hex) → Code */
-const LOCALE_CURRENCY = { "$-409": "USD", "$-1009": "CAD", "$-c09": "AUD", "$-1409": "NZD", "$-2809": "USD", "¥-411": "JPY", "¥-804": "CNY" };
+/** Gebietsschema-Code `[$¥-411]`: Zeichen plus Gebietsschema → Code. Jedes `[$$-…]` gilt als USD (Entscheidung Review 2.1) */
+const LOCALE_CURRENCY = { "¥-411": "JPY", "¥-804": "CNY", "¥-ja-jp": "JPY", "¥-zh-cn": "CNY" };
 const ISO = /^[A-Z]{3}$/;
+/** gängige ISO-4217-Codes für Namen (dort ist nicht jedes Wort aus drei Großbuchstaben eine Währung: KPI, ROI) */
+const CURRENCIES = new Set(["EUR", "USD", "GBP", "CHF", "JPY", "CNY", "CAD", "AUD", "NZD", "SEK", "NOK", "DKK", "PLN", "CZK",
+    "HUF", "RON", "BGN", "TRY", "INR", "BRL", "MXN", "ZAR", "SGD", "HKD", "KRW", "AED", "SAR", "ILS", "THB"]);
 
-/** Literale eines Formatstrings: "…" in Anführungszeichen und mit \ maskierte Zeichen; Rest ohne Literale */
+/**
+ * Erster Abschnitt eines Formatstrings (bis zum ersten `;` außerhalb von Literalen), getrennt in Literale ("…" und mit
+ * \ maskierte Zeichen) und den Rest. Die Abschnitte für negative Werte und Null tragen oft Platzhalter („n/a“).
+ */
 function splitFormat(fmt) {
     const literals = [];
     let rest = "";
@@ -25,35 +31,50 @@ function splitFormat(fmt) {
             i = j < 0 ? fmt.length : j;
         } else if (c === "\\" && i + 1 < fmt.length) {
             literals.push(fmt[++i]);
+        } else if (c === ";") {
+            break;
         } else { rest += c; }
     }
     return { literals, rest };
+}
+
+/**
+ * Größenwort vorn abziehen: „Mio. EUR“ → „EUR“, „TEUR“ → „EUR“, „T€“ → „€“, „Mio.“ → „“. Großes T und M und kleines k
+ * nur allein oder vor einer Währung (klein t sind Tonnen, m Meter; „MWh“, „kWh“, „kg“ bleiben).
+ */
+function stripMagnitude(t) {
+    return t.trim()
+        .replace(/^(?:Tsd|Mio|Mrd|Mn|bn)\.?(?=\s|$|[A-Z]{3}$|[€$£¥]$)\s*/, "")
+        .replace(/^(?:T|M|k)(?=$|\s|[A-Z]{3}$|[€$£¥]$)\s*/, "")
+        .trim();
 }
 
 /** Einheitentext normalisieren: „ Stk.“ → „Stk“ (wie measure.unit), Leerzeichen weg */
 const cleanUnit = s => s.trim().replace(/^([A-Za-zÄÖÜäöüß]+)\.$/, "$1");
 
 /**
- * Einheit aus einem Formatstring (Konzept 2.4, Schritt 1).
- *   `#,##0 "EUR"` → EUR; `[$€-407]`, `€` → EUR; `£` → GBP; `[$$-409]` → USD; `$` allein → `currency` oder unbekannt
- *   (ambiguous); `%` → %; andere Literale (`" Stk."`, `" hl"`, `"°C"`) → dieser Text; `#,##0`, `0.0`, Datum → null.
+ * Einheit aus einem Formatstring (Konzept 2.4, Schritt 1), nur aus dem ersten Abschnitt.
+ *   `#,##0 "EUR"`, `"Mio. EUR"`, `"TEUR"`, `"T€"`, `[$€-407]`, `€` → EUR; `£` → GBP; `[$$-409]`, `[$$-en-US]` → USD;
+ *   `$` allein → `currency` oder unbekannt (ambiguous); `%` → %; andere Literale (`" Stk."`, `" hl"`, `"°C"`) → dieser
+ *   Text ohne Größenwort; `#,##0`, `0.0`, `"Mio."` allein, Datum → null.
  * @returns {{ unit: string|null, ambiguous: boolean }}
  */
 export function unitFromFormat(fmt, currency = null) {
     if (typeof fmt !== "string" || !fmt.trim()) { return { unit: null, ambiguous: false }; }
     const { literals, rest } = splitFormat(fmt);
-    const texts = literals.map(s => s.trim()).filter(Boolean);
-    // 1. Währungscode als Literal, auch mit Größenordnung davor („Mio. EUR“)
+    const texts = literals.map(stripMagnitude).filter(Boolean);
+    // 1. Währungscode als Literal, auch mit Größenordnung davor („Mio. EUR“, „TEUR“)
     for (const t of texts) {
         const code = t.split(/\s+/).find(w => ISO.test(w));
         if (code) { return { unit: code, ambiguous: false }; }
     }
-    // 2. Gebietsschema-Code [$<Zeichen oder Code>-<LCID>]
+    // 2. Gebietsschema-Code [$<Zeichen oder Code>-<LCID oder Kultur>]
     let ambiguous = false;
-    for (const m of rest.matchAll(/\[\$([^\]-]*)(?:-([0-9A-Fa-f]+))?\]/g)) {
+    for (const m of rest.matchAll(/\[\$([^\]-]*)(?:-([^\]]+))?\]/g)) {
         const sym = m[1].trim();
         if (ISO.test(sym)) { return { unit: sym, ambiguous: false }; }
         if (SYMBOL[sym]) { return { unit: SYMBOL[sym], ambiguous: false }; }
+        if (sym === "$" && m[2]) { return { unit: "USD", ambiguous: false }; }
         const code = LOCALE_CURRENCY[`${sym}-${(m[2] ?? "").toLowerCase()}`];
         if (code) { return { unit: code, ambiguous: false }; }
         if (sym === "$" || sym === "¥") { ambiguous = true; }
@@ -65,23 +86,29 @@ export function unitFromFormat(fmt, currency = null) {
         if (/[$¥]/.test(s)) { ambiguous = true; }
     }
     if (ambiguous) { return currency ? { unit: currency, ambiguous: false } : { unit: null, ambiguous: true }; }
-    // 4. Prozent, dann andere Literale
-    if (plain.includes("%") || texts.includes("%")) { return { unit: "%", ambiguous: false }; }
+    // 4. Prozent („% vom Umsatz“ zählt auch), dann andere Literale
+    if (plain.includes("%") || texts.some(t => t.startsWith("%"))) { return { unit: "%", ambiguous: false }; }
     // die Einheit steht hinten: "ca. "#,##0" Stk." ergibt Stk
     const other = texts.findLast(t => /[A-Za-zÄÖÜäöüß°²³]/.test(t));
     return { unit: other ? cleanUnit(other) : null, ambiguous: false };
 }
 
+/** Wörter eines Namens, klein, ohne Satzzeichen („DB-Marge % AC“ → db, marge, ac) */
+const wordsOf = name => name.toLowerCase().split(/[^a-zäöüß0-9]+/).filter(Boolean);
+
 /**
  * Einheit aus dem Rohnamen des AC-Measures (Konzept 2.4, Schritt 2; nicht parseMeasureName, das €, $, £, # verwirft):
- * `%`, Quote, Marge → %; führendes € → EUR; #, Anzahl → Stk; sonst null.
+ * ein Währungscode als Wort geht vor („Rohmarge EUR“ → EUR); `%`, Quote, Marge als Wort oder Wortende („Retourenquote“,
+ * „DB-Marge“, nicht „Quotenbereinigt“) → %; führendes € → EUR; führendes # oder Anzahl als Wort → Stk; sonst null.
  */
 export function unitFromName(name) {
     if (typeof name !== "string") { return null; }
     const n = name.trim();
-    if (/%|quote|marge/i.test(n)) { return "%"; }
+    const code = n.split(/[^A-Za-z]+/).find(w => CURRENCIES.has(w));
+    if (code) { return code; }
+    if (n.includes("%") || wordsOf(n).some(w => /(quote|quoten|marge|margen)$/.test(w))) { return "%"; }
     if (n.startsWith("€")) { return "EUR"; }
-    if (/^#|(^|[^a-zäöüß])anzahl/i.test(n)) { return "Stk"; }
+    if (n.startsWith("#") || wordsOf(n).includes("anzahl")) { return "Stk"; }
     return null;
 }
 
@@ -95,10 +122,11 @@ const tryParse = r => { try { return parseRef(r); } catch { return null; } };
  */
 export function acMeasure(tile, model) {
     const role = AC_ROLE[tile?.visual] ?? "actual";
-    const ref = [].concat(tile?.bindings?.[role] ?? [])[0];
+    const b = tile?.bindings != null && typeof tile.bindings === "object" ? tile.bindings : {};
+    const ref = [].concat(b[role] ?? [])[0];
     if (typeof ref !== "string") { return { ref: null, name: null, format: null }; }
     const parsed = tryParse(ref);
-    const own = tile.formats ?? {};
+    const own = tile.formats != null && typeof tile.formats === "object" && !Array.isArray(tile.formats) ? tile.formats : {};
     let format = typeof own[`[${role}]`] === "string" ? own[`[${role}]`] : null;
     let m = null;
     if (model && parsed) { try { m = resolveField(model, ref, "Measure"); } catch { /* fehlt oder freier Ausdruck */ } }
@@ -120,17 +148,42 @@ export function measureStem(name, notation = loadNotation()) {
     return name.split(/\s+/).filter(w => w && !drop.has(w.toLowerCase()) && !/^[€$£#]+$/.test(w)).join(" ").trim();
 }
 
-/** Enthält der Rohname ein Kostentoken (Teilwort, damit deutsche Komposita wie „Materialaufwand“ zählen)? */
-export const isCostName = (name, notation = loadNotation()) =>
-    typeof name === "string" && notation.costTokens.some(t => name.toLowerCase().includes(t));
+/**
+ * Kostentoken, die allein keine Kosten heißen, nur als Grundwort eines Kompositums („Fertigungsmaterial“; „Personal
+ * FTE“ sind Köpfe, „Material“ allein kann Menge sein). „Materialaufwand“ trifft über „aufwand“.
+ */
+const MODIFIER_TOKENS = new Set(["material", "personal"]);
+
+/**
+ * Trägt der Rohname ein Kostentoken? Ein Wort trifft, wenn es das Token ist oder auf das Token endet (Grundwort eines
+ * Kompositums: „Personalkosten“, „Materialaufwand“), mit Plural-Endung (en, n, s). Ein Token am Wortanfang trifft nicht
+ * („Kostendeckungsbeitrag“, „Materialumsatz“, „Costa Rica“). Lieber weniger Treffer: VARIANCE_SIGN ist nur ein Hinweis.
+ */
+export function isCostName(name, notation = loadNotation()) {
+    if (typeof name !== "string") { return false; }
+    return wordsOf(name).some(w => notation.costTokens.some(t => {
+        const m = new RegExp(`${t}(en|n|s)?$`).exec(w);
+        if (!m) { return false; }
+        const compound = m.index > 0;
+        return compound || !MODIFIER_TOKENS.has(t);
+    }));
+}
+
+const pickEnum = (v, list) => (list.includes(v) ? v : undefined);
 
 /**
  * measure einer Kachel bestimmen (Konzept 2.4): Angaben aus tile.measure gehen vor, der Rest wird abgeleitet.
- * `good` ohne Angabe: Kostentoken im Rohnamen → down, sonst up. `kind` ohne Angabe: ratio bei %, sonst flow.
+ * `good` ohne Angabe: Kostentoken im Rohnamen → down (source.good "name", nur für die Regel VARIANCE_SIGN; invertiert
+ * wird nur bei ausdrücklichem measure.good), sonst up. `kind` ohne Angabe: ratio bei %, sonst flow. Ungültige Werte
+ * in measure (meldet notationProblems) zählen als nicht gesetzt.
  * @returns {{ unit, kind, good, scaleGroup, source: { unit, kind, good }, ambiguous, name, stem, format }}
  */
 export function deriveMeasure(tile, model, notation = loadNotation()) {
-    const given = tile?.measure && typeof tile.measure === "object" ? tile.measure : {};
+    const raw = tile?.measure != null && typeof tile.measure === "object" && !Array.isArray(tile.measure) ? tile.measure : {};
+    const given = {
+        unit: raw.unit, kind: pickEnum(raw.kind, ["flow", "stock", "ratio"]), good: pickEnum(raw.good, ["up", "down", "neutral"]),
+        scaleGroup: raw.scaleGroup === false || (typeof raw.scaleGroup === "string" && raw.scaleGroup.trim()) ? raw.scaleGroup : undefined,
+    };
     const ac = acMeasure(tile, model);
     let unit = null, unitSource = null, ambiguous = false;
     if (typeof given.unit === "string" && given.unit.trim()) { unit = given.unit.trim(); unitSource = "measure"; }

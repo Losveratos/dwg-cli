@@ -9,7 +9,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { applyNotation, VISUAL_DEFAULTS } from "../lib/apply.mjs";
 import { isNotationSpec, loadNotation, resolveNotation, scenarioPair, notationProblems } from "../lib/source.mjs";
-import { unitFromFormat, unitFromName, deriveMeasure, measureStem } from "../lib/unit.mjs";
+import { unitFromFormat, unitFromName, deriveMeasure, measureStem, isCostName } from "../lib/unit.mjs";
 import { loadCatalog } from "../../templates/lib/catalog.mjs";
 import { parseMeasureName } from "../../templates/lib/suggest.mjs";
 import { readModel } from "../../pbip/lib/tmdl.mjs";
@@ -50,7 +50,7 @@ const SPEC = {
                 bindings: { category: "'Calender'[Month Name Short]", actual: "'Sales Demo'[Kosten]" },
                 sortBy: { "'Calender'[Month Name Short]": "'Calender'[Month]" },
                 objects: { chart: { orientation: "columns" } },
-                measure: { unit: "EUR" },
+                measure: { unit: "EUR", good: "down" },
             },
             {
                 id: "marge", visual: "chartkitchen", rect: [24, 448, 900, 400],
@@ -141,6 +141,24 @@ await test("Einheit aus dem Formatstring (Konzept 2.4)", () => {
     assert.equal(u("0"), null);
     assert.equal(u("General Date"), null);
     assert.equal(u(null), null);
+    // nur der erste Abschnitt zählt (Platzhalter für Null und negative Werte)
+    assert.equal(u('#,##0;-#,##0;"n/a"'), null);
+    assert.equal(u('#,##0 "USD";-#,##0 "USD"'), "USD");
+    // Größenwörter vorn abziehen, allein ergeben sie keine Einheit
+    assert.equal(u('#,##0 "TEUR"'), "EUR");
+    assert.equal(u('#,##0 "T€"'), "EUR");
+    assert.equal(u('#,##0.0,, "Mio. €"'), "EUR");
+    assert.equal(u('#,##0 "kEUR"'), "EUR");
+    assert.equal(u('#,##0 "Mio. Stk."'), "Stk");
+    for (const f of ['#,0,, "Mio."', '#,0.0,,"M"', '0.0,"k"', '#,##0 "Mio"', '#,##0 "Tsd."']) { assert.equal(u(f), null, f); }
+    // klein t (Tonnen), MWh, kg bleiben
+    assert.equal(u('#,##0 "t"'), "t");
+    assert.equal(u('#,##0 "MWh"'), "MWh");
+    assert.equal(u('#,##0 "kg"'), "kg");
+    // jedes [$$-…] ist USD
+    assert.equal(u("[$$-en-US]#,##0"), "USD");
+    assert.equal(u("[$$-1009]#,##0"), "USD");
+    assert.equal(u('0.0 "% vom Umsatz"'), "%");
 });
 
 await test("Einheit aus dem Rohnamen, sonst unbekannt", () => {
@@ -151,6 +169,13 @@ await test("Einheit aus dem Rohnamen, sonst unbekannt", () => {
     assert.equal(unitFromName("# Kunden"), "Stk");
     assert.equal(unitFromName("Anzahl Kunden"), "Stk");
     assert.equal(unitFromName("Umsatz AC"), null);
+    // Währungscode vor Marge, Anzahl und Quote nur als Wort bzw. Wortende
+    assert.equal(unitFromName("Rohmarge EUR"), "EUR");
+    assert.equal(unitFromName("KPI Wert"), null);
+    assert.equal(unitFromName("Anzahlungen"), null);
+    assert.equal(unitFromName("Bestellanzahl"), null);
+    assert.equal(unitFromName("Quotenbereinigt"), null);
+    assert.equal(unitFromName("Retourenquote AC"), "%");
     assert.equal(measureStem("GuV AC"), "GuV");
     assert.equal(measureStem("€ Umsatz FC FY"), "Umsatz");
 });
@@ -167,7 +192,13 @@ await test("measure ableiten: Quelle measure > Format > Name, good über costTok
     m = deriveMeasure(tile("'Fakten'[Wareneinsatz AC]", { measure: { good: "down", unit: "EUR", kind: "flow" } }), showcase);
     assert.deepEqual([m.unit, m.source.unit, m.good, m.source.good, m.source.kind], ["EUR", "measure", "down", "measure", "measure"]);
     m = deriveMeasure({ visual: "pnl", bindings: { ac: "'Fakten'[Materialaufwand AC]" } }, null);
-    assert.equal(m.good, "down");
+    assert.deepEqual([m.good, m.source.good], ["down", "name"]);
+    // Kostentoken als Wort oder Grundwort eines Kompositums, nicht am Wortanfang; material/personal nur als Grundwort
+    for (const name of ["Materialaufwand", "Personalkosten", "Kosten AC", "Abschreibungen", "Operating Costs", "Fertigungsmaterial"]) { assert.ok(isCostName(name), name); }
+    for (const name of ["Materialumsatz", "Kostendeckungsbeitrag", "Costa Rica Umsatz", "Personal FTE", "Material AC", "Umsatz"]) { assert.ok(!isCostName(name), name); }
+    // ungültige Angaben in measure zählen als nicht gesetzt
+    m = deriveMeasure(tile("'Fakten'[Kosten AC]", { measure: { unit: 5, good: "quer", kind: 7, scaleGroup: 5 } }), showcase);
+    assert.deepEqual([m.unit, m.good, m.source.good, m.kind, m.scaleGroup], [null, "down", "name", "flow", null]);
     // formats der Kachel gehen vor dem Modell (wie tileFormats)
     m = deriveMeasure(tile("'Fakten'[Umsatz AC]", { formats: { "[actual]": '#,##0 "EUR"' } }), showcase);
     assert.deepEqual([m.unit, m.source.unit], ["EUR", "format"]);
@@ -189,21 +220,29 @@ await test("Gruppenschlüssel unit | dir | scaleGroup (Konzept 4.2)", () => {
     assert.equal(g({ chart: { orientation: "dumbbell" } }).dir, "h");
     assert.equal(g({ chart: { orientation: "catbridge", bridgeOrientation: "columns" } }).dir, "v");
     assert.equal(g({ chart: { orientation: "catbridge", bridgeOrientation: "bars" } }).dir, "h");
-    assert.equal(g({ chart: { orientation: "catbridge" } }).group, null, "auto: das Visual wählt");
+    // ohne bridgeOrientation bzw. auto zeichnet das Visual waagrecht
+    assert.equal(g({ chart: { orientation: "catbridge" } }).group, "EUR|h|page");
+    assert.equal(g({ chart: { orientation: "catbridge", bridgeOrientation: "auto" } }).dir, "h");
     assert.equal(g({ chart: { orientation: "table" } }).dir, "h");
     assert.equal(g({ chart: { orientation: "table", showAbsoluteVariance: false, showRelativeVariance: false } }).dir, null);
     for (const o of ["cards", "scatter", "slope"]) { assert.deepEqual(g({ chart: { orientation: o } }), { group: null, unit: "EUR", dir: null }, o); }
-    assert.deepEqual(g({ chart: { orientation: "bars", stackNormalize: "pct100" } }), { group: "Anteil %|h|page", unit: "Anteil %", dir: "h" });
-    assert.equal(g({ chart: { orientation: "line", lineIndex: "base100" } }).unit, "Index");
+    // angezeigte Einheit als sprachneutraler Schlüssel; 100 %-Anteile bleiben eine eigene Gruppe, auch neben Quoten
+    assert.deepEqual(g({ chart: { orientation: "bars", stackNormalize: "pct100" } }), { group: "share%|h|page", unit: "share%", dir: "h" });
+    assert.notEqual(g({ chart: { orientation: "bars", stackNormalize: "pct100" } }).group, g({ chart: { orientation: "bars" } }, { unit: "%" }).group);
+    assert.equal(g({ chart: { orientation: "line", lineIndex: "base100" } }).unit, "index");
+    // Mittelwert nur mit gebundenen Small Multiples
+    assert.equal(g({ chart: { multiplesAgg: "mean" } }).unit, "EUR");
     assert.equal(g({ chart: { orientation: "columns" }, }, { scaleGroup: false }).group, null);
     assert.equal(g({ chart: { orientation: "columns" } }, { scaleGroup: "lupe" }).group, "EUR|v|lupe");
     assert.equal(g({ chart: { orientation: "columns" } }, { unit: null }).group, null);
     // Small Multiples: eigene Gruppe je Kachel
     assert.equal(g({ chart: { template: "C13" } }, { bindings: { multiples: "'T'[Region]" }, id: "sm" }).group, "EUR|v|multiples:sm");
-    assert.equal(g({ chart: { template: "C13", multiplesAgg: "mean" } }, { bindings: { multiples: "'T'[Region]" }, id: "sm" }).unit, "Ø EUR");
+    assert.equal(g({ chart: { template: "C13", multiplesAgg: "mean" } }, { bindings: { multiples: "'T'[Region]" }, id: "sm" }).unit, "mean:EUR");
+    assert.equal(g({ chart: { template: "C13" } }, { bindings: { multiples: "'T'[Region]" } }).group, null, "ohne id keine eigene Gruppe");
     // P&L: 12A/12G/12H und Δ-Balken waagrecht, reine Tabelle und Baum ohne Gruppe
     const p = (objects) => scaleGroup({ visual: "pnl", objects, unit: "EUR" });
     assert.equal(p({ columns: { template: "12G" } }).group, "EUR|h|page");
+    assert.equal(p({ columns: { template: "12g" } }).dir, "h", "Template-Kennung ohne Groß/klein");
     assert.equal(p({ columns: { dPlBar: true } }).dir, "h");
     assert.equal(p({ columns: { template: "T03A", dPyBar: false } }).dir, null);
     assert.equal(p({ columns: { template: "12A" }, state: { uiState: '{"view":"tree","treeV":2}' } }).dir, null);
@@ -240,18 +279,21 @@ await test("applyNotation: rein und idempotent, measure weg, scale da", () => {
 await test("Zuordnung: Begriffe, Farben, Titel, Berichtseinheit, Einheit im Titel, invert bei Kosten", () => {
     const r = applyNotation(clone(SPEC), catalog, demo);
     const [laender, kosten, marge, guv] = r.spec.pages[0].tiles;
-    assert.deepEqual(laender.objects.labels, { labelPl: "PL", labelAc: "Ist", displayUnits: "m", unitSuffix: false, roundedZero: "plain" });
+    // Einheit nur aus measure und kein kpi: sie käme im Titel nicht an, also bleiben die Einheiten an den Beschriftungen
+    assert.deepEqual(laender.objects.labels, { labelPl: "PL", labelAc: "Ist", displayUnits: "m", roundedZero: "plain" });
     assert.deepEqual(laender.objects.colors, { variancePreset: "blueOrange" });
     // Stamm von „AC“ ist leer: kein kpi, das Visual nimmt den Namen
     assert.deepEqual(laender.objects.ibcsTitle, { period: "2026" });
     assert.equal(laender.objects.chart.invert, undefined);
     assert.deepEqual(laender.scale, { group: "EUR|h|page", unit: "EUR", dir: "h" });
-    assert.equal(kosten.objects.chart.invert, true);
+    assert.equal(kosten.objects.chart.invert, true, "measure.good down");
     assert.equal(kosten.objects.ibcsTitle.kpi, "Kosten in EUR");
+    assert.equal(kosten.objects.labels.unitSuffix, false, "Einheit steht im kpi");
     assert.deepEqual(kosten.scale, { group: "EUR|v|page", unit: "EUR", dir: "v" });
     // Marge %: Einheit aus dem Formatstring 0.0 %
     assert.deepEqual(marge.scale, { group: "%|h|page", unit: "%", dir: "h" });
-    assert.equal(marge.objects.ibcsTitle.kpi, "Marge %", "Einheit steht schon im Namen");
+    assert.equal(marge.objects.ibcsTitle.kpi, "Marge in %", "Einheitenzeichen aus dem Stamm ans Ende");
+    assert.equal(marge.objects.labels.unitSuffix, false, "Einheit aus dem Format hängt das Visual an");
     // P&L: wer, Berichtseinheit, Einheitentext (EUR ist Standard, nicht geschrieben), Farben
     assert.deepEqual(guv.objects.titleBlock, { unitLine: "Muster Holding · Konzern" });
     assert.deepEqual(guv.objects.numbers, { scaling: "m", roundedZero: "plain" });
@@ -309,6 +351,92 @@ await test("scale off und scaleGroup false nehmen Kacheln aus der Gruppe", () =>
     assert.equal(applyNotation(spec2, catalog, demo).spec.pages[0].tiles[0].scale.group, null);
 });
 
+/** eine ChartKitchen-Kachel auf einer Seite, für kurze Fälle */
+const one = (tile, pageExtra = {}, specExtra = {}) => ({ specVersion: 2, ...specExtra,
+    pages: [{ name: "P", ...pageExtra, tiles: [{ id: "t", visual: "chartkitchen", rect: [0, 0, 9, 9], bindings: { actual: "'Sales Demo'[Kosten]" }, ...tile }] }] });
+const first = r => r.spec.pages[0].tiles[0];
+
+await test("invert nur bei ausdrücklichem measure.good; Kostenname bleibt Hinweis, idempotent mit good up", () => {
+    let r = applyNotation(one({}), catalog, demo);
+    assert.equal(first(r).objects.chart, undefined);
+    assert.deepEqual([r.tiles[0].measure.good, r.tiles[0].measure.source.good], ["down", "name"]);
+    for (const good of ["up", "neutral"]) {
+        r = applyNotation(one({ measure: { good } }), catalog, demo);
+        assert.equal(first(r).objects.chart, undefined, good);
+        const r2 = applyNotation(r.spec, catalog, demo);
+        assert.deepEqual(r2.spec, r.spec, `idempotent mit good ${good}`);
+    }
+    r = applyNotation(one({ measure: { good: "down" } }), catalog, demo);
+    assert.equal(first(r).objects.chart.invert, true);
+    assert.deepEqual(applyNotation(r.spec, catalog, demo).spec, r.spec);
+    // ein explizites invert ohne measure.good ist keine Überschreibung der Notation
+    r = applyNotation(one({ objects: { chart: { invert: false } } }), catalog, demo);
+    assert.deepEqual(r.tiles[0].overrides, []);
+});
+
+await test("Titel: Katalogtitel aus tile add gilt als nicht gesetzt, Einheit nur mit erkannter Einheit hinter „in“", () => {
+    const c03 = catalog.templates.find(t => t.id === "C03");
+    let r = applyNotation(one({ bindings: { actual: "'Sales Demo'[Umsatz]" }, measure: { unit: "EUR" },
+        objects: { chart: { template: "C03" }, ibcsTitle: { show: true, kpi: c03.title.de } } }), catalog, demo);
+    assert.deepEqual(first(r).objects.ibcsTitle, { show: true, kpi: "Umsatz in EUR" });
+    assert.equal(first(r).objects.labels.unitSuffix, false);
+    assert.deepEqual(r.tiles[0].overrides, []);
+    assert.deepEqual(applyNotation(r.spec, catalog, demo).spec, r.spec);
+    // ohne Stamm und ohne Titel: der Katalogtitel fällt weg, das Visual nimmt den Namen; Einheit käme nicht an
+    r = applyNotation(one({ bindings: { actual: "'Sales Demo'[AC]" }, measure: { unit: "EUR" },
+        objects: { chart: { template: "C03" }, ibcsTitle: { show: true, kpi: c03.title.en } } }), catalog, demo);
+    assert.deepEqual(first(r).objects.ibcsTitle, { show: true });
+    assert.equal(first(r).objects.labels.unitSuffix, undefined);
+    // eigener kpi bleibt und ist eine Überschreibung; „in Deutschland“ ist keine Einheit
+    r = applyNotation(one({ bindings: { actual: "'Sales Demo'[Umsatz]" }, measure: { unit: "EUR" }, objects: { ibcsTitle: { kpi: "Umsatz in Deutschland" } } }), catalog, demo);
+    assert.equal(first(r).objects.ibcsTitle.kpi, "Umsatz in Deutschland");
+    assert.equal(first(r).objects.labels.unitSuffix, undefined, "Einheit käme im Titel nicht an");
+    assert.equal(r.tiles[0].overrides[0].prop, "kpi");
+    r = applyNotation(one({ title: "Umsatz in Deutschland", bindings: { actual: "'Sales Demo'[Umsatz]" }, measure: { unit: "EUR" } }), catalog, demo);
+    assert.equal(first(r).objects.ibcsTitle.kpi, "Umsatz in Deutschland in EUR");
+    // P&L: measureLine gleich dem Katalogtitel fällt weg (das Visual bildet „… in Mio. EUR“ selbst)
+    const t04a = catalog.templates.find(t => t.id === "T04A");
+    r = applyNotation({ specVersion: 2, pages: [{ name: "P", tiles: [{ id: "g", visual: "pnl", rect: [0, 0, 9, 9], bindings: { ac: "'fact-guv'[GuV AC]" },
+        objects: { columns: { template: "T04A" }, titleBlock: { show: true, measureLine: t04a.title.de } } }] }] }, catalog, demo);
+    assert.deepEqual(first(r).objects.titleBlock, { show: true });
+});
+
+await test("Zeitraum: Jahre von Seite und Kachel geschnitten, Jahr im Monatswert, Lücken als Liste", () => {
+    const period = (pf, tf, measure) => first(applyNotation(one({ filters: tf, ...(measure ? { measure } : {}) }, { filters: pf }), catalog, demo)).objects.ibcsTitle?.period;
+    const Y = v => ({ column: "'Calender'[Year]", values: v });
+    assert.equal(period([Y([2025, 2026])], [Y([2026])]), "2026");
+    assert.equal(period([Y([2024, 2025, 2026])]), "2024..2026");
+    assert.equal(period([Y([2026, 2023])]), "2023, 2026");
+    assert.equal(period([Y([2025, 2026]), { column: "'Calender'[Year Month]", values: ["Aug 2026"] }]), "Aug 2026");
+    assert.equal(period([Y([2026]), { column: "'Calender'[Month Name Short]", values: ["Mär", "Jan", "Feb"] }]), "Jan..Mär 2026");
+    assert.equal(period([Y([2026]), { column: "'Calender'[Month Name Short]", values: ["Jan", "Mär"] }]), "Jan, Mär 2026");
+    assert.equal(period([Y([2026]), { column: "'Calender'[Kalendermonat]", values: ["Aug"] }], undefined, { kind: "stock" }), "Aug. 2026");
+    assert.equal(period([{ column: "'Calender'[Year Month]", values: ["Aug 2026"] }], undefined, { kind: "stock" }), "Aug. 2026");
+    // keine Zeiträume: Start of Month, Monatsnummern, kein Schnitt
+    assert.equal(period([{ column: "'Calender'[Start of Month]", values: ["2026-08-01"] }]), undefined);
+    assert.equal(period([{ column: "'Calender'[Month]", values: [8] }]), undefined);
+    assert.equal(period([Y([2025])], [Y([2026])]), undefined);
+});
+
+await test("robust bei direktem Aufruf: ungültige Werte werden nicht geschrieben, falsche Typen werfen nicht", () => {
+    const objectsOf = (tile, page, spec) => first(applyNotation(one(tile, page, spec), catalog, demo)).objects;
+    const base = objectsOf({});
+    for (const notation of ["x", { terms: ["a"] }, { colors: "blau" }, { colors: { preset: "nope" } }, { colors: { good: "grün" } }, { scaling: "x" }, { scale: "y" },
+        { entity: 5 }, { currency: "eur" }, { waive: 5 }]) {
+        assert.deepEqual(objectsOf({}, {}, { notation }), base, JSON.stringify(notation));
+    }
+    assert.deepEqual(objectsOf({}, { notation: [] }), base);
+    for (const tile of [{ measure: "EUR" }, { filters: {} }, { objects: [] }, { objects: { labels: "x" } }, { bindings: "x" }, { formats: "x" }]) {
+        assert.doesNotThrow(() => applyNotation(one(tile), catalog, demo), JSON.stringify(tile));
+    }
+    for (const filters of [5, {}, [{ column: 5, values: [1] }, null]]) { assert.doesNotThrow(() => applyNotation(one({}, { filters }), catalog, demo)); }
+    assert.doesNotThrow(() => applyNotation({ specVersion: 2, pages: {} }, catalog, demo));
+    assert.doesNotThrow(() => applyNotation({ specVersion: 2, pages: [{ name: "P", tiles: null }, null] }, catalog, demo));
+    // gültige Werte der Seite gehen vor, ungültige fallen auf die Spec zurück
+    const r = applyNotation(one({}, { notation: { scaling: "x" } }, { notation: { scaling: "m" } }), catalog, demo);
+    assert.equal(first(r).objects.labels.displayUnits, "m");
+});
+
 await test("Visual-Standards: jede Eigenschaft gibt es in den Capabilities der .pbiviz", () => {
     const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "dwg-notation-")), "Test.Report");
     fs.cpSync(path.join(ROOT, "examples", "DWG GuV.Report"), dir, { recursive: true });
@@ -339,6 +467,8 @@ await test("Spec-Prüfung: specVersion, notation, pages[].notation, measure, wai
         /Kachel laender: measure\.unit muss/, /measure\.kind „bestand“/, /measure\.good „mehr“/, /measure\.scaleGroup muss/, /measure\.typ gibt es nicht/]) {
         assert.match(p, rx);
     }
+    // Benchmark hat keinen Hausbegriff im Visual
+    assert.match(notationProblems({ notation: { terms: { BM: "Wettbewerb" } }, pages: [] }).join("\n"), /terms\.BM: dafür gibt es im Visual keinen Hausbegriff/);
     // Specs ohne Notation: keine neuen Meldungen
     for (const f of ["showcase.json", "guv.json", "spike.json", "budapest-demo.json"]) {
         assert.deepEqual(notationProblems(readJson(path.join(ROOT, "specs", f))), [], f);

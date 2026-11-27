@@ -85,41 +85,109 @@ export const effectiveObjects = (catalog, tile) => deepMerge(templateObjects(cat
 
 const MONTH_COL = /monat|month/i;
 const YEAR_COL = /jahr|year/i;
+/** Spalten, die zwar Monat oder Jahr heißen, aber keinen Zeitraum nennen (als ganze Wörter: „Kalendermonat“ zählt) */
+const NOT_PERIOD = new Set(["quartal", "quarter", "nr", "no", "number", "nummer", "sort", "start", "end", "ende", "of", "offset", "index"]);
+const nameWords = n => n.toLowerCase().split(/[^a-zäöüß0-9]+/).filter(Boolean);
+/** Monatsnamen (de, en; Kurz- und Langform) → 1..12, für lückenlose Spannen */
+const MONTHS = ["jan", "feb", "mär|mar|maer", "apr", "mai|may", "jun", "jul", "aug", "sep", "okt|oct", "nov", "dez|dec"];
+const monthIndex = v => {
+    const k = String(v).trim().toLowerCase().slice(0, 3);
+    const i = MONTHS.findIndex(m => m.split("|").includes(k));
+    return i < 0 ? null : i + 1;
+};
 
-/** Zeitraum aus festen Filtern von Seite und Kachel (Jahr, Monatsname), mit den Zeitkürzeln aus notation.json */
-function periodOf(page, tile, notation, kind, ytd) {
-    const years = [], months = [];
-    for (const f of [...(page?.filters ?? []), ...(tile?.filters ?? [])]) {
+/** Werte der Zeitfilter einer Liste: { years: Set|null, months: string[]|null } (null = kein Filter dieser Art) */
+function timeFilters(filters) {
+    let years = null, months = null;
+    for (const f of Array.isArray(filters) ? filters : []) {
         if (!isObject(f) || typeof f.column !== "string" || !Array.isArray(f.values) || !f.values.length) { continue; }
         const m = /\[((?:[^\]]|\]\])+)\]\s*$/.exec(f.column);
-        const name = m ? m[1] : "";
+        const name = m ? m[1].replace(/\]\]/g, "]") : "";
+        if (nameWords(name).some(w => NOT_PERIOD.has(w))) { continue; }
         const vals = f.values;
-        if (MONTH_COL.test(name) && !/quartal|quarter|nr|number|nummer|sort|start|end|ende/i.test(name) && vals.every(v => typeof v === "string")) {
-            months.push(...vals);
-        } else if (YEAR_COL.test(name) && !MONTH_COL.test(name) && !/quartal|quarter/i.test(name) && vals.every(v => /^\d{4}$/.test(String(v)))) {
-            years.push(...vals.map(Number));
+        if (MONTH_COL.test(name) && vals.every(v => typeof v === "string" && v.trim())) {
+            // mehrere Filter derselben Art gelten alle: Schnitt
+            months = months ? months.filter(v => vals.includes(v)) : [...vals];
+        } else if (YEAR_COL.test(name) && !MONTH_COL.test(name) && vals.every(v => /^\d{4}$/.test(String(v)))) {
+            const s = new Set(vals.map(Number));
+            years = years ? new Set([...years].filter(y => s.has(y))) : s;
         }
     }
-    if (!years.length && !months.length) { return null; }
-    const { span, stockSuffix, ytdPrefix } = notation.time;
-    const range = vs => (vs.length === 1 ? String(vs[0]) : `${vs[0]}${span}${vs.at(-1)}`);
-    let month = months.length ? range(months) : null;
-    if (month && months.length === 1) {
-        if (kind === "stock" && !month.endsWith(stockSuffix)) { month += stockSuffix; }
-        else if (kind !== "stock" && ytd) { month = `${ytdPrefix}${month}`; }
-    }
-    return [month, years.length ? range([...new Set(years)].sort((a, b) => a - b)) : null].filter(Boolean).join(" ");
+    return { years, months };
 }
 
-const hasUnitText = s => /(^|\s)in\s+\S/.test(s);
+/** Liste als Spanne, wenn lückenlos („2024..2026“), sonst Aufzählung („2023, 2026“) */
+function listOrSpan(items, indexOf, span) {
+    if (items.length === 1) { return String(items[0]); }
+    const idx = items.map(indexOf);
+    const gapless = idx.every(i => i != null) && idx.every((i, k) => k === 0 || i === idx[k - 1] + 1);
+    return gapless ? `${items[0]}${span}${items.at(-1)}` : items.join(", ");
+}
+
+/**
+ * Zeitraum aus festen Filtern von Seite und Kachel (Jahr, Monatsname), mit den Zeitkürzeln aus notation.json. Seite
+ * und Kachel gelten beide, die Werte werden geschnitten; ein Monatswert mit Jahr („Aug 2026“) bekommt kein zweites Jahr.
+ */
+function periodOf(page, tile, notation, kind, ytd) {
+    const p = timeFilters(page?.filters), t = timeFilters(tile?.filters);
+    const both = (a, b, cut) => (a && b ? cut(a, b) : a ?? b);
+    const yearSet = both(p.years, t.years, (a, b) => new Set([...a].filter(y => b.has(y))));
+    const months = both(p.months, t.months, (a, b) => a.filter(v => b.includes(v))) ?? [];
+    const years = yearSet ? [...yearSet].sort((a, b) => a - b) : [];
+    if (!years.length && !months.length) { return null; }
+    const { span, stockSuffix, ytdPrefix } = notation.time;
+    let month = null;
+    if (months.length) {
+        const ordered = months.map(v => v.trim()).sort((a, b) => (monthIndex(a) ?? 99) - (monthIndex(b) ?? 99));
+        month = listOrSpan(ordered, monthIndex, span);
+        if (ordered.length === 1) {
+            if (kind === "stock") {
+                // Stichtag: „Aug. 2026“, ein Jahr im Wert bleibt hinten
+                month = month.replace(/^(\S+?)(\.?)(\s|$)/, (_, w, dot, rest) => `${w}${dot || stockSuffix}${rest}`);
+            } else if (ytd) { month = `${ytdPrefix}${month}`; }
+        }
+    }
+    const yearInMonth = months.some(v => /\b\d{4}\b/.test(v));
+    const yearText = years.length && !yearInMonth ? listOrSpan(years, y => y, span) : null;
+    return [month, yearText].filter(Boolean).join(" ");
+}
+
 /**
  * Einheiten, die ChartKitchen im Titeltext als „in <Einheit>“ erkennt und mit der Größenordnung verbindet (titleUnit
  * in visual.ts 1.58). Andere Einheiten hängt das Visual selbst aus dem Formatstring an; ein „in °C“ im kpi stünde
  * dann doppelt.
  */
-const CK_TITLE_UNIT = /^([A-Z]{3}|[€$£¥₹%]|hl|l|kg|t|h|km|m²|m³|kWh|MWh|GWh|Stk\.?|Stück|FTE)$/;
-/** nennt der Text die Einheit schon („Marge %“, „Umsatz EUR“)? Dann kein „in …“ dahinter */
-const mentionsUnit = (s, unit) => (/^[A-Za-z]/.test(unit) ? new RegExp(`(^|[^A-Za-z])${unit.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^A-Za-z]|$)`).test(s) : s.includes(unit));
+const UNIT_ALT = "[A-Z]{3}|[€$£¥₹%]|hl|l|kg|t|h|km|m²|m³|kWh|MWh|GWh|Stk\\.?|Stück|FTE";
+const CK_TITLE_UNIT = new RegExp(`^(${UNIT_ALT})$`);
+/** „in <Einheit>“ im Titel, wie das Visual es erkennt (nur mit erkannter Einheit dahinter, „in Deutschland“ zählt nicht) */
+const UNIT_IN_TEXT = new RegExp(`(^|\\s)in\\s+(?:(?:Tsd|Mio|Mrd)\\.\\s*|(?:k|m|bn)(?=[A-Z€$£¥]))?(${UNIT_ALT})(?=$|[\\s,;:.)/·|\\u2013-])`);
+const hasUnitText = s => typeof s === "string" && UNIT_IN_TEXT.test(s);
+const escapeRx = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const unitRx = unit => (/^[A-Za-z]/.test(unit) ? new RegExp(`(^|[^A-Za-z])${escapeRx(unit)}(?=[^A-Za-z]|$)`, "g") : new RegExp(`()${escapeRx(unit)}`, "g"));
+/** nennt der Text die Einheit schon („Marge %“, „Umsatz EUR“)? */
+const mentionsUnit = (s, unit) => { const rx = unitRx(unit); return rx.test(s); };
+/** Einheitenzeichen aus dem Stamm ziehen: „DB-Marge %“ → „DB-Marge“, „Rohmarge EUR“ → „Rohmarge“ */
+const withoutUnit = (s, unit) => s.replace(unitRx(unit), "$1").replace(/\s+/g, " ").trim();
+
+/**
+ * Ein kpi (ChartKitchen) bzw. eine measureLine (P&L) gleich dem Katalogtitel des Templates hat tile add geschrieben
+ * („Säulen mit Vorjahres-Abweichung“), das ist kein Titel „was“: gilt als nicht gesetzt.
+ */
+function withoutTemplateTitle(objects, titles, visual) {
+    const [obj, prop] = visual === "pnl" ? ["titleBlock", "measureLine"] : ["ibcsTitle", "kpi"];
+    const v = isObject(objects[obj]) ? objects[obj][prop] : undefined;
+    if (typeof v !== "string" || !titles.includes(v.trim())) { return objects; }
+    const { [prop]: _, ...rest } = objects[obj];
+    return { ...objects, [obj]: rest };
+}
+
+/** Katalogtitel des Templates der Kachel (so schreibt tile add kpi bzw. measureLine), de und en */
+function templateTitles(catalog, tile) {
+    const id = tile?.visual === "pnl" ? tile?.objects?.columns?.template : tile?.objects?.chart?.template;
+    if (!id || !Array.isArray(catalog?.templates)) { return []; }
+    const t = catalog.templates.find(x => x.visual === tile.visual && String(x.id).toLowerCase() === String(id).toLowerCase());
+    return t?.title ? Object.values(t.title).filter(v => typeof v === "string") : [];
+}
 
 /** Größenordnung in Worten für die P&L-Zeile „was“ (das Visual setzt sie dort nicht selbst ein) */
 const MAG = { de: { k: "Tsd.", m: "Mio.", b: "Mrd." }, en: { k: "thousand", m: "million", b: "billion" } };
@@ -130,7 +198,7 @@ const MAG = { de: { k: "Tsd.", m: "Mio.", b: "Mrd." }, en: { k: "thousand", m: "
  * Was die Notation für eine Kachel entscheidet, je Objekt und Eigenschaft (auch Werte gleich dem Standard; geschrieben
  * wird nur, was abweicht). Konzept 2.5, Tabelle „Zuordnung Notation → Visual-Eigenschaften“.
  */
-function decide(spec, page, tile, notation, m, eff) {
+function decide(spec, page, tile, notation, m, eff, explicit) {
     const d = {};
     const set = (o, p, v) => { if (v !== undefined && v !== null) { (d[o] ??= {})[p] = v; } };
     const visual = tile.visual;
@@ -146,18 +214,26 @@ function decide(spec, page, tile, notation, m, eff) {
         set("colors", "previousYearColor", notation.colors.PY);
         set("colors", "planColor", notation.colors.PL);
         // Titel „was“: Titel der Kachel oder Stamm des AC-Measures, Einheit einmal im Titel (das Visual setzt die
-        // Größenordnung davor: „Umsatz in EUR“ → „Umsatz in Mio. EUR“); Scatter trägt die Einheit an den Achsen
+        // Größenordnung davor: „Umsatz in EUR“ → „Umsatz in Mio. EUR“); Scatter trägt die Einheit an den Achsen.
+        // Ein Einheitenzeichen im Stamm wandert ans Ende („DB-Marge %“ → „DB-Marge in %“).
         const scatter = eff.chart?.orientation === "scatter";
-        const base = (typeof tile.title === "string" && tile.title.trim()) || m.stem;
-        const withUnit = known && !scatter && CK_TITLE_UNIT.test(m.unit) && !hasUnitText(base) && !mentionsUnit(base, m.unit);
+        const title = typeof tile.title === "string" ? tile.title.trim() : "";
+        const titleUnit = known && !scatter && CK_TITLE_UNIT.test(m.unit);
+        let base = title || m.stem;
+        if (!title && titleUnit && m.stem && mentionsUnit(m.stem, m.unit)) { base = withoutUnit(m.stem, m.unit); }
+        const withUnit = titleUnit && base && !hasUnitText(base) && !mentionsUnit(base, m.unit);
         if (base) { set("ibcsTitle", "kpi", withUnit ? `${base} in ${m.unit}` : base); }
         // Titel „wann“: nur aus festen Filtern (Slicer folgen in der App später dem Zustand, Paket 2.6)
         const ytd = eff.chart?.cumulative === true && (eff.chart?.cumulativeKind ?? "ytd") === "ytd";
         set("ibcsTitle", "period", periodOf(page, tile, notation, m.kind, ytd) ?? undefined);
         set("labels", "displayUnits", notation.scaling);
-        if (known) { set("labels", "unitSuffix", false); }
+        // Einheit nur dann aus den Beschriftungen nehmen, wenn sie im Titel wirklich ankommt: aus dem Formatstring
+        // hängt das Visual sie selbst an, sonst muss der wirksame kpi „in <Einheit>“ tragen
+        const kpi = explicit.ibcsTitle?.kpi !== undefined ? explicit.ibcsTitle.kpi : d.ibcsTitle?.kpi;
+        if (known && (m.source.unit === "format" || (!scatter && hasUnitText(kpi)))) { set("labels", "unitSuffix", false); }
         set("labels", "roundedZero", notation.numbers.roundedZero);
-        set("chart", "invert", m.good === "down");
+        // Wertung umkehren nur bei ausdrücklichem measure.good; ein Kostentoken im Namen ist nur ein Hinweis (VARIANCE_SIGN)
+        if (m.source.good === "measure") { set("chart", "invert", m.good === "down"); }
     } else if (visual === "pnl") {
         set("style", "variancePreset", hc.preset);
         set("style", "goodColor", hc.good);
@@ -205,9 +281,9 @@ export function applyNotation(spec, catalog, model) {
             if (!isObject(tile) || !VISUAL_DEFAULTS[tile.visual]) { return tile; }
             const defaults = VISUAL_DEFAULTS[tile.visual];
             const m = deriveMeasure(tile, model, notation);
-            const explicit = isObject(tile.objects) ? tile.objects : {};
+            const explicit = withoutTemplateTitle(isObject(tile.objects) ? tile.objects : {}, templateTitles(catalog, tile), tile.visual);
             const eff0 = effectiveObjects(catalog, tile);
-            const decided = decide(spec, page, tile, notation, m, eff0);
+            const decided = decide(spec, page, tile, notation, m, eff0, explicit);
             const merged = clone(explicit);
             const derived = {};
             const overrides = [];
