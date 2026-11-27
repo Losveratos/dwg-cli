@@ -1,0 +1,10 @@
+[
+  {
+    "level": "warn",
+    "code": "TITLE_LINES",
+    "page": "Kosten",
+    "tile": null,
+    "patch": null,
+    "waived": "Seitenkopf der App nennt die Einheit"
+  }
+]

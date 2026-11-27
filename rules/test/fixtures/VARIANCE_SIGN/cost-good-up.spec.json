@@ -1,0 +1,51 @@
+{
+  "name": "Regeltest",
+  "specVersion": 2,
+  "notation": {
+    "entity": "Muster AG"
+  },
+  "pages": [
+    {
+      "name": "Kosten",
+      "width": 1920,
+      "height": 900,
+      "background": "#F4F4F1",
+      "filters": [
+        {
+          "column": "'Calender'[Year]",
+          "values": [
+            2026
+          ]
+        }
+      ],
+      "tiles": [
+        {
+          "id": "kosten",
+          "visual": "chartkitchen",
+          "rect": [
+            340,
+            130,
+            900,
+            400
+          ],
+          "bindings": {
+            "category": "'Calender'[Month Name Short]",
+            "actual": "'Sales Demo'[Kosten]"
+          },
+          "objects": {
+            "chart": {
+              "orientation": "columns"
+            },
+            "ibcsTitle": {
+              "kpi": "Kosten",
+              "period": "2026"
+            }
+          },
+          "measure": {
+            "good": "up"
+          }
+        }
+      ]
+    }
+  ]
+}

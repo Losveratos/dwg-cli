@@ -1,0 +1,6 @@
+{
+  "app": "rules/test/fixtures/scan/app-recharts",
+  "only": [
+    "CHART_TYPE"
+  ]
+}

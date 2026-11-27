@@ -1,0 +1,61 @@
+{
+  "name": "Regeltest",
+  "about": "Fixture für die Notationsregeln. Alle Zahlen sind Demodaten.",
+  "pages": [
+    {
+      "name": "Test",
+      "width": 1920,
+      "height": 1080,
+      "filters": [
+        {
+          "column": "'Calender'[Year]",
+          "values": [
+            2026
+          ]
+        }
+      ],
+      "tiles": [
+        {
+          "id": "guv",
+          "visual": "pnl",
+          "rect": [
+            24,
+            24,
+            1200,
+            700
+          ],
+          "showItemsWithNoData": true,
+          "bindings": {
+            "levels": [
+              "'dim-konten'[L1]",
+              "'dim-konten'[L2]",
+              "'dim-konten'[L3]"
+            ],
+            "account": "'dim-konten'[AccountID]",
+            "accountName": "'dim-konten'[Name]",
+            "sortOrder": "'dim-konten'[SortOrder]",
+            "rowType": "'dim-konten'[RowType]",
+            "formulaDef": "'dim-konten'[FormulaDef]",
+            "signConvention": "'dim-konten'[SignConvention]",
+            "displayInvert": "'dim-konten'[DisplayInvert]",
+            "varianceInvert": "'dim-konten'[VarianceInvert]",
+            "ac": "'fact-guv'[GuV AC]",
+            "py": "'fact-guv'[GuV PY]",
+            "pl": "'fact-guv'[GuV PL]",
+            "fcFy": "'fact-guv'[GuV FC FY]",
+            "plFy": "'fact-guv'[GuV PL FY]"
+          },
+          "objects": {
+            "numbers": {
+              "decimals": 2
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "specVersion": 2,
+  "notation": {
+    "entity": "Muster AG"
+  }
+}
