@@ -8,8 +8,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import { applyPatch, applyPatches, parsePointer, formatPointer } from "../lib/patch.mjs";
-import { loadRules, runCheck, fixSpec, applyWaivers, readInputs, InputError, ptr, RULES_DIR } from "../lib/engine.mjs";
-import { runFixtures, listCases, BRAND_RX } from "./run.mjs";
+import { loadRules, knownCodes, runCheck, fixSpec, fixLoop, applyWaivers, readInputs, InputError, ptr, RULES_DIR } from "../lib/engine.mjs";
+import { runFixtures, runCase, listCases, coverage, BRAND_RX } from "./run.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "../..");
@@ -79,6 +79,11 @@ await test("applyPatch wirft bei ungültigen Pfaden und fehlgeschlagenem test", 
     assert.throws(() => applyPatch(doc, [{ op: "frob", path: "/a" }]), /gibt es nicht/);
     assert.throws(() => applyPatch(doc, [{ op: "add", path: "/a/x" }]), /value fehlt/);
     assert.throws(() => applyPatch(doc, { op: "add" }), /Liste/);
+    // __proto__ würde den Prototyp ändern statt einer Eigenschaft
+    assert.throws(() => applyPatch(doc, [{ op: "add", path: "/__proto__/x", value: 1 }]), /__proto__/);
+    assert.throws(() => applyPatch(doc, [{ op: "add", path: "/a/__proto__", value: { x: 1 } }]), /__proto__/);
+    assert.throws(() => applyPatch(doc, [{ op: "copy", from: "/__proto__", path: "/z" }]), /__proto__/);
+    assert.equal({}.x, undefined, "kein Prototyp verändert");
 });
 
 await test("applyPatches: nacheinander, Konflikte übersprungen statt die Spec zu beschädigen", () => {
@@ -102,6 +107,22 @@ await test("applyPatches: nacheinander, Konflikte übersprungen statt die Spec z
     assert.deepEqual(r.doc, { t: [{ o: { a: 1 } }], n: {} });
     r = applyPatches(doc, [null, []]);
     assert.deepEqual(r.skipped.map(s => s.index), [0, 1]);
+    // Anhängen mit "-" verschiebt nichts: drei Anhänge an dieselbe Liste und ein Element davor greifen alle
+    const l = { a: { list: [1, 2] } };
+    r = applyPatches(l, [
+        [{ op: "add", path: "/a/list/-", value: "x" }],
+        [{ op: "add", path: "/a/list/-", value: "y" }],
+        [{ op: "replace", path: "/a/list/0", value: 9 }],
+        [{ op: "copy", from: "/a/list/1", path: "/a/list/-" }],
+    ]);
+    assert.deepEqual(r.applied, [0, 1, 2, 3]);
+    assert.deepEqual(r.doc.a.list, [9, 2, "x", "y", 2]);
+    // wer die Liste selbst ersetzt, kollidiert mit dem Anhang davor
+    r = applyPatches(l, [[{ op: "add", path: "/a/list/-", value: "x" }], [{ op: "replace", path: "/a/list", value: [] }], [{ op: "remove", path: "/a" }]]);
+    assert.deepEqual([r.applied, r.skipped.map(s => s.index)], [[0], [1, 2]]);
+    // nach einem Entfernen in der Liste darf weiter angehängt werden, Indizes darunter nicht
+    r = applyPatches(l, [[{ op: "remove", path: "/a/list/0" }], [{ op: "add", path: "/a/list/-", value: 3 }], [{ op: "replace", path: "/a/list/1", value: 0 }]]);
+    assert.deepEqual([r.applied, r.skipped.map(s => s.index), r.doc.a.list], [[0, 1], [2], [2, 3]]);
 });
 
 // ---- Regeln laden
@@ -112,10 +133,12 @@ await test("loadRules: fehlender und leerer Ordner ergeben keine Regeln, Standar
     assert.deepEqual(await loadRules(path.join(tmp, "leer")), { rules: [], findings: [] });
     const { rules, findings } = await loadRules(TEST_RULES);
     assert.deepEqual(findings, []);
-    assert.deepEqual(rules.map(r => r.code), ["DEMO_APP", "DEMO_CTX", "DEMO_EDIT", "DEMO_FLAG", "DEMO_REPORT", "DEMO_THROW"]);
+    // _hilfe.mjs ist ein Hilfsmodul, keine Regel
+    assert.deepEqual(rules.map(r => r.code), ["DEMO_APP", "DEMO_BOTH", "DEMO_CTX", "DEMO_EDIT", "DEMO_FLAG", "DEMO_REPORT", "DEMO_THROW"]);
     const thr = rules.find(r => r.code === "DEMO_THROW");
-    assert.deepEqual([thr.level, thr.scope], ["warn", "spec"]);
+    assert.deepEqual([thr.level, thr.scope, thr.scopes], ["warn", "spec", ["spec"]]);
     assert.equal(rules.find(r => r.code === "DEMO_EDIT").scope, "spec");
+    assert.deepEqual(rules.find(r => r.code === "DEMO_BOTH").scopes, ["report", "app"]);
     // der echte Regelordner lädt ohne Fehler (heute leer oder mit den Regeln aus 2.3)
     assert.deepEqual((await loadRules(RULES_DIR)).findings, []);
 });
@@ -128,14 +151,24 @@ await test("loadRules: kaputte Regelmodule ergeben Fehlerbefunde mit dem Dateina
     fs.writeFileSync(path.join(dir, "NO_CHECK.mjs"), 'export default { code: "NO_CHECK" };\n');
     fs.writeFileSync(path.join(dir, "SYNTAX.mjs"), "export default {\n");
     fs.writeFileSync(path.join(dir, "GOOD.mjs"), 'export default { code: "GOOD", check() { return [{ text: "gut" }]; } };\n');
+    fs.writeFileSync(path.join(dir, "BAD_LIST.mjs"), 'export default { code: "BAD_LIST", scope: ["report", "welt"], check() { return []; } };\n');
+    fs.writeFileSync(path.join(dir, "SPEC.mjs"), 'export default { code: "SPEC", check() { return []; } };\n');
+    fs.writeFileSync(path.join(dir, "_kaputt.mjs"), "das ist kein JavaScript\n");
     const { rules, findings } = await loadRules(dir);
     assert.deepEqual(rules.map(r => r.code), ["GOOD"]);
-    assert.deepEqual(findings.map(f => [f.level, f.code]), [["error", "BAD_NAME"], ["error", "BAD_SCOPE"], ["error", "NO_CHECK"], ["error", "SYNTAX"]]);
-    assert.match(findings[1].text, /scope „welt“ gibt es nicht/);
-    // die übrigen Regeln laufen trotzdem
-    const r = await check(notationSpec(), { rulesDir: dir });
+    assert.deepEqual(findings.map(f => [f.level, f.code]),
+        [["error", "BAD_LIST"], ["error", "BAD_NAME"], ["error", "BAD_SCOPE"], ["error", "NO_CHECK"], ["error", "SPEC"], ["error", "SYNTAX"]]);
+    assert.match(findings[2].text, /scope „welt“ gibt es nicht/);
+    assert.match(findings[4].text, /Code der Engine/);
+    // die übrigen Regeln laufen trotzdem; Ladefehler lassen sich nicht ausnehmen
+    const spec = notationSpec();
+    spec.notation.waive = [{ rule: "SYNTAX", reason: "weg damit" }];
+    const r = await check(spec, { rulesDir: dir });
     assert.ok(r.findings.some(f => f.code === "GOOD" && f.level === "warn"));
-    assert.ok(r.findings.some(f => f.code === "SYNTAX"));
+    const syntax = r.findings.find(f => f.code === "SYNTAX");
+    assert.equal(syntax.waived, undefined);
+    assert.ok(r.counts.error >= 6);
+    assert.ok(!r.findings.some(f => f.code === "WAIVE_UNUSED"), "keine Meldung „ungenutzt“ für eine Regel, die nicht lief");
 });
 
 // ---- Engine
@@ -199,12 +232,24 @@ await test("scope report und app: nur mit --report bzw. --app, Scans nur geladen
     assert.equal(loads, 2);
     assert.deepEqual(demo(r.findings).map(f => [f.code, f.level, f.page, f.tile, f.text]), [
         ["DEMO_APP", "error", null, null, "App src/A.tsx:3: radar."],
+        ["DEMO_BOTH", "info", null, null, "report:1 app:1"],
         ["DEMO_REPORT", "error", "Seite 1", "v1", "Bericht: pie in v1."],
     ]);
-    // nur --app, ohne Spec
+    // nur --app, ohne Spec; scope als Liste bekommt nur, was angegeben ist
     r = await runCheck({ appDir: APP, notation: true, rulesDir: TEST_RULES, scanners });
-    assert.deepEqual(demo(r.findings).map(f => f.code), ["DEMO_APP"]);
+    assert.deepEqual(demo(r.findings).map(f => [f.code, f.text]), [["DEMO_APP", "App src/A.tsx:3: radar."], ["DEMO_BOTH", "report:null app:1"]]);
     assert.equal(r.pages, null);
+    // nur --report, ohne Spec
+    loads = 0;
+    r = await runCheck({ reportDir: "X.Report", notation: true, rulesDir: TEST_RULES, scanners });
+    assert.deepEqual(demo(r.findings).map(f => [f.code, f.text]), [["DEMO_BOTH", "report:1 app:null"], ["DEMO_REPORT", "Bericht: pie in v1."]]);
+    assert.equal(loads, 1);
+    // App ohne Rayfin-Layout (nur src/): keine Schriftprüfung, der Scan läuft trotzdem
+    const plainApp = path.join(tmp, "plain-app");
+    fs.mkdirSync(path.join(plainApp, "src"), { recursive: true });
+    r = await runCheck({ appDir: plainApp, notation: true, rulesDir: TEST_RULES, scanners });
+    assert.deepEqual(demo(r.findings).map(f => f.code), ["DEMO_APP", "DEMO_BOTH"]);
+    assert.ok(!r.findings.some(f => f.code === "FONT"));
     // ohne passende Regel kein Scan, auch mit --report
     loads = 0;
     await check(spec, { scanners, reportDir: "X.Report", only: ["DEMO_FLAG"] });
@@ -225,6 +270,13 @@ await test("werfende Regel und ungültiger Befund: Fehlerbefund mit dem Code der
     spec.demo = { junk: true };
     r = await check(spec);
     assert.match(r.findings.find(f => f.code === "DEMO_THROW").text, /Befund 1: level „laut“ gibt es nicht/);
+    // Abbruch lässt sich nicht ausnehmen, und die Ausnahme gilt dann nicht als ungenutzt
+    spec.demo = { boom: true };
+    spec.notation.waive = [{ rule: "DEMO_THROW", reason: "egal" }];
+    r = await check(spec);
+    assert.equal(r.findings.find(f => f.code === "DEMO_THROW").waived, undefined);
+    assert.ok(r.counts.error >= 1);
+    assert.ok(!r.findings.some(f => f.code === "WAIVE_UNUSED"));
 });
 
 await test("--only filtert Befunde und Regeln, auch die Meldungen von check", async () => {
@@ -238,6 +290,15 @@ await test("--only filtert Befunde und Regeln, auch die Meldungen von check", as
     assert.deepEqual(r.counts, { error: 1, warn: 0, info: 0, waived: 0 });
     r = await check(spec, { only: ["TIME_FILTER", "DEMO_FLAG"] });
     assert.deepEqual([...new Set(r.findings.map(f => f.code))].sort(), ["DEMO_FLAG", "TIME_FILTER"]);
+    // kaputte Spec: die Regeln wurden übersprungen, darum bleiben die SPEC-Fehler auch mit --only stehen
+    spec.pages[0].tiles[2].visual = "gibtsnicht";
+    r = await check(spec, { only: ["DEMO_EDIT"] });
+    assert.deepEqual([...new Set(r.findings.map(f => f.code))], ["SPEC"]);
+    assert.match(r.notes.join("\n"), /erst die SPEC-Fehler/);
+    assert.ok(r.counts.error >= 1);
+    // ohne --notation filtert --only auch SPEC (keine Regel wurde übersprungen)
+    r = await runCheck({ spec, only: ["TIME_FILTER"], rulesDir: TEST_RULES });
+    assert.deepEqual([...new Set(r.findings.map(f => f.code))], ["TIME_FILTER"]);
 });
 
 await test("notation.waive: mit reason bleibt der Befund mit waived stehen und sperrt nicht", async () => {
@@ -268,6 +329,48 @@ await test("notation.waive: mit reason bleibt der Befund mit waived stehen und s
     assert.deepEqual(r.counts, { error: 0, warn: 0, info: 0, waived: 1 });
 });
 
+await test("notation.waive auf der Seite: page dort ist ein SPEC-Fehler, Seiten ohne Namen bilden keine Einträge", async () => {
+    const spec = notationSpec();
+    spec.pages[0].tiles[0].objects.chart.demoBad = 1;
+    spec.pages[0].notation = { waive: [{ rule: "DEMO_EDIT", page: "dwg Spike", reason: "von der Seite" }] };
+    let r = await check(spec, { only: ["DEMO_EDIT", "SPEC"] });
+    const err = r.findings.find(f => f.code === "SPEC");
+    assert.match(err.text, /Seite „dwg Spike“, notation\.waive, Ausnahme 1 \(DEMO_EDIT\): page gehört nicht in eine Ausnahme der Seite/);
+    // eine Seite ohne Namen: ihre Ausnahme greift nirgends (früher: auf allen Seiten)
+    const two = { pages: [{ tiles: [], notation: { waive: [{ rule: "X", reason: "nur hier" }] } }, { name: "B", tiles: [] }] };
+    assert.deepEqual(applyWaivers(two, [{ level: "warn", code: "X", page: "B", tile: null, text: "t" }]).map(f => f.waived ?? null), [null]);
+});
+
+await test("WAIVE_UNUSED: Ausnahme ohne Treffer ist ein Hinweis mit Patch, unbekannte Regel ohne Patch", async () => {
+    const spec = notationSpec();
+    spec.pages[0].tiles[0].objects.chart.demoBad = 1;
+    spec.notation.waive = [
+        { rule: "DEMO_EDIT", tile: "kpis", reason: "trifft" },
+        { rule: "DEMO_EDIT", tile: "gibtsnicht", reason: "trifft nicht" },
+        { rule: "DEMO_GIBTSNICHT", reason: "Tippfehler" },
+        { rule: "DEMO_REPORT", reason: "lief nicht (kein --report)" },
+    ];
+    let r = await check(spec, { only: ["DEMO_EDIT", "WAIVE_UNUSED"] });
+    const unused = r.findings.filter(f => f.code === "WAIVE_UNUSED");
+    assert.deepEqual(unused.map(f => [f.level, f.tile, f.patch]), [
+        ["info", "gibtsnicht", [{ op: "remove", path: "/notation/waive/1" }]],
+        ["info", null, null],
+    ]);
+    assert.match(unused[0].text, /Ausnahme 2 \(DEMO_EDIT\) für Kachel gibtsnicht trifft keinen Befund/);
+    assert.match(unused[1].text, /Regel DEMO_GIBTSNICHT gibt es nicht/);
+    // mit --only DEMO_FLAG lief DEMO_EDIT nicht: keine Meldung für seine Ausnahmen
+    r = await check(spec, { only: ["DEMO_FLAG", "WAIVE_UNUSED"] });
+    assert.deepEqual(r.findings.filter(f => f.code === "WAIVE_UNUSED").map(f => f.text.match(/\(([A-Z_]+)\)/)[1]), ["DEMO_GIBTSNICHT"]);
+    // WAIVE_UNUSED lässt sich nicht ausnehmen
+    spec.notation.waive.push({ rule: "WAIVE_UNUSED", reason: "x" });
+    r = await check(spec, { only: ["SPEC", "WAIVE_UNUSED"] });
+    assert.match(r.findings.map(f => f.text).join("\n"), /WAIVE_UNUSED lässt sich nicht ausnehmen/);
+    // --fix entfernt die überflüssige Ausnahme
+    spec.notation.waive.pop();
+    const fx = await fixLoop({ spec, notation: true, rulesDir: TEST_RULES, only: ["DEMO_EDIT", "WAIVE_UNUSED"] });
+    assert.deepEqual(fx.spec.notation.waive.map(w => w.rule), ["DEMO_EDIT", "DEMO_GIBTSNICHT", "DEMO_REPORT"]);
+});
+
 await test("notation.waive: ohne reason, ohne rule oder für SPEC ist die Ausnahme ein SPEC-Fehler", async () => {
     const spec = notationSpec();
     spec.pages[0].tiles[0].objects.chart.demoBad = 1;
@@ -285,7 +388,7 @@ await test("notation.waive: ohne reason, ohne rule oder für SPEC ist die Ausnah
     assert.equal(applyWaivers(spec, [edit])[0].waived, undefined);
     spec.notation.waive = "alles";
     r = await check(spec, { only: ["SPEC"] });
-    assert.match(r.findings.map(f => f.text).join("\n"), /waive muss eine Liste sein/);
+    assert.equal(r.findings.filter(f => /waive muss eine Liste sein/.test(f.text)).length, 1, "eine Meldung, nicht zwei");
     // SPEC-Fehler lassen sich nicht ausnehmen, auch nicht über applyWaivers direkt
     const out = applyWaivers({ notation: { waive: [{ rule: "FIELD", reason: "x" }] } }, [{ level: "error", code: "FIELD", page: null, tile: null, text: "t" }]);
     assert.equal(out[0].waived, undefined);
@@ -336,53 +439,102 @@ await test("readInputs: fehlende Dateien und kaputtes JSON sind Lesefehler", () 
 
 // ---- Fixture-Läufer
 
-await test("Fixture-Läufer: Testfälle grün, falsche Erwartung und neuer Befund nach Patch fallen auf", async () => {
-    const lines = [];
-    let r = await runFixtures({ fixturesDir: TEST_FIXTURES, rulesDir: TEST_RULES, log: l => lines.push(l) });
-    assert.deepEqual(r, { cases: 3, failed: 0 }, lines.join("\n"));
-    // ohne Fixtures: 0 Fälle, grün; Ordner, die kein Code sind (scan/ aus 2.4), zählen nicht
-    assert.deepEqual(await runFixtures({ fixturesDir: path.join(tmp, "keine"), log: () => {} }), { cases: 0, failed: 0 });
-    const fx = path.join(tmp, "fixtures");
-    fs.mkdirSync(path.join(fx, "scan"), { recursive: true });
-    fs.writeFileSync(path.join(fx, "scan", "x.spec.json"), "{}");
-    assert.deepEqual(listCases(fx), []);
-    // falsche Erwartung
-    fs.mkdirSync(path.join(fx, "DEMO_FLAG"));
-    const spec = notationSpec();
-    spec.pages[0].tiles[1].objects.chart.demoFlag = true;
-    fs.writeFileSync(path.join(fx, "DEMO_FLAG", "falsch.spec.json"), JSON.stringify(spec));
-    fs.writeFileSync(path.join(fx, "DEMO_FLAG", "falsch.expected.json"), JSON.stringify([{ level: "error", code: "DEMO_FLAG", page: "dwg Spike", tile: "umsatz" }]));
-    lines.length = 0;
-    r = await runFixtures({ fixturesDir: fx, rulesDir: TEST_RULES, log: l => lines.push(l) });
-    assert.deepEqual(r, { cases: 1, failed: 1 });
-    assert.match(lines.join("\n"), /Befunde passen nicht/);
-    // Patch, der den Befund nicht behebt: Regel, die nach dem Patch wieder meldet
-    const rules = path.join(tmp, "flip-rules");
-    fs.mkdirSync(rules);
-    fs.writeFileSync(path.join(rules, "FLIP.mjs"), `export default { code: "FLIP", check(ctx) {
-        const v = ctx.spec.flip;
-        return [{ text: "flip " + v, patch: [{ op: "replace", path: "/flip", value: !v }] }];
-    } };\n`);
-    fs.mkdirSync(path.join(fx, "FLIP"));
-    fs.writeFileSync(path.join(fx, "FLIP", "a.spec.json"), JSON.stringify({ ...notationSpec(), flip: true }));
-    fs.writeFileSync(path.join(fx, "FLIP", "a.expected.json"), JSON.stringify([{ level: "warn", code: "FLIP", patch: [{ op: "replace", path: "/flip", value: false }] }]));
-    lines.length = 0;
-    r = await runFixtures({ fixturesDir: fx, rulesDir: rules, log: l => lines.push(l) });
-    assert.match(lines.join("\n"), /FLIP\/a: Befund kommt nach dem Patch wieder/);
-    // ungültige Fixture-Spec
-    fs.writeFileSync(path.join(fx, "FLIP", "b.spec.json"), JSON.stringify({ specVersion: 2, pages: "nein" }));
-    fs.writeFileSync(path.join(fx, "FLIP", "b.expected.json"), "[]");
-    lines.length = 0;
-    await runFixtures({ fixturesDir: fx, rulesDir: rules, log: l => lines.push(l) });
-    assert.match(lines.join("\n"), /FLIP\/b: Fixture-Spec ist ungültig/);
-    // Marke in einem Befundtext
-    fs.writeFileSync(path.join(rules, "FLIP.mjs"), 'export default { code: "FLIP", check() { return [{ text: "nach IBCS falsch" }]; } };\n');
-    const rules2 = path.join(tmp, "brand-rules");
-    fs.mkdirSync(rules2);
-    fs.copyFileSync(path.join(rules, "FLIP.mjs"), path.join(rules2, "FLIP.mjs"));
-    lines.length = 0;
-    await runFixtures({ fixturesDir: fx, rulesDir: rules2, log: l => lines.push(l) });
-    assert.match(lines.join("\n"), /FLIP\/a: „IBCS“ in text oder hint/);
+/** Fixture-Ordner im Temp mit eigenen Regeln: { code: { fall: [spec, expected, opts?] } } */
+function fixtureSet(name, rules, cases) {
+    const dir = path.join(tmp, name), rdir = path.join(tmp, `${name}-rules`);
+    fs.mkdirSync(rdir, { recursive: true });
+    for (const [code, src] of Object.entries(rules)) { fs.writeFileSync(path.join(rdir, `${code}.mjs`), src); }
+    for (const [code, list] of Object.entries(cases)) {
+        fs.mkdirSync(path.join(dir, code), { recursive: true });
+        for (const [fall, [spec, expected, opts]] of Object.entries(list)) {
+            fs.writeFileSync(path.join(dir, code, `${fall}.spec.json`), JSON.stringify(spec));
+            fs.writeFileSync(path.join(dir, code, `${fall}.expected.json`), JSON.stringify(expected));
+            if (opts) { fs.writeFileSync(path.join(dir, code, `${fall}.opts.json`), JSON.stringify(opts)); }
+        }
+    }
+    return { fixturesDir: dir, rulesDir: rdir };
+}
+const runSet = async set => { const lines = []; const r = await runFixtures({ ...set, log: l => lines.push(l) }); return { ...r, out: lines.join("\n") }; };
+/** Spec mit Kachel umsatz, an der ein Testschalter hängt */
+const withChart = props => { const s = notationSpec(); Object.assign(s.pages[0].tiles[1].objects.chart, props); return s; };
+const um = (...rest) => ptr.tile(0, 1, "objects", "chart", ...rest);
+
+await test("Fixture-Läufer: Testfälle grün, Abdeckung je Regel, falsche Erwartung mit Text", async () => {
+    let r = await runSet({ fixturesDir: TEST_FIXTURES, rulesDir: TEST_RULES, requireCoverage: false });
+    assert.deepEqual([r.cases, r.failed], [3, 0], r.out);
+    // Abdeckung: die übrigen Test-Regeln haben keinen Fall
+    assert.deepEqual((await coverage(TEST_FIXTURES, TEST_RULES)).map(g => g.split(":")[0]),
+        ["Regel DEMO_APP", "Regel DEMO_BOTH", "Regel DEMO_CTX", "Regel DEMO_EDIT", "Regel DEMO_REPORT", "Regel DEMO_THROW"]);
+    r = await runSet({ fixturesDir: TEST_FIXTURES, rulesDir: TEST_RULES });
+    assert.equal(r.failed, 6);
+    // ohne Fixtures und ohne Regeln: 0 Fälle, grün; Ordner, die kein Code sind (scan/ aus 2.4), zählen nicht
+    assert.deepEqual(await runFixtures({ fixturesDir: path.join(tmp, "keine"), rulesDir: path.join(tmp, "leer"), log: () => {} }), { cases: 0, failed: 0, coverage: [] });
+    const A = 'export default { code: "P_A", check(ctx) { return ctx.spec.pages[0].tiles[1].objects.chart.demoA === true ? [{ page: "dwg Spike", tile: "umsatz", text: "demoA.", ' +
+        `patch: [{ op: "replace", path: "${um("demoA")}", value: "B" }] }] : []; } };\n`;
+    const set = fixtureSet("fx-cover", { P_A: A }, { P_A: { a: [withChart({ demoA: true }), [{ level: "warn", code: "P_A", page: "dwg Spike", tile: "umsatz", patch: [{ op: "replace", path: um("demoA"), value: "B" }] }]] },
+        P_NIX: { a: [notationSpec(), []] } });
+    fs.mkdirSync(path.join(set.fixturesDir, "scan"));
+    fs.writeFileSync(path.join(set.fixturesDir, "scan", "x.spec.json"), "{}");
+    r = await runSet(set);
+    assert.deepEqual([r.cases, r.failed], [2, 1], r.out);
+    assert.match(r.out, /FEHLER {2}Fixture-Ordner P_NIX: keine Regel/);
+    // falsche Erwartung: fehlend und unerwartet, unerwartet mit text
+    fs.writeFileSync(path.join(set.fixturesDir, "P_A", "a.expected.json"), JSON.stringify([{ level: "error", code: "P_A", page: "dwg Spike", tile: "umsatz" }]));
+    r = await runSet(set);
+    assert.match(r.out, /P_A\/a: Befunde passen nicht\.\n {4}erwartet, aber nicht erhalten:\n.*"level":"error"/);
+    assert.match(r.out, /erhalten, aber nicht erwartet:\n.*"level":"warn".*\n {8}demoA\./);
+});
+
+await test("Fixture-Läufer: Idempotenz über alle Codes, SPEC nach dem Patch, Runden für übersprungene Patches", async () => {
+    const A = 'export default { code: "P_A", check(ctx) { return ctx.spec.pages[0].tiles[1].objects.chart.demoA === true ? [{ page: "dwg Spike", tile: "umsatz", text: "demoA.", ' +
+        `patch: [{ op: "replace", path: "${um("demoA")}", value: "B" }] }] : []; } };\n`;
+    // P_B meldet, was der Patch von P_A erst erzeugt: ein neuer Befund eines anderen Codes
+    const B = 'export default { code: "P_B", level: "error", check(ctx) { return ctx.spec.pages[0].tiles[1].objects.chart.demoA === "B" ? [{ page: "dwg Spike", tile: "umsatz", text: "demoA ist B." }] : []; } };\n';
+    const BREAK = 'export default { code: "P_BREAK", check(ctx) { return ctx.spec.pages[0].tiles[1].objects.chart.demoBreak ? [{ page: "dwg Spike", tile: "umsatz", text: "demoBreak.", ' +
+        'patch: [{ op: "replace", path: "/pages/0/tiles/1/visual", value: "gibtsnicht" }] }] : []; } };\n';
+    // drei Anhänge an dieselbe Liste und zwei Patches auf denselben Pfad (der zweite greift erst in Runde 2)
+    const APPEND = `export default { code: "P_APPEND", check(ctx) {
+        const c = ctx.spec.pages[0].tiles[1].objects.chart, out = [];
+        for (const v of ["a", "b", "c"]) { if (!c.demoList.includes(v)) { out.push({ page: "dwg Spike", tile: "umsatz", text: "ohne " + v, patch: [{ op: "add", path: "${um("demoList", "-")}", value: v }] }); } }
+        if (c.demoN < 2) { for (let i = 0; i < 2; i++) { out.push({ page: "dwg Spike", tile: "umsatz", text: "demoN " + i, patch: [{ op: "replace", path: "${um("demoN")}", value: c.demoN + 1 }] }); } }
+        return out;
+    } };\n`;
+    const exp = (code, patch, level = "warn") => ({ level, code, page: "dwg Spike", tile: "umsatz", patch });
+    const set = fixtureSet("fx-idem", { P_A: A, P_B: B, P_BREAK: BREAK, P_APPEND: APPEND }, {
+        P_A: { cross: [withChart({ demoA: true }), [exp("P_A", [{ op: "replace", path: um("demoA"), value: "B" }])]] },
+        P_B: { ok: [withChart({ demoA: "B" }), [exp("P_B", null, "error")]] },
+        P_BREAK: { spec: [withChart({ demoBreak: true }), [exp("P_BREAK", [{ op: "replace", path: "/pages/0/tiles/1/visual", value: "gibtsnicht" }])]] },
+        P_APPEND: { rounds: [withChart({ demoList: [], demoN: 0 }), [
+            ...["a", "b", "c"].map(v => exp("P_APPEND", [{ op: "add", path: um("demoList", "-"), value: v }])),
+            exp("P_APPEND", [{ op: "replace", path: um("demoN"), value: 1 }]), exp("P_APPEND", [{ op: "replace", path: um("demoN"), value: 1 }]),
+        ]] },
+    });
+    const r = await runSet(set);
+    assert.match(r.out, /ok {2}P_APPEND\/rounds/, r.out);
+    assert.match(r.out, /ok {2}P_B\/ok/, r.out);
+    assert.match(r.out, /P_A\/cross: Patch erzeugt einen neuen Befund: error P_B dwg Spike\/umsatz \[\]: demoA ist B\./);
+    assert.match(r.out, /P_BREAK\/spec: Patch erzeugt SPEC- oder FIELD-Fehler/);
+    assert.deepEqual([r.cases, r.failed], [4, 2]);
+    // zwei Befunde derselben Kachel mit verschiedenen Patch-Pfaden sind unterscheidbar
+    const res = await runCase({ code: "P_APPEND", base: path.join(set.fixturesDir, "P_APPEND", "rounds") }, { rulesDir: set.rulesDir });
+    assert.equal(res.rounds, 2);
+    assert.deepEqual(res.patched.pages[0].tiles[1].objects.chart.demoList, ["a", "b", "c"]);
+    assert.equal(res.patched.pages[0].tiles[1].objects.chart.demoN, 2);
+});
+
+await test("Fixture-Läufer: Patch ohne festen Stand, ungültige Spec, Marke im Befundtext", async () => {
+    const FLIP = 'export default { code: "FLIP", check(ctx) { const v = ctx.spec.flip; return [{ text: "flip " + v, patch: [{ op: "replace", path: "/flip", value: !v }] }]; } };\n';
+    const set = fixtureSet("fx-flip", { FLIP }, { FLIP: {
+        a: [{ ...notationSpec(), flip: true }, [{ level: "warn", code: "FLIP", patch: [{ op: "replace", path: "/flip", value: false }] }]],
+        b: [{ specVersion: 2, pages: "nein" }, []],
+    } });
+    let r = await runSet(set);
+    assert.match(r.out, /FLIP\/a: nach 10 Runden greifen noch 1 Patches/);
+    assert.match(r.out, /FLIP\/b: Fixture-Spec ist ungültig/);
+    fs.writeFileSync(path.join(set.rulesDir, "FLIP.mjs"), 'export default { code: "FLIP", check() { return [{ text: "nach IBCS falsch" }]; } };\n');
+    const brand = fixtureSet("fx-brand", { FLIP: fs.readFileSync(path.join(set.rulesDir, "FLIP.mjs"), "utf8") }, { FLIP: { a: [notationSpec(), []] } });
+    r = await runSet(brand);
+    assert.match(r.out, /FLIP\/a: „IBCS“ in text oder hint/);
 });
 
 // ---- dwg check über die Kommandozeile
@@ -432,6 +584,24 @@ await test("dwg check: Exit 0, 1 und 2", () => {
     assert.equal(dwg(["--app", tmp, "--fix"]).status, 2);
     assert.equal(dwg(["--spec", file, "--only"]).status, 2);
     assert.equal(dwg(["--spec", file, "--report", path.join(tmp, "X.Report")]).status, 2);
+    // unbekannte Optionen und Codes
+    r = dwg(["--spec", file, "--notaton"]);
+    assert.equal(r.status, 2);
+    assert.match(r.stderr, /--notaton gibt es bei check nicht/);
+    assert.equal(dwg(["--spec", file, "weiter"]).status, 2);
+    assert.equal(dwg(["--spec", file, "--json", "ja"]).status, 2);
+    r = dwg(["--spec", file, "--only", "DEMO_FLAG,GIBTS_NICHT"], withRules);
+    assert.equal(r.status, 2);
+    assert.match(r.stderr, /--only: GIBTS_NICHT gibt es nicht. Bekannt: .*DEMO_FLAG/);
+    assert.equal(dwg(["--spec", file, "--notation", "--only", "demo_flag"], withRules).status, 0, "Codes werden groß geschrieben");
+    assert.equal(dwg(["--spec", file, "--only", "DEMO_FLAG"]).status, 2, "ohne Test-Regeln gibt es DEMO_FLAG nicht");
+    // --report ohne --spec: nur mit --notation
+    assert.equal(dwg(["--report", REPORT]).status, 2);
+    r = dwg(["--report", REPORT, "--notation", "--json"], withRules);
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.deepEqual(JSON.parse(r.stdout).findings.map(f => f.code), ["DEMO_BOTH"]);
+    // --app ohne Rayfin-Layout: keine Schriftprüfung, kein Fehler
+    assert.equal(dwg(["--app", path.join(ROOT, "rules", "test", "fixtures", "scan", "app-recharts")]).status, 0);
     // Bericht ohne PBIR-Aufbau: der Scan scheitert nur, wenn eine Regel ihn braucht
     assert.equal(dwg(["--spec", file, "--report", tmp, "--only", "DEMO_FLAG"], withRules).status, 0);
     assert.equal(dwg(["--spec", file, "--report", tmp, "--notation"], withRules).status, 2);
@@ -441,12 +611,13 @@ await test("dwg check: Exit 0, 1 und 2", () => {
     assert.deepEqual(JSON.parse(r.stdout).findings, []);
 });
 
-await test("dwg check --json: { pages, tiles, findings, counts }", () => {
+await test("dwg check --json: { pages, tiles, findings, counts, notes }", () => {
     const spec = notationSpec();
     spec.pages[0].tiles[1].objects.chart.demoFlag = true;
     const r = dwg(["--spec", writeTmp("json.json", spec), "--notation", "--json", "--only", "DEMO_FLAG,TIME_FILTER"], withRules);
     const j = JSON.parse(r.stdout);
-    assert.deepEqual(Object.keys(j), ["pages", "tiles", "findings", "counts"]);
+    assert.deepEqual(Object.keys(j), ["pages", "tiles", "findings", "counts", "notes"]);
+    assert.deepEqual(j.notes, []);
     assert.deepEqual([j.pages, j.tiles], [1, 4]);
     assert.deepEqual(j.counts, { error: 0, warn: 2, info: 0, waived: 0 }, "DEMO_FLAG und TIME_FILTER sind Warnungen");
     assert.deepEqual(Object.keys(j.findings[0]), ["level", "code", "page", "tile", "text", "hint", "patch", "rule"]);
@@ -471,7 +642,7 @@ await test("dwg check --fix schreibt die Spec (Kopie im Temp-Ordner) und prüft 
     // zweiter Lauf: nichts mehr zu tun, Datei unverändert
     r = dwg(["--spec", file, "--notation", "--fix", "--json"], withRules);
     const j = JSON.parse(r.stdout);
-    assert.deepEqual(j.fix, { applied: [], skipped: [], written: null });
+    assert.deepEqual(j.fix, { applied: [], skipped: [], pending: 0, rounds: 0, written: null, broken: [] });
     assert.equal(fs.readFileSync(file, "utf8"), text);
     // ohne --notation und ohne Patches schreibt --fix nichts
     const plain = path.join(tmp, "plain.json");
@@ -479,6 +650,31 @@ await test("dwg check --fix schreibt die Spec (Kopie im Temp-Ordner) und prüft 
     const before = fs.readFileSync(plain, "utf8");
     assert.equal(dwg(["--spec", plain, "--fix"]).status, 0);
     assert.equal(fs.readFileSync(plain, "utf8"), before);
+});
+
+await test("dwg check --fix: Runden, einmal schreiben, nicht schreiben bei neuen SPEC-Fehlern", () => {
+    const rules = { DWG_RULES_DIR: path.join(tmp, "fx-idem-rules") };
+    const file = path.join(tmp, "fix-rounds.json");
+    fs.writeFileSync(file, JSON.stringify(withChart({ demoList: [], demoN: 0 }), null, 4));
+    let r = dwg(["--spec", file, "--notation", "--fix", "--json"], rules);
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    let j = JSON.parse(r.stdout);
+    assert.deepEqual([j.fix.applied.length, j.fix.rounds, j.fix.written, j.fix.pending], [5, 2, file, 0]);
+    const fixed = JSON.parse(fs.readFileSync(file, "utf8"));
+    assert.deepEqual(fixed.pages[0].tiles[1].objects.chart.demoList, ["a", "b", "c"]);
+    assert.equal(fixed.pages[0].tiles[1].objects.chart.demoN, 2);
+    // Patch erzeugt einen SPEC-Fehler: nichts geschrieben, Exit 1
+    const bfile = path.join(tmp, "fix-break.json");
+    const before = JSON.stringify(withChart({ demoBreak: true }));
+    fs.writeFileSync(bfile, before);
+    r = dwg(["--spec", bfile, "--notation", "--fix"], rules);
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(r.stdout, /--fix: nichts geschrieben, die Patches erzeugen 1 neue SPEC- oder FIELD-Fehler/);
+    assert.equal(fs.readFileSync(bfile, "utf8"), before);
+    r = dwg(["--spec", bfile, "--notation", "--fix", "--json"], rules);
+    j = JSON.parse(r.stdout);
+    assert.equal(j.fix.written, null);
+    assert.equal(j.fix.broken[0].code, "SPEC");
 });
 
 await test("dwg check ohne --notation: dieselben Meldungen wie bisher, Regeln aus", () => {

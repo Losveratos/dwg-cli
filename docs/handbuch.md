@@ -283,12 +283,16 @@ Bericht dafür nötig ist. Jede Meldung ist ein Befund wie bei `dwg lint` (`leve
 dazu `patch`, `rule` und bei Ausnahmen `waived`, siehe `docs/notation.md` 3.1): je Befund eine Zeile „Stufe CODE: Satz“,
 am Ende „n Seiten, m Kacheln, e Fehler, w Warnungen, h Hinweise“. Exit 0 ohne Fehler (mit `--strict` auch ohne
 Warnungen), Exit 1 bei Befunden über der Schwelle, Exit 2 bei Aufruf- oder Lesefehlern (Datei fehlt, JSON kaputt, Modell
-nicht lesbar). `--json` liefert `{ pages, tiles, findings, counts: { error, warn, info, waived } }`. `--only` zeigt nur die
-genannten Codes. `--notation` schaltet die Notationsregeln aus `rules/lib/rules/` zu; sie prüfen nur Specs mit
-`specVersion` 2 oder `notation`-Block, Regeln für Bericht und App-Code nur mit `--report` bzw. `--app`. Ausnahmen stehen
-in `notation.waive` (`rule`, optional `page`, `tile`, Pflicht `reason`); der Befund bleibt mit `waived` stehen und sperrt
-nicht. `--fix` wendet die Patches aller Befunde an, schreibt die Spec zurück und prüft erneut. Geprüft wird ohne
-`--notation`:
+nicht lesbar, unbekannte Option oder unbekannter Code bei `--only`). `--json` liefert
+`{ pages, tiles, findings, counts: { error, warn, info, waived }, notes }`. `--only` zeigt nur die genannten Codes
+(groß oder klein geschrieben); SPEC-Fehler bleiben stehen, wenn ihretwegen Regeln übersprungen wurden. `--notation`
+schaltet die Notationsregeln aus `rules/lib/rules/` zu (Dateien mit `_` am Anfang sind Hilfsmodule); sie prüfen nur
+Specs mit `specVersion` 2 oder `notation`-Block, Regeln für Bericht und App-Code nur mit `--report` bzw. `--app` (beides
+auch ohne `--spec`). Ausnahmen stehen in `notation.waive` (`rule`, optional `page`, `tile`, Pflicht `reason`; in
+`pages[].notation.waive` ohne `page`); der Befund bleibt mit `waived` stehen und sperrt nicht. Abbrüche von Regeln lassen
+sich nicht ausnehmen. Eine Ausnahme ohne Treffer meldet `WAIVE_UNUSED` (Hinweis). `--fix` wendet die Patches der Befunde
+an und prüft erneut, solange Patches greifen (höchstens zehn Runden), und schreibt die Spec einmal am Ende; entstehen
+dabei neue SPEC- oder FIELD-Fehler, schreibt es nichts (Exit 1). Geprüft wird ohne `--notation`:
 - *Aufbau* (`checkSpec`, Code `SPEC`): `pages` und `tiles` sind Listen, jede Seite hat einen `name`, jede Kachel eine `id` (je Seite
   eindeutig), ein `visual` aus `chartkitchen` oder `pnl` (genau so klein geschrieben) und `bindings` als Objekt;
   `filters` auf Seite und Kachel sind Listen von `{ "column": "'T'[Spalte]", "values": [mindestens ein Wert] }`; dazu

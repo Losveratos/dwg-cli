@@ -191,7 +191,7 @@ export function formatCheck(r, { notes = [] } = {}) {
         if (f.hint) { lines.push(`      → ${f.hint}`); }
     }
     if (r.fix) {
-        lines.push(`--fix: ${r.fix.applied.length} Patches angewendet${r.fix.written ? `, ${r.fix.written} geschrieben` : ""}, ${r.fix.skipped.length} übersprungen`);
+        lines.push(`--fix: ${r.fix.applied.length} Patches angewendet${r.fix.rounds > 1 ? ` in ${r.fix.rounds} Runden` : ""}${r.fix.written ? `, ${r.fix.written} geschrieben` : ""}, ${r.fix.skipped.length} übersprungen`);
         for (const s of r.fix.skipped) { lines.push(`  übersprungen ${s.code}${s.page ? `, Seite „${s.page}“` : ""}${s.tile ? `, Kachel ${s.tile}` : ""}: ${s.reason}`); }
     }
     for (const n of notes) { lines.push(n); }

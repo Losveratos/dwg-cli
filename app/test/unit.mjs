@@ -294,7 +294,7 @@ await test("dwg check: showcase.json gegen das Showcase-Modell ist grün", () =>
     // Kachelfilter 'Kalender'[Ist] = true ist ein Flag, kein fester Zeitraum; das Jahr ist ein Slicer mit Vorgabe
     assert.match(r.stdout, /^47 Seiten, 94 Kacheln, 0 Fehler, 0 Warnungen, 0 Hinweise$/m);
     const j = JSON.parse(dwg("check", "--spec", SHOWCASE, "--json").stdout);
-    assert.deepEqual(j, { pages: 47, tiles: 94, findings: [], counts: { error: 0, warn: 0, info: 0, waived: 0 } });
+    assert.deepEqual(j, { pages: 47, tiles: 94, findings: [], counts: { error: 0, warn: 0, info: 0, waived: 0 }, notes: [] });
 });
 
 await test("dwg check: kaputte Spec, Exit 1 und Meldungen mit Seite und Kachel", () => {

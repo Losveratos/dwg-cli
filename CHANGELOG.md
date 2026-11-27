@@ -11,6 +11,10 @@
   `--report`, `--data`, `--fix` (applies all JSON patches, RFC 6902 in `rules/lib/patch.mjs`, writes the spec, checks
   again), `--only CODE,…`; exceptions in `notation.waive` need a `reason`. Exit codes: 0 no errors (`--strict`: no
   warnings either), 1 findings above the threshold, 2 call or read errors (was 1).
+  `--json` also carries `notes`. Unknown options and unknown `--only` codes exit 2. `--fix` runs up to ten rounds and
+  writes once, never when the patches create new `SPEC`/`FIELD` errors. Unused exceptions are reported as
+  `WAIVE_UNUSED`; crashed rules cannot be waived. A rule may declare `scope: ["report", "app"]`; files starting with
+  `_` in the rule folder are helpers.
   Tests: `rules/test/engine.mjs` and the fixture runner `rules/test/run.mjs`, both in `npm test`.
 - **English apps, visual locale and live options per tile (27.11.2026, from the Budapest demo).** The spec gets
   `lang` (`de` default, `en`) for all controls of `DwgShell` and `DwgPage` (filter panel and bar, page menu, top bar,

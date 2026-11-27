@@ -13,7 +13,10 @@ export function parsePointer(ptr) {
     if (!ptr.startsWith("/")) { throw new Error(`JSON Pointer „${ptr}“ muss mit / beginnen.`); }
     return ptr.slice(1).split("/").map(s => {
         if (/~[^01]|~$/.test(s)) { throw new Error(`JSON Pointer „${ptr}“: ~ nur als ~0 oder ~1.`); }
-        return s.replace(/~1/g, "/").replace(/~0/g, "~");
+        const token = s.replace(/~1/g, "/").replace(/~0/g, "~");
+        // __proto__ würde den Prototyp statt einer Eigenschaft ändern
+        if (token === "__proto__") { throw new Error(`JSON Pointer „${ptr}“: __proto__ ist als Schlüssel nicht erlaubt.`); }
+        return token;
     });
 }
 
@@ -140,31 +143,41 @@ function shiftedLists(doc, op) {
             if (Array.isArray(parent)) { out.push(formatPointer(tokens.slice(0, -1))); }
         } catch { /* meldet applyOp */ }
     };
-    if (op.op === "add" || op.op === "remove") { check(op.path); }
-    if (op.op === "move") { check(op.from); check(op.path); }
-    if (op.op === "copy") { check(op.path); }
+    // Anhängen mit "-" verschiebt keinen vorhandenen Index
+    if ((op.op === "add" || op.op === "copy") && !appendList(op)) { check(op.path); }
+    if (op.op === "remove") { check(op.path); }
+    if (op.op === "move") { check(op.from); if (!appendList(op)) { check(op.path); } }
     return out;
+}
+
+/** Liste, an die eine Operation mit "-" anhängt (add, copy, move), sonst null */
+function appendList(op) {
+    if (!["add", "copy", "move"].includes(op.op) || typeof op.path !== "string") { return null; }
+    let tokens;
+    try { tokens = parsePointer(op.path); } catch { return null; }
+    return tokens.length && tokens[tokens.length - 1] === "-" ? formatPointer(tokens.slice(0, -1)) : null;
 }
 
 /**
  * Patches nacheinander anwenden. Alle Pfade beziehen sich auf das Original. Ein Patch wird übersprungen, wenn er
  * einen Pfad berührt, den ein früherer Patch schon geändert hat (gleich, darüber oder darunter), wenn er unter einer
  * Liste liegt, deren Indizes ein früherer Patch verschoben hat, oder wenn er auf dem Zwischenstand nicht passt.
- * Ein Patch gilt ganz oder gar nicht.
+ * Anhängen mit "-" verschiebt nichts: mehrere Patches dürfen an dieselbe Liste anhängen; nur wer die Liste selbst
+ * (oder etwas darüber) ändert, kollidiert damit. Ein Patch gilt ganz oder gar nicht.
  * @param {object} doc Original (bleibt unverändert)
  * @param {Array<object[]>} patches
  * @returns {{ doc: object, applied: number[], skipped: Array<{ index: number, reason: string }> }}
  */
 export function applyPatches(doc, patches) {
     let cur = clone(doc);
-    const touched = [], shifted = [];
+    const touched = [], shifted = [], appended = [];
     const applied = [], skipped = [];
     patches.forEach((ops, index) => {
         if (!Array.isArray(ops) || !ops.length) { skipped.push({ index, reason: "Patch ist leer oder keine Liste." }); return; }
         const paths = ops.flatMap(opPaths);
-        const hit = paths.find(p => touched.some(t => under(p, t)));
+        const hit = paths.find(p => touched.some(t => under(p, t)) || appended.some(l => p === l || l.startsWith(`${p}/`)));
         if (hit != null) { skipped.push({ index, reason: `${hit || "/"} hat ein früherer Patch schon geändert.` }); return; }
-        const moved = paths.find(p => shifted.some(s => p.startsWith(`${s}/`)));
+        const moved = paths.find(p => shifted.some(s => p.startsWith(`${s}/`) && p !== `${s}/-`));
         if (moved != null) { skipped.push({ index, reason: `${moved}: ein früherer Patch hat die Liste darüber verschoben.` }); return; }
         let next = clone(cur);
         const shifts = [];
@@ -173,8 +186,13 @@ export function applyPatches(doc, patches) {
         } catch (e) { skipped.push({ index, reason: e.message }); return; }
         cur = next;
         applied.push(index);
-        // geschrieben: path jeder Operation außer test, bei move auch die Quelle
-        for (const op of ops) { if (op.op !== "test") { touched.push(op.path, ...(op.op === "move" ? [op.from] : [])); } }
+        // geschrieben: path jeder Operation außer test, bei move auch die Quelle; Anhängen merkt sich nur die Liste
+        for (const op of ops) {
+            if (op.op === "test") { continue; }
+            const list = appendList(op);
+            if (list != null) { appended.push(list); } else { touched.push(op.path); }
+            if (op.op === "move") { touched.push(op.from); }
+        }
         shifted.push(...shifts);
     });
     return { doc: cur, applied, skipped };
