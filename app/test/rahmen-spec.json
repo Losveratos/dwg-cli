@@ -27,7 +27,7 @@
       "description": "Wie entwickelt sich der Umsatz über die Monate, und wo liegt er über oder unter dem Vorjahr? Ein Klick auf einen Monat filtert die Kacheln darunter.",
       "width": 1920,
       "height": 1080,
-      "background": "#F4F4F1",
+      "background": "#EDECE7",
       "tiles": [
         {
           "id": "monat",

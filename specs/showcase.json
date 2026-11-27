@@ -80,7 +80,7 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Sales volume in hl by channel",
+              "kpi": "Volume in hl by channel",
               "period": "Jan..Aug 2026 (YTD), AC vs. PL"
             },
             "labels": {
@@ -131,7 +131,7 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Sales volume in hl by beer type",
+              "kpi": "Volume in hl by beer type",
               "period": "Jan..Aug 2026 AC"
             },
             "labels": {
@@ -187,7 +187,7 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Sales volume in hl by channel",
+              "kpi": "Volume in hl by channel",
               "period": "Jan..Aug 2026 (YTD), AC vs. PL"
             },
             "labels": {
@@ -247,7 +247,7 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Sales volume in hl by beer type",
+              "kpi": "Volume in hl by beer type",
               "period": "2026 AC&FC"
             },
             "labels": {
@@ -481,7 +481,7 @@
       "name": "Integrated bridge over the year",
       "template": "C05",
       "group": "ChartKitchen · Time series",
-      "description": "How does the brewery get from last year's sales to this year's expected sales? The bridge starts at the previous year, cascades the variance month by month and ends at actual plus forecast, showing which months carry the full-year outlook.",
+      "description": "How does the brewery get from the previous year's sales to this year's expected sales? The bridge starts at the previous year, cascades the variance month by month and ends at actual plus forecast, showing which months carry the full-year outlook.",
       "width": 1920,
       "height": 1080,
       "background": "#EDECE7",
@@ -629,7 +629,7 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Sales volume in hl by beer type",
+              "kpi": "Volume in hl by beer type",
               "period": "Jan..Aug 2026 (YTD), AC vs. PL"
             },
             "labels": {
@@ -681,7 +681,7 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Sales volume in hl",
+              "kpi": "Volume in hl",
               "period": "2026 AC&FC and PL, ΔPL"
             },
             "labels": {
@@ -854,7 +854,7 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Sales volume in hl by channel",
+              "kpi": "Volume in hl by channel",
               "period": "Jan..Aug 2026 (YTD), AC vs. PL"
             },
             "labels": {
@@ -911,7 +911,7 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Sales volume by beer type, index Jan = 100",
+              "kpi": "Volume by beer type, index Jan = 100",
               "period": "2026 AC&FC"
             },
             "labels": {
@@ -928,7 +928,7 @@
       "name": "Liquidity from stock and flow",
       "template": "C20",
       "group": "ChartKitchen · Time series",
-      "description": "How does cash develop over the year, and which payments drive it? Inflows sit above and outflows below the zero line; the line with area shows the cash balance at month end; in June the money goes into the new filling line, mostly covered by a loan. Only the year slicer affects this page; region, channel and beer type do not filter liquidity.",
+      "description": "How does cash develop over the year, and which payments drive it? Inflows sit above and outflows below the zero line; the line with area shows the cash balance at month end; in June the money goes into the new bottling line, mostly covered by a loan. Only the year slicer affects this page; region, channel and beer type do not filter liquidity.",
       "width": 1920,
       "height": 1080,
       "background": "#EDECE7",
@@ -1055,7 +1055,7 @@
       "name": "Price-volume path by channel",
       "template": "C23",
       "group": "ChartKitchen · Time series",
-      "description": "How do volume and sales of the channels move from month to month? One tile per channel with logarithmic axes: the path connects the actual months, the rays mark revenue per hectolitre at 80, 100 and 120 EUR. Seasonality moves channels along their ray; price decides which ray they sit on.",
+      "description": "How do volume and sales of the channels move from month to month? One tile per channel with logarithmic axes: the path connects the actual months, the rays mark net sales per hectoliter at 80, 100 and 120 EUR. Seasonality moves channels along their ray; price decides which ray they sit on.",
       "width": 1920,
       "height": 1080,
       "background": "#EDECE7",
@@ -1187,7 +1187,7 @@
       "name": "Small multiples by channel",
       "template": "C13",
       "group": "ChartKitchen · Time series",
-      "description": "Does the year run the same in all sales channels, or does Gastronomie (on-trade) depend more on summer than Handel (retail) and Export? One tile per channel on the same scale plus a total tile makes size and seasonal pattern directly comparable.",
+      "description": "Does the year follow the same pattern in all sales channels, or does Gastronomie (on-trade) depend more on summer than Handel (retail) and Export? One tile per channel on the same scale plus a total tile makes size and seasonal pattern directly comparable.",
       "width": 1920,
       "height": 1080,
       "background": "#EDECE7",
@@ -1906,7 +1906,7 @@
       "name": "Customers by contribution margin",
       "template": "C16",
       "group": "ChartKitchen · Rankings",
-      "description": "Which customers bring the largest contribution margin, and do they reach plan? The bar table shows the eight strongest customers by descending actual and the remaining four in a remainder row, with plan and variances alongside. The beer type cards above show contribution margin by beer type.",
+      "description": "Which customers bring the largest contribution margin, and do they reach plan? The bar table shows the eight strongest customers sorted by actual, descending, and the remaining four in one rest row, with plan and variances alongside. The beer type cards above show contribution margin by beer type.",
       "width": 1920,
       "height": 1080,
       "background": "#EDECE7",
@@ -2804,7 +2804,7 @@
       "name": "EBIT bridge from previous year to actual",
       "template": "C12",
       "group": "ChartKitchen · Bridges",
-      "description": "Why is EBIT different from the previous year? The bridge starts at last year's EBIT and shows how much net sales, cost of goods, operating costs and depreciation each contribute, up to actual EBIT; rising costs appear as a negative contribution.",
+      "description": "Why is EBIT different from the previous year? The bridge starts at the previous year's EBIT and shows how much Nettoumsatz (net sales), Wareneinsatz (cost of goods), Betriebskosten (operating costs) and Abschreibungen (depreciation) each contribute, up to actual EBIT; rising costs appear as a negative contribution.",
       "width": 1920,
       "height": 1080,
       "background": "#EDECE7",
@@ -3001,7 +3001,7 @@
           "objects": {
             "titleBlock": {
               "unitLine": "ZLATÝ LEV Brewery",
-              "measureLine": "Net sales in EUR m by region",
+              "measureLine": "Net sales in mEUR by region",
               "periodLine": "Aug 2026 | Jan..Aug 2026 (YTD), AC vs. PY and PL"
             },
             "columns": {
@@ -3142,7 +3142,7 @@
           "objects": {
             "titleBlock": {
               "unitLine": "ZLATÝ LEV Brewery",
-              "measureLine": "Net sales in EUR m by country and region",
+              "measureLine": "Net sales in mEUR by country and region",
               "periodLine": "Aug 2026 | Jan..Aug 2026 (YTD), AC vs. PY and PL"
             },
             "columns": {
@@ -3287,7 +3287,7 @@
           "objects": {
             "titleBlock": {
               "unitLine": "ZLATÝ LEV Brewery",
-              "measureLine": "Net sales in EUR m by channel and customer, sorted by ΔPY",
+              "measureLine": "Net sales in mEUR by channel and customer, sorted by ΔPY",
               "periodLine": "Aug 2026 | Jan..Aug 2026 (YTD), AC vs. PY and PL"
             },
             "columns": {
@@ -3428,7 +3428,7 @@
           "objects": {
             "titleBlock": {
               "unitLine": "ZLATÝ LEV Brewery",
-              "measureLine": "Contribution margin in EUR m by country and region",
+              "measureLine": "Contribution margin in mEUR by country and region",
               "periodLine": "Aug 2026 | Jan..Aug 2026 (YTD), AC vs. PL"
             },
             "columns": {
@@ -3568,7 +3568,7 @@
           "objects": {
             "titleBlock": {
               "unitLine": "ZLATÝ LEV Brewery",
-              "measureLine": "Net sales in EUR m by customer, sorted by actual",
+              "measureLine": "Net sales in mEUR by customer, sorted by actual",
               "periodLine": "Aug 2026 | Jan..Aug 2026 (YTD), AC vs. PL"
             },
             "columns": {
@@ -3635,7 +3635,7 @@
       "name": "Beer ranking by variance to plan for the month",
       "template": "T02C",
       "group": "P&L · Structure comparison",
-      "description": "Which beers miss the volume plan most in the last actual month? Beers are sorted by monthly variance; the YTD block alongside shows whether it is an outlier or a trend. The channel cards filter.",
+      "description": "Which beers miss the volume plan most in the last actual month? Beers are sorted by monthly variance; the YTD block alongside shows whether it is an outlier or a trend. The channel cards act as filters.",
       "width": 1920,
       "height": 1080,
       "background": "#EDECE7",
@@ -3675,7 +3675,7 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Sales volume in hl by channel",
+              "kpi": "Volume in hl by channel",
               "period": "Jan..Aug 2026 (YTD), AC vs. PL"
             },
             "labels": {
@@ -3710,7 +3710,7 @@
           "objects": {
             "titleBlock": {
               "unitLine": "ZLATÝ LEV Brewery",
-              "measureLine": "Sales volume in k hl by beer, sorted by variance to plan for the month",
+              "measureLine": "Volume in k hl by beer, sorted by variance to plan for the month",
               "periodLine": "Aug 2026 | Jan..Aug 2026 (YTD), AC vs. PL"
             },
             "columns": {
@@ -3855,7 +3855,7 @@
           "objects": {
             "titleBlock": {
               "unitLine": "ZLATÝ LEV Brewery",
-              "measureLine": "Net sales in EUR m by beer type and beer, sorted by ΔPL %",
+              "measureLine": "Net sales in mEUR by beer type and beer, sorted by ΔPL %",
               "periodLine": "Aug 2026 | Jan..Aug 2026 (YTD), AC vs. PL"
             },
             "columns": {
@@ -3997,7 +3997,7 @@
           "objects": {
             "titleBlock": {
               "unitLine": "ZLATÝ LEV Brewery",
-              "measureLine": "Net sales in EUR m by beer type and beer, forecast vs. previous year and plan",
+              "measureLine": "Net sales in mEUR by beer type and beer, forecast vs. previous year and plan",
               "periodLine": "2026 AC&FC vs. PY and PL"
             },
             "columns": {
@@ -4067,7 +4067,7 @@
       "name": "Forecast vs. previous year by region",
       "template": "T02E",
       "group": "P&L · Structure comparison",
-      "description": "Where do the regions end up for the full year vs. the previous year if the forecast comes true? The forecast (actual through August plus projection) is hatched against the full previous year; countries with a single region appear as single rows sorted by variance, in the Tschechien block the regions are sorted while the block keeps its place.",
+      "description": "Where do the regions end up for the full year vs. the previous year if the forecast comes true? The forecast (actual through August plus projection) is hatched against the full previous year; countries with a single region appear as single rows sorted by variance, in the Tschechien (Czech Republic) block the regions are sorted while the block keeps its place.",
       "width": 1920,
       "height": 1080,
       "background": "#EDECE7",
@@ -4140,7 +4140,7 @@
           "objects": {
             "titleBlock": {
               "unitLine": "ZLATÝ LEV Brewery",
-              "measureLine": "Net sales in EUR m by country and region, forecast vs. previous year",
+              "measureLine": "Net sales in mEUR by country and region, forecast vs. previous year",
               "periodLine": "2026 AC&FC vs. PY"
             },
             "columns": {
@@ -4283,7 +4283,7 @@
           "objects": {
             "titleBlock": {
               "unitLine": "ZLATÝ LEV Brewery",
-              "measureLine": "Net sales in EUR m by channel and customer, forecast vs. plan",
+              "measureLine": "Net sales in mEUR by channel and customer, forecast vs. plan",
               "periodLine": "2026 AC&FC vs. PL"
             },
             "columns": {
@@ -4350,7 +4350,7 @@
       "name": "P&L with variance to previous year and plan",
       "template": "T03A",
       "group": "P&L · Income statement",
-      "description": "How does the P&L stand this year vs. previous year and plan, line by line down to EBIT? The statement shows PY, PL and actual with variances as numbers; margin lines vary in percentage points, with their relative change in percent beside them. The channel cards filter the entire P&L.",
+      "description": "How does the P&L stand this year vs. previous year and plan, line by line down to EBIT? The statement shows PY, PL and actual with variances as numbers; for margin lines the variance is shown in percentage points, with the relative change in percent beside it. The channel cards filter the entire P&L.",
       "width": 1920,
       "height": 1080,
       "background": "#EDECE7",
@@ -4433,7 +4433,7 @@
           "objects": {
             "titleBlock": {
               "unitLine": "ZLATÝ LEV Brewery",
-              "measureLine": "P&L in EUR m",
+              "measureLine": "P&L in mEUR",
               "periodLine": "Jan..Aug 2026 (YTD), AC vs. PY and PL"
             },
             "columns": {
@@ -4585,7 +4585,7 @@
           "objects": {
             "titleBlock": {
               "unitLine": "ZLATÝ LEV Brewery",
-              "measureLine": "Forecast P&L in EUR m",
+              "measureLine": "Forecast P&L in mEUR",
               "periodLine": "2026 AC&FC vs. PY and PL"
             },
             "columns": {
@@ -4652,7 +4652,7 @@
       "name": "P&L with variance to plan as bars",
       "template": "T04A",
       "group": "P&L · Income statement",
-      "description": "Which P&L lines deviate most from plan this year? The variance to plan appears per line as a bar and, in percent, as a pin; costs above plan are colored unfavorable.",
+      "description": "Which P&L lines deviate most from plan this year? The variance to plan appears per line as a bar and, in percent, as a pin; costs above plan are shown as unfavorable.",
       "width": 1920,
       "height": 1080,
       "background": "#EDECE7",
@@ -4734,7 +4734,7 @@
           "objects": {
             "titleBlock": {
               "unitLine": "ZLATÝ LEV Brewery",
-              "measureLine": "P&L in EUR m, actual vs. plan",
+              "measureLine": "P&L in mEUR, actual vs. plan",
               "periodLine": "Jan..Aug 2026 (YTD), AC vs. PL"
             },
             "columns": {
@@ -4883,7 +4883,7 @@
           "objects": {
             "titleBlock": {
               "unitLine": "ZLATÝ LEV Brewery",
-              "measureLine": "P&L in EUR m, variance to plan as waterfall",
+              "measureLine": "P&L in mEUR, variance to plan as waterfall",
               "periodLine": "Jan..Aug 2026 (YTD), AC vs. PL",
               "headline": true
             },
@@ -4923,7 +4923,7 @@
               "scaling": "m",
               "decimals": 2,
               "pctDecimals": 1,
-              "fixedVarMax": "2,5m",
+              "fixedVarMax": "2.5m",
               "roundedZero": "plain"
             },
             "hierarchy": {
@@ -5034,7 +5034,7 @@
           "objects": {
             "titleBlock": {
               "unitLine": "ZLATÝ LEV Brewery",
-              "measureLine": "P&L in EUR m, variance to previous year as waterfall",
+              "measureLine": "P&L in mEUR, variance to previous year as waterfall",
               "periodLine": "Jan..Aug 2026 (YTD), AC vs. PY",
               "headline": true
             },
@@ -5074,7 +5074,7 @@
               "scaling": "m",
               "decimals": 2,
               "pctDecimals": 1,
-              "fixedVarMax": "2,5m",
+              "fixedVarMax": "2.5m",
               "roundedZero": "plain"
             },
             "hierarchy": {
@@ -5186,7 +5186,7 @@
           "objects": {
             "titleBlock": {
               "unitLine": "ZLATÝ LEV Brewery",
-              "measureLine": "Forecast P&L in EUR m, variance to plan as waterfall",
+              "measureLine": "Forecast P&L in mEUR, variance to plan as waterfall",
               "periodLine": "2026 AC&FC vs. PL",
               "headline": true
             },
@@ -5226,7 +5226,7 @@
               "scaling": "m",
               "decimals": 2,
               "pctDecimals": 1,
-              "fixedVarMax": "2,5m",
+              "fixedVarMax": "2.5m",
               "roundedZero": "plain"
             },
             "hierarchy": {
@@ -5338,7 +5338,7 @@
           "objects": {
             "titleBlock": {
               "unitLine": "ZLATÝ LEV Brewery",
-              "measureLine": "Forecast P&L in EUR m, variance to previous year as waterfall",
+              "measureLine": "Forecast P&L in mEUR, variance to previous year as waterfall",
               "periodLine": "2026 AC&FC vs. PY",
               "headline": true
             },
@@ -5378,7 +5378,7 @@
               "scaling": "m",
               "decimals": 2,
               "pctDecimals": 1,
-              "fixedVarMax": "2,5m",
+              "fixedVarMax": "2.5m",
               "roundedZero": "plain"
             },
             "hierarchy": {
@@ -5407,7 +5407,7 @@
       "name": "Balance sheet at reporting date vs. previous year",
       "template": "T05A",
       "group": "P&L · Balance sheet & cash flow",
-      "description": "How has the balance sheet changed since the previous year's reporting date? Assets and liabilities show the balance at the end of August against the balance a year earlier; totals are double underlined and not added over the months. The new filling line increases fixed assets, financed by a loan.",
+      "description": "How has the balance sheet changed since the previous year's reporting date? Both sides of the balance sheet show the balance at the end of August against the balance a year earlier; totals are double underlined and not added over the months. The new bottling line increases fixed assets, financed by a loan.",
       "width": 1920,
       "height": 1080,
       "background": "#EDECE7",
@@ -5430,7 +5430,7 @@
           "filters": [
             {
               "column": "'Bilanzkonto'[KontoID]",
-              "label": "Account",
+              "label": "Account ID",
               "values": [
                 "A-SACH",
                 "A-KASSE",
@@ -5499,7 +5499,7 @@
           "objects": {
             "titleBlock": {
               "unitLine": "ZLATÝ LEV Brewery",
-              "measureLine": "Balance sheet in EUR m, reporting date vs. previous year",
+              "measureLine": "Balance sheet in mEUR, reporting date vs. previous year",
               "periodLine": "Aug 31, 2026, AC vs. PY"
             },
             "columns": {
@@ -5571,7 +5571,7 @@
       "name": "Cash flow bridge from opening to closing balance",
       "template": "T05B",
       "group": "P&L · Balance sheet & cash flow",
-      "description": "Where does the money come from and where does it go? The bridge leads from the opening balance through operating, investing and financing cash flow to the closing balance, for August and year to date. In June the money goes into the new filling line, mostly covered by a loan.",
+      "description": "Where does the money come from and where does it go? The bridge leads from the opening balance through operating, investing and financing cash flow to the closing balance, for August and year to date. In June the money goes into the new bottling line, mostly covered by a loan.",
       "width": 1920,
       "height": 1080,
       "background": "#EDECE7",
@@ -5663,7 +5663,7 @@
           "objects": {
             "titleBlock": {
               "unitLine": "ZLATÝ LEV Brewery",
-              "measureLine": "Cash flow in EUR m, opening to closing balance",
+              "measureLine": "Cash flow in mEUR, opening to closing balance",
               "periodLine": "Aug 2026 | Jan..Aug 2026 (YTD), AC vs. PY"
             },
             "columns": {
@@ -5817,7 +5817,7 @@
           "objects": {
             "titleBlock": {
               "unitLine": "ZLATÝ LEV Brewery",
-              "measureLine": "P&L in EUR m, cascades PY and AC",
+              "measureLine": "P&L in mEUR, cascades PY and AC",
               "periodLine": "Jan..Aug 2026 (YTD), AC vs. PY",
               "headline": true
             },
@@ -5889,7 +5889,7 @@
       "name": "Full-year outlook",
       "template": "12G",
       "group": "P&L · Report views",
-      "description": "Where does the full year end up vs. the full previous year? In each row's single bar the actual through August is solid and the rest of the year hatched; the variance refers to the year, margin lines in percentage points. A headline sums up the message, the ellipse marks the variance in EBIT.",
+      "description": "Where does the full year end up vs. the full previous year? Each row has one bar, actual through August solid and the rest of the year hatched; the variance refers to the year, margin lines in percentage points. A headline sums up the message, the ellipse marks the variance in EBIT.",
       "width": 1920,
       "height": 1080,
       "background": "#EDECE7",
@@ -5975,7 +5975,7 @@
           "objects": {
             "titleBlock": {
               "unitLine": "ZLATÝ LEV Brewery",
-              "measureLine": "P&L in EUR m, full-year outlook vs. previous year",
+              "measureLine": "P&L in mEUR, full-year outlook vs. previous year",
               "periodLine": "2026 AC&FC vs. PY",
               "headline": true
             },
@@ -6128,7 +6128,7 @@
           "objects": {
             "titleBlock": {
               "unitLine": "ZLATÝ LEV Brewery",
-              "measureLine": "Plan P&L in EUR m",
+              "measureLine": "Plan P&L in mEUR",
               "periodLine": "PL 2026 vs. PY 2025",
               "headline": true
             },
@@ -6200,7 +6200,7 @@
       "name": "ROI tree over the years",
       "template": "11A",
       "group": "P&L · Report views",
-      "description": "What makes up the return on invested capital, and how has it developed since 2024? The tree breaks ROI into return on sales times capital turnover; each card shows the years as columns, with 2026 hatched as forecast against plan. Invested capital includes rental and lease contracts besides assets (in 2026 a rented cold store); the return applies to the whole company, so no slicer acts here, not even the year.",
+      "description": "What makes up the return on invested capital, and how has it developed since 2024? The tree breaks ROI into return on sales times capital turnover; each card shows the years as columns, with 2026 hatched as forecast against plan. Invested capital includes rental and lease contracts besides assets (in 2026 a rented cold store); the return applies to the whole company, so no slicer applies here, not even the year.",
       "width": 1920,
       "height": 1080,
       "background": "#EDECE7",
@@ -6224,7 +6224,7 @@
           "filters": [
             {
               "column": "'Renditekonto'[KontoID]",
-              "label": "Account",
+              "label": "Account ID",
               "values": [
                 "R-EBIT"
               ]
@@ -6293,7 +6293,7 @@
           "objects": {
             "titleBlock": {
               "unitLine": "ZLATÝ LEV Brewery",
-              "measureLine": "ROI tree (DuPont), amounts in EUR m",
+              "measureLine": "ROI tree (DuPont), amounts in mEUR",
               "periodLine": "2024 to 2026, AC, FC 2026 and PL 2026"
             },
             "columns": {

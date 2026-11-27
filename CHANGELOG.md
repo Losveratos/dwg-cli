@@ -10,7 +10,8 @@
   the shell paints a warm light gray page background `#edece7` (was `#f4f4f1`), the filter panel sits on it like the
   slicers in Power BI, tiles stay white with a stronger border `#d9d6cc` and a soft shadow; PBIP writes the same frame
   (`TILE_FRAME` with drop shadow) and the showcase pages and theme use the same background. All apps built with the
-  shell get the new look. The showcase report is regenerated (all pages new, English names). `showcase-e2e.mjs` reads
+  shell get the new look; the example specs (GuV, Budapest, Spike) and the GuV example report use the same background.
+  Accent `#a84a22` instead of `#c25a2d` (WCAG AA: 4.8:1 as text on the page background, 5.7:1 for white on accent). The showcase report is regenerated (all pages new, English names). `showcase-e2e.mjs` reads
   the navigation and the sort chip in the language of the spec.
 
 - **English apps, visual locale and live options per tile (27.11.2026, from the Budapest demo).** The spec gets

@@ -301,8 +301,8 @@ Hinweise, am Ende „n Seiten, m Kacheln, k Probleme, h Hinweise“. Exit 1 bei 
 `dwg app page` ruft denselben Aufbau-Test und zeigt bei ungültigen Specs diese Meldungen.
 
 Stand der Beispiel-Specs: ohne Fehler. Showcase: die Kartenzeile (2/12, 1566 × 134 px) liegt 1 px unter der
-Warnschwelle für die Höhe (135 px bei Full HD). Alle Apps: weiße Schrift auf dem Akzent #C25A2D hat 4,4:1 statt 4,5:1
-(aktive Seite, gewählte Slicer-Werte).
+Warnschwelle für die Höhe (135 px bei Full HD). Farben des App-Rahmens ohne Befund (Akzent #A84A22: weiße Schrift
+5,7:1, Akzent als Text auf dem Seitengrund #EDECE7 4,8:1).
 
 **`dwg mockup import`** liest `mockup-spec.json` (specVersion 3) und lässt den Konverter des Skills laufen; dwg übernimmt
 dessen Ergebnis je Kachel, statt die Zuordnung nachzubauen:
