@@ -25,7 +25,7 @@ export const RULES_DIR = path.join(HERE, "rules");
 export const LEVELS = ["error", "warn", "info"];
 export const SCOPES = ["spec", "report", "app"];
 /** Codes, die nicht aus Regelmodulen kommen: check selbst, applyNotation, Ausnahmen */
-export const ENGINE_CODES = ["SPEC", "FIELD", "TIME_FILTER", "FONT", "NOTATION", "WAIVE_UNUSED"];
+export const ENGINE_CODES = ["SPEC", "FIELD", "TIME_FILTER", "FONT", "FORMAT", "NOTATION", "WAIVE_UNUSED"];
 const CODE_RX = /^[A-Z][A-Z0-9_]*$/;
 /** Meldungen, die sich nicht ausnehmen lassen: eine kaputte Spec bleibt kaputt, eine Ausnahme nimmt sich nicht selbst aus */
 const NOT_WAIVABLE = new Set(["SPEC", "FIELD", "WAIVE_UNUSED"]);
@@ -250,7 +250,7 @@ export async function runCheck({ spec = null, model = null, reportDir = null, ap
     rulesDir = RULES_DIR, scanners = DEFAULT_SCANNERS } = {}) {
     const base = spec ? await checkSpecFile(spec, { model }) : { pages: null, tiles: null, findings: [] };
     let findings = [...base.findings];
-    const evaluated = new Set(spec ? ["SPEC", "FIELD", "TIME_FILTER"] : []);
+    const evaluated = new Set(spec ? ["SPEC", "FIELD", "TIME_FILTER", "FORMAT"] : []);
     if (appDir && isRayfinApp(appDir)) {
         try { findings.push(...fontFindings(appDir)); } catch (e) { throw new InputError(e.message); }
         evaluated.add("FONT");

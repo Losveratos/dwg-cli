@@ -348,7 +348,7 @@ ok("ohne AC: T02E besteht tile add und lint mit Warnung, check und pbip pages (s
     assert.match(noAc[0].text, NO_AC);
     r = run("check", "--spec", f, "--model", MODEL_DIR);
     assert.equal(r.status, 0, r.stdout + r.stderr);
-    assert.match(r.stdout, /0 Probleme/);
+    assert.match(r.stdout, /0 Fehler/);
     // Power-BI-Seite in einer Kopie von „DWG GuV.Report“ (Visuals eingetragen) ohne deren Seiten, am Showcase-Modell
     const rep = path.join(tmp, "OhneAc.Report");
     fs.cpSync(path.join(ROOT, "examples", "DWG GuV.Report"), rep, { recursive: true });
