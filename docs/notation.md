@@ -1,8 +1,9 @@
 # Notationsschicht der ChartKitchen CLI für Fabric (Konzept, Paket 2.0)
 
 Stand 27.11.2026, Basis `origin/main` 6dca187 (ChartKitchen 1.58.0.0, P&L Statement 1.8.4.0, Kitchen 536970c).
-Status: **Entwurf zur Abnahme**, gegengelesen (Opus, 40 Befunde eingearbeitet). Umgesetzt wird 2.1 bis 2.8 erst nach
-der Abnahme.
+Status: **abgenommen am 27.11.2026** (alle zehn Empfehlungen in Abschnitt 6), gegengelesen (Opus, 40 Befunde
+eingearbeitet). Umgesetzt in Phase 2: 1.3r, 2.1 bis 2.4, 2.5 ohne K3 (Rechnung, kein Einbau in die App),
+Beispiel-Spec `specs/notation.json`. Offen: 2.5a nach K3 (ChartKitchen 1.60), 2.5b, 2.6 bis 2.8.
 
 Die CLI (heute `dwg`, künftig `ck`, `dwg` bleibt Alias) soll Notation und Skalierung als Leitplanke durchsetzen, wenn
 KI-Agenten Fabric Apps und Power-BI-Berichte aus einer Spec bauen. Die Regeln sind an IBCS angelehnt; IBCS steht hier
@@ -295,6 +296,19 @@ der Befund steht mit `waived` im Bericht und im JSON.
 
 Testaufbau für 2.3: je Regel `rules/test/fixtures/<CODE>/<fall>.spec.json` plus `<fall>.expected.json`
 (Befunde ohne `text`); ein Läufer prüft Befunde, wendet `patch` an und prüft die Idempotenz wie oben.
+
+Umgesetzt in Phase 2 (Stand 27.11.2026, `rules/lib/engine.mjs`), über den Plan hinaus:
+- Regelmodul `{ code, level, rule, summary, scope, check(ctx) }`; `scope` ist `spec` (nur Specs mit Notation),
+  `report`, `app` oder eine Liste davon. Dateien im Regelordner mit `_` vorn sind Helfer, keine Regeln.
+- `TIME_FILTER` und `FONT` (bisherige Hinweise von `check`) sind Warnungen, damit `--strict` wie bisher scheitert.
+- Mit SPEC-Fehlern laufen die Spec-Regeln nicht (Hinweis in `notes`, auch im JSON); `--only` behält diese
+  SPEC-Fehler.
+- `--fix` läuft bis zu zehn Runden, schreibt einmal und nichts, wenn ein Patch neue SPEC- oder FIELD-Fehler erzeugt.
+- Ausnahmen greifen nie auf SPEC, FIELD und Abbrüche von Regeln; eine Ausnahme ohne Treffer ergibt den Hinweis
+  `WAIVE_UNUSED` (mit Patch, der sie entfernt). `page` im Block einer Seite ist ein SPEC-Fehler.
+- Unbekannte Optionen und unbekannte Codes in `--only` ergeben Exit 2.
+- Report- und App-Regeln (`CHART_TYPE`) laufen mit `--notation` und `--report`/`--app` auch für Specs ohne
+  Notation; ausnehmen lässt sich ein Befund dann nur mit einem `notation`-Block (offen für 2.7).
 
 ### 3.2 Die Regeln
 
