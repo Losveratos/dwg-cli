@@ -1,0 +1,99 @@
+{
+  "name": "Notation Testfall",
+  "specVersion": 2,
+  "notation": {
+    "entity": "Muster AG"
+  },
+  "pages": [
+    {
+      "width": 1920,
+      "height": 1080,
+      "name": "Umsatz",
+      "tiles": [
+        {
+          "id": "kombi",
+          "visual": "chartkitchen",
+          "rect": [
+            24,
+            24,
+            924,
+            500
+          ],
+          "bindings": {
+            "category": "'Kalender'[Monatsname]",
+            "actual": "'Fakten'[Umsatz AC]",
+            "lineMeasure": "'Fakten'[DB AC]"
+          },
+          "sortBy": {
+            "'Kalender'[Monatsname]": "'Kalender'[Monat]"
+          },
+          "formats": {
+            "[actual]": "#,##0 \"EUR\""
+          },
+          "objects": {
+            "chart": {
+              "orientation": "columns"
+            }
+          }
+        },
+        {
+          "id": "nur-delta",
+          "visual": "chartkitchen",
+          "rect": [
+            972,
+            24,
+            924,
+            500
+          ],
+          "bindings": {
+            "category": "'Kalender'[Monatsname]",
+            "actual": "'Fakten'[Umsatz AC]",
+            "previousYear": "'Fakten'[Umsatz PY]",
+            "lineMeasure": "'Fakten'[DB AC]"
+          },
+          "sortBy": {
+            "'Kalender'[Monatsname]": "'Kalender'[Monat]"
+          },
+          "formats": {
+            "[actual]": "#,##0 \"EUR\"",
+            "[lineMeasure]": "#,##0 \"EUR\""
+          },
+          "objects": {
+            "chart": {
+              "orientation": "columns",
+              "varianceOnly": true
+            }
+          }
+        },
+        {
+          "id": "nur-delta-unbekannt",
+          "visual": "chartkitchen",
+          "rect": [
+            24,
+            544,
+            924,
+            500
+          ],
+          "bindings": {
+            "category": "'Kalender'[Monatsname]",
+            "actual": "'Fakten'[Umsatz AC]",
+            "previousYear": "'Fakten'[Umsatz PY]",
+            "lineMeasure": "'Fakten'[DB AC]"
+          },
+          "sortBy": {
+            "'Kalender'[Monatsname]": "'Kalender'[Monat]"
+          },
+          "formats": {
+            "[actual]": "#,##0 \"EUR\""
+          },
+          "objects": {
+            "chart": {
+              "orientation": "columns",
+              "varianceOnly": true
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

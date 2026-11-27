@@ -1,0 +1,28 @@
+[
+  {
+    "level": "error",
+    "code": "SCENARIO",
+    "page": "Regionen",
+    "tile": "regionen",
+    "patch": [
+      {
+        "op": "move",
+        "from": "/pages/0/tiles/0/bindings/previousYear",
+        "path": "/pages/0/tiles/0/bindings/plan"
+      },
+      {
+        "op": "remove",
+        "path": "/pages/0/tiles/0/displayNames/[plan]"
+      },
+      {
+        "op": "move",
+        "from": "/pages/0/tiles/0/displayNames/[previousYear]",
+        "path": "/pages/0/tiles/0/displayNames/[plan]"
+      },
+      {
+        "op": "remove",
+        "path": "/pages/0/tiles/0/formats/[plan]"
+      }
+    ]
+  }
+]

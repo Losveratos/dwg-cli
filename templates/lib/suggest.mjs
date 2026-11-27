@@ -24,7 +24,7 @@ export const AUTO_MARGIN = 10;
 const SCEN = scenarioAliases();
 const TOKEN_SCEN = Object.fromEntries(Object.entries(SCEN).flatMap(([s, ts]) => ts.map(t => [t, s])));
 const FY = new Set(["fy", "gesamtjahr", "fullyear"]);
-const DELTA = new Set(["δ", "delta", "abw", "abweichung", "var", "variance", "diff"]);
+const DELTA = new Set(["δ", "delta", "abw", "abw.", "abweichung", "var", "variance", "diff"]);
 // „±“ heißt in GuV-Modellen meist „mit Vorzeichen“ (GuV ± AC), nicht Abweichung: Variante, keine Δ-Kennzahl
 const VARIANT = new Set(["ytd", "ytg", "r12", "pm", "mtd", "qtd", "rolling", "±"]);
 /** Rolle → Szenario der Kennzahl (beide Visuals) */

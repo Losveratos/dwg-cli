@@ -7,7 +7,7 @@
     "patch": [
       {
         "op": "remove",
-        "path": "/pages/0/notation/scale"
+        "path": "/pages/0/notation"
       }
     ]
   }

@@ -121,6 +121,27 @@ await test("resolveNotation: Vorrang notation.json < spec.notation < pages[i].no
     assert.equal(resolveNotation(spec).entity, "Konzern");
 });
 
+await test("Hausfarben der Szenarien: notation.colors AC/PY/PL (Hex) gehen nach colors.actualColor, previousYearColor, planColor", () => {
+    const tile = { id: "a", visual: "chartkitchen", rect: [24, 24, 600, 400], bindings: { category: "'Sales Demo'[Country]", actual: "'Sales Demo'[AC]", previousYear: "'Sales Demo'[PY]" }, objects: { chart: { orientation: "columns" } } };
+    const spec = {
+        specVersion: 2, notation: { colors: { AC: "#1F4E79", preset: "blueOrange" } },
+        pages: [{ name: "A", tiles: [clone(tile)] }, { name: "B", notation: { colors: { PY: "#999999", AC: "#202020" } }, tiles: [clone(tile)] }],
+    };
+    const a = resolveNotation(spec, 0), b = resolveNotation(spec, 1);
+    assert.deepEqual([a.colors.AC, a.colors.PY, a.colors.PL, a.houseColors.preset], ["#1F4E79", "#B3B3B3", "#404040", "blueOrange"]);
+    assert.deepEqual([b.colors.AC, b.colors.PY, b.houseColors.preset], ["#202020", "#999999", "blueOrange"], "Szenariofarben der Seite lassen das Preset stehen");
+    const r = applyNotation(spec, catalog, demo);
+    assert.deepEqual(r.spec.pages[0].tiles[0].objects.colors, { variancePreset: "blueOrange", actualColor: "#1F4E79" });
+    assert.deepEqual(r.spec.pages[1].tiles[0].objects.colors, { variancePreset: "blueOrange", actualColor: "#202020", previousYearColor: "#999999" });
+    // explizite Kachelfarbe gewinnt und steht in overrides; gleiche Farbe ist keine Abweichung
+    const t = clone(tile); t.objects.colors = { actualColor: "#1f4e79", previousYearColor: "#FF0000" };
+    const r2 = applyNotation({ specVersion: 2, notation: { colors: { AC: "#1F4E79" } }, pages: [{ name: "A", tiles: [t] }] }, catalog, demo);
+    assert.deepEqual(r2.tiles[0].overrides.map(o => o.prop), ["previousYearColor"]);
+    assert.deepEqual(notationProblems({ specVersion: 2, notation: { colors: { AC: "#1F4E79", PY: "grau", BM: "#000000" } }, pages: [] }),
+        ["notation: colors.PY „grau“ ist keine Farbe wie #1E8F9E.", "notation: colors.BM gibt es nicht (preset, good, bad, AC, PY, PL)."]);
+    assert.equal(resolveNotation({ notation: { colors: { PL: "rot" } }, pages: [] }).colors.PL, "#404040", "ungültige Farbe zählt nicht");
+});
+
 await test("Einheit aus dem Formatstring (Konzept 2.4)", () => {
     const u = (f, c) => unitFromFormat(f, c).unit;
     assert.equal(u('#,##0 "EUR"'), "EUR");

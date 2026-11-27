@@ -4,11 +4,6 @@
     "code": "SCENARIO",
     "page": "Umsatz",
     "tile": "blau",
-    "patch": [
-      {
-        "op": "remove",
-        "path": "/pages/0/tiles/0/objects/colors/actualColor"
-      }
-    ]
+    "patch": null
   }
 ]

@@ -45,6 +45,8 @@ export function scenarioPair(scens, notation = loadNotation()) {
 
 /** Felder des Spec-Blocks notation (Konzept 2.3); pages[].notation trägt dieselben */
 export const NOTATION_FIELDS = ["entity", "currency", "terms", "colors", "scaling", "scale", "waive"];
+/** Hausfarben der Szenarien in notation.colors (ChartKitchen colors.actualColor, previousYearColor, planColor) */
+export const SCENARIO_COLORS = ["AC", "PY", "PL"];
 /** Werte von notation.scaling und notation.scale */
 export const SCALING = ["auto", "k", "m", "b"];
 export const SCALE_MODES = ["page", "off"];
@@ -87,8 +89,10 @@ function blockProblems(n, at, notation) {
             const presets = Object.keys(notation.colors.presets);
             for (const [k, v] of Object.entries(n.colors)) {
                 if (k === "preset") { if (!presets.includes(v)) { problems.push(`${at}: colors.preset „${v}“ gibt es nicht (${list(presets)}).`); } }
-                else if (k === "good" || k === "bad") { if (typeof v !== "string" || !HEX_RX.test(v)) { problems.push(`${at}: colors.${k} „${v}“ ist keine Farbe wie #1E8F9E.`); } }
-                else { problems.push(`${at}: colors.${k} gibt es nicht (preset, good, bad).`); }
+                else if (k === "good" || k === "bad" || SCENARIO_COLORS.includes(k)) {
+                    if (typeof v !== "string" || !HEX_RX.test(v)) { problems.push(`${at}: colors.${k} „${v}“ ist keine Farbe wie #1E8F9E.`); }
+                }
+                else { problems.push(`${at}: colors.${k} gibt es nicht (preset, good, bad, ${SCENARIO_COLORS.join(", ")}).`); }
             }
             if (n.colors.preset !== undefined && (n.colors.good !== undefined || n.colors.bad !== undefined)) {
                 problems.push(`${at}: colors hat preset und good/bad zugleich (eins von beiden).`);
@@ -159,8 +163,8 @@ export function notationProblems(spec) {
  *   - alles aus notation.json (scenarios, scenarioPairs, numbers, title, time, widths, costTokens)
  *   - entity, currency (null, wenn nicht gesetzt), terms (je Szenario, Standard das Kürzel), scaling ("auto"),
  *     scale ("page"), waive (Spec und Seite zusammen; Einträge der Seite gelten für diese Seite)
- *   - houseColors: nur was Spec oder Seite setzen ({ preset?, good?, bad? }), daraus schreibt applyNotation Objekte
- *   - colors: Palette aus notation.json, good/bad nach preset bzw. houseColors
+ *   - houseColors: nur was Spec oder Seite setzen ({ preset?, good?, bad?, AC?, PY?, PL? }), daraus schreibt applyNotation Objekte
+ *   - colors: Palette aus notation.json, good/bad nach preset bzw. houseColors, AC/PY/PL nach houseColors
  */
 export function resolveNotation(spec, pageIndex = null) {
     const base = loadNotation();
@@ -183,12 +187,12 @@ export function resolveNotation(spec, pageIndex = null) {
         // ein Preset der Seite ersetzt Hex-Farben der Spec und umgekehrt (eine Quelle je Ebene)
         if (okPreset(src.preset)) { delete houseColors.good; delete houseColors.bad; houseColors.preset = src.preset; }
         if (okHex(src.good) || okHex(src.bad)) { delete houseColors.preset; }
-        for (const k of ["good", "bad"]) { if (okHex(src[k])) { houseColors[k] = src[k]; } }
+        for (const k of ["good", "bad", ...SCENARIO_COLORS]) { if (okHex(src[k])) { houseColors[k] = src[k]; } }
     }
     const colors = JSON.parse(JSON.stringify(base.colors));
     const preset = houseColors.preset ? base.colors.presets[houseColors.preset] : null;
     if (preset) { Object.assign(colors, preset); }
-    for (const k of ["good", "bad"]) { if (houseColors[k]) { colors[k] = houseColors[k]; } }
+    for (const k of ["good", "bad", ...SCENARIO_COLORS]) { if (houseColors[k]) { colors[k] = houseColors[k]; } }
     const waive = [
         ...(Array.isArray(own.waive) ? own.waive : []),
         ...(Array.isArray(pn.waive) ? pn.waive.map(w => (isObject(w) && w.page == null && page?.name ? { ...w, page: page.name } : w)) : []),
