@@ -1,13 +1,14 @@
 {
   "name": "ChartKitchen & P&L Showcase",
-  "about": "Showcase der Original-Visuals ChartKitchen byDatenWG und P&L Statement byDatenWG: je Template eine Seite mit Livedaten, Filter-Panel links und Querfilter per Klick. Daten: synthetischer Brauerei-Datensatz ZLATÝ LEV (Modell ZlatyLev Showcase, Direct Lake), Ist bis August 2026, Plan und Forecast für das ganze Jahr. Ist gegen Vorjahr und Plan nur über dieselben Monate: Strukturseiten filtern auf die Ist-Monate, P&L-Templates mit Periodenfeld rechnen YTD periodengleich, Forecast- und Planseiten zeigen das Gesamtjahr. Die Templates sind an IBCS angelehnt. Alle Zahlen sind Demodaten.",
+  "about": "Showcase of the original visuals ChartKitchen byDatenWG and P&L Statement byDatenWG: one page per template with live data, a filter panel on the left and cross-filtering by click. Data: synthetic brewery dataset ZLATÝ LEV (model ZlatyLev Showcase, Direct Lake), actuals through August 2026, plan and forecast for the full year. Actual vs. previous year and plan covers the same months only: structure pages filter to the actual months, P&L templates with a period field calculate YTD on a like-for-like basis, forecast and plan pages show the full year. The templates are based on IBCS. All figures are demo data.",
+  "lang": "en",
   "resolution": "fullhd",
   "visualHeaders": true,
-  "footer": "Synthetische Demodaten (Namen aus dem Brauerei-Case Zlatý Lev). Darstellung an IBCS angelehnt; IBCS® ist eine eingetragene Marke des IBCS Institute.",
+  "footer": "Synthetic demo data (names from the Zlatý Lev brewery case). Based on IBCS; IBCS® is a registered trademark of the IBCS Institute.",
   "slicers": [
     {
       "column": "'Kalender'[Jahr]",
-      "label": "Jahr",
+      "label": "Year",
       "default": [
         2026
       ],
@@ -21,14 +22,14 @@
     },
     {
       "column": "'Kunde'[Kanal]",
-      "label": "Kanal",
+      "label": "Channel",
       "default": [],
       "multi": true,
       "sortBy": "'Kunde'[Kanal Sort]"
     },
     {
       "column": "'Produkt'[Sorte]",
-      "label": "Sorte",
+      "label": "Beer type",
       "default": [],
       "multi": true,
       "sortBy": "'Produkt'[Sorte Sort]"
@@ -36,16 +37,17 @@
   ],
   "pages": [
     {
-      "name": "Gestapelte Säulen",
+      "name": "Stacked columns",
       "template": "C01",
-      "group": "ChartKitchen · Zeitverlauf",
-      "description": "Wie verteilt sich der monatliche Absatz auf die vier Sorten, und wie stark schwankt er über das Jahr? Die gestapelten Säulen zeigen Saison und Sortenmix in einem Bild; ein Klick auf einen Kanal oben zeigt, ob der Sommer in der Gastronomie anders aussieht als im Handel.",
+      "group": "ChartKitchen · Time series",
+      "description": "How is monthly volume split across the four beer types, and how much does it fluctuate over the year? The stacked columns show seasonality and beer type mix in one view; a click on a channel above shows whether summer looks different in Gastronomie (on-trade) than in Handel (retail).",
       "width": 1920,
       "height": 1080,
-      "background": "#F4F4F1",
+      "background": "#EDECE7",
       "tiles": [
         {
           "id": "karten",
+          "title": "Cards",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -63,9 +65,10 @@
             "'Kunde'[Kanal]": "'Kunde'[Kanal Sort]"
           },
           "displayNames": {
-            "[actual]": "Absatz AC",
-            "[previousYear]": "Absatz PY",
-            "[plan]": "Absatz PL"
+            "[actual]": "Volume AC",
+            "[previousYear]": "Volume PY",
+            "[plan]": "Volume PL",
+            "'Kunde'[Kanal]": "Channel"
           },
           "objects": {
             "chart": {
@@ -77,8 +80,8 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Absatz in hl je Kanal",
-              "period": "Jan..Aug 2026 (YTD), AC gegen PL"
+              "kpi": "Sales volume in hl by channel",
+              "period": "Jan..Aug 2026 (YTD), AC vs. PL"
             },
             "labels": {
               "fontPreset": "compact",
@@ -90,6 +93,7 @@
         },
         {
           "id": "vorlage",
+          "title": "Main tile",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -107,7 +111,9 @@
             "'Produkt'[Sorte]": "'Produkt'[Sorte Sort]"
           },
           "displayNames": {
-            "[actual]": "Absatz hl"
+            "[actual]": "Volume hl",
+            "'Kalender'[Monatsname]": "Month",
+            "'Produkt'[Sorte]": "Beer type"
           },
           "objects": {
             "chart": {
@@ -125,7 +131,7 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Absatz in hl nach Sorte",
+              "kpi": "Sales volume in hl by beer type",
               "period": "Jan..Aug 2026 AC"
             },
             "labels": {
@@ -138,16 +144,17 @@
       ]
     },
     {
-      "name": "Gestapelte Fläche nach Sorte",
+      "name": "Stacked area by beer type",
       "template": "C07",
-      "group": "ChartKitchen · Zeitverlauf",
-      "description": "Wie verschiebt sich der Absatz über das Jahr zwischen den Sorten? Die gestapelte Fläche zeigt den Mix mit Summenlinie, ab September als Forecast schraffiert, die Sortennamen stehen am rechten Rand. Ein Klick auf eine Kanalkarte zeigt den Mix eines Kanals.",
+      "group": "ChartKitchen · Time series",
+      "description": "How does volume shift between beer types over the year? The stacked area shows the mix with a total line, hatched as forecast from September; beer type names sit at the right edge. A click on a channel card shows the mix of that channel.",
       "width": 1920,
       "height": 1080,
-      "background": "#F4F4F1",
+      "background": "#EDECE7",
       "tiles": [
         {
           "id": "karten",
+          "title": "Cards",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -165,9 +172,10 @@
             "'Kunde'[Kanal]": "'Kunde'[Kanal Sort]"
           },
           "displayNames": {
-            "[actual]": "Absatz AC",
-            "[previousYear]": "Absatz PY",
-            "[plan]": "Absatz PL"
+            "[actual]": "Volume AC",
+            "[previousYear]": "Volume PY",
+            "[plan]": "Volume PL",
+            "'Kunde'[Kanal]": "Channel"
           },
           "objects": {
             "chart": {
@@ -179,8 +187,8 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Absatz in hl je Kanal",
-              "period": "Jan..Aug 2026 (YTD), AC gegen PL"
+              "kpi": "Sales volume in hl by channel",
+              "period": "Jan..Aug 2026 (YTD), AC vs. PL"
             },
             "labels": {
               "fontPreset": "compact",
@@ -192,6 +200,7 @@
         },
         {
           "id": "vorlage",
+          "title": "Main tile",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -210,8 +219,10 @@
             "'Produkt'[Sorte]": "'Produkt'[Sorte Sort]"
           },
           "displayNames": {
-            "[actual]": "Absatz hl AC",
-            "[forecast]": "Absatz hl FC"
+            "[actual]": "Volume hl AC",
+            "[forecast]": "Volume hl FC",
+            "'Kalender'[Monatsname]": "Month",
+            "'Produkt'[Sorte]": "Beer type"
           },
           "objects": {
             "chart": {
@@ -236,7 +247,7 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Absatz in hl nach Sorte",
+              "kpi": "Sales volume in hl by beer type",
               "period": "2026 AC&FC"
             },
             "labels": {
@@ -249,16 +260,17 @@
       ]
     },
     {
-      "name": "Säulen mit Abweichung zum Vorjahr",
+      "name": "Columns with variance to previous year",
       "template": "C03",
-      "group": "ChartKitchen · Zeitverlauf",
-      "description": "In welchen Monaten liegt der Umsatz über oder unter dem Vorjahr, und wie groß ist die Lücke absolut und in Prozent? Die Monate ab September zeigen den Forecast schraffiert, damit die Hochrechnung sichtbar bleibt; die Karten oben filtern auf einen Kanal.",
+      "group": "ChartKitchen · Time series",
+      "description": "In which months are sales above or below the previous year, and how large is the gap in absolute terms and in percent? Months from September show the forecast hatched so the projection stays visible; the cards above filter to one channel.",
       "width": 1920,
       "height": 1080,
-      "background": "#F4F4F1",
+      "background": "#EDECE7",
       "tiles": [
         {
           "id": "karten",
+          "title": "Cards",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -276,9 +288,10 @@
             "'Kunde'[Kanal]": "'Kunde'[Kanal Sort]"
           },
           "displayNames": {
-            "[actual]": "Umsatz AC",
-            "[previousYear]": "Umsatz PY",
-            "[plan]": "Umsatz PL"
+            "[actual]": "Net sales AC",
+            "[previousYear]": "Net sales PY",
+            "[plan]": "Net sales PL",
+            "'Kunde'[Kanal]": "Channel"
           },
           "objects": {
             "chart": {
@@ -290,8 +303,8 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Nettoumsatz in EUR je Kanal",
-              "period": "Jan..Aug 2026 (YTD), AC gegen PY"
+              "kpi": "Net sales in EUR by channel",
+              "period": "Jan..Aug 2026 (YTD), AC vs. PY"
             },
             "labels": {
               "fontPreset": "compact",
@@ -303,6 +316,7 @@
         },
         {
           "id": "vorlage",
+          "title": "Main tile",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -320,9 +334,10 @@
             "'Kalender'[Monatsname]": "'Kalender'[Monat]"
           },
           "displayNames": {
-            "[actual]": "Umsatz AC",
-            "[previousYear]": "Umsatz PY",
-            "[forecast]": "Umsatz FC"
+            "[actual]": "Net sales AC",
+            "[previousYear]": "Net sales PY",
+            "[forecast]": "Net sales FC",
+            "'Kalender'[Monatsname]": "Month"
           },
           "objects": {
             "chart": {
@@ -339,8 +354,8 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Nettoumsatz in EUR",
-              "period": "2026 AC&FC und PY, ΔPY"
+              "kpi": "Net sales in EUR",
+              "period": "2026 AC&FC and PY, ΔPY"
             },
             "labels": {
               "fontPreset": "fullhd",
@@ -352,16 +367,17 @@
       ]
     },
     {
-      "name": "Säulen gegen Plan mit Jahressäule",
+      "name": "Columns vs. plan with full-year column",
       "template": "C19",
-      "group": "ChartKitchen · Zeitverlauf",
-      "description": "Liegt der Umsatz Monat für Monat über oder unter Plan, und wo landet das ganze Jahr? Die Säulen zeigen Ist bis August und danach den Forecast gegen den Plan, rechts steht die Jahressumme auf eigener Skala. So bleibt das Jahresergebnis neben den kleineren Monatswerten lesbar.",
+      "group": "ChartKitchen · Time series",
+      "description": "Are sales above or below plan month by month, and where does the full year end up? The columns show actuals through August and the forecast after that against plan; the full-year total on the right uses its own scale. This keeps the annual result readable next to the smaller monthly values.",
       "width": 1920,
       "height": 1080,
-      "background": "#F4F4F1",
+      "background": "#EDECE7",
       "tiles": [
         {
           "id": "karten",
+          "title": "Cards",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -379,9 +395,10 @@
             "'Kunde'[Kanal]": "'Kunde'[Kanal Sort]"
           },
           "displayNames": {
-            "[actual]": "Umsatz AC",
-            "[previousYear]": "Umsatz PY",
-            "[plan]": "Umsatz PL"
+            "[actual]": "Net sales AC",
+            "[previousYear]": "Net sales PY",
+            "[plan]": "Net sales PL",
+            "'Kunde'[Kanal]": "Channel"
           },
           "objects": {
             "chart": {
@@ -393,8 +410,8 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Nettoumsatz in EUR je Kanal",
-              "period": "Jan..Aug 2026 (YTD), AC gegen PL"
+              "kpi": "Net sales in EUR by channel",
+              "period": "Jan..Aug 2026 (YTD), AC vs. PL"
             },
             "labels": {
               "fontPreset": "compact",
@@ -406,6 +423,7 @@
         },
         {
           "id": "vorlage",
+          "title": "Main tile",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -423,9 +441,10 @@
             "'Kalender'[Monatsname]": "'Kalender'[Monat]"
           },
           "displayNames": {
-            "[actual]": "Umsatz AC",
-            "[plan]": "Umsatz PL",
-            "[forecast]": "Umsatz FC"
+            "[actual]": "Net sales AC",
+            "[plan]": "Net sales PL",
+            "[forecast]": "Net sales FC",
+            "'Kalender'[Monatsname]": "Month"
           },
           "objects": {
             "chart": {
@@ -446,8 +465,8 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Nettoumsatz in EUR",
-              "period": "2026 AC&FC und PL, ΔPL"
+              "kpi": "Net sales in EUR",
+              "period": "2026 AC&FC and PL, ΔPL"
             },
             "labels": {
               "fontPreset": "fullhd",
@@ -459,16 +478,17 @@
       ]
     },
     {
-      "name": "Integrierte Brücke über das Jahr",
+      "name": "Integrated bridge over the year",
       "template": "C05",
-      "group": "ChartKitchen · Zeitverlauf",
-      "description": "Wie kommt die Brauerei vom Umsatz des Vorjahres zum erwarteten Umsatz dieses Jahres? Die Brücke startet beim Vorjahr, kaskadiert die Abweichung Monat für Monat und endet bei Ist plus Forecast; so sieht man, welche Monate den Jahresausblick tragen.",
+      "group": "ChartKitchen · Time series",
+      "description": "How does the brewery get from last year's sales to this year's expected sales? The bridge starts at the previous year, cascades the variance month by month and ends at actual plus forecast, showing which months carry the full-year outlook.",
       "width": 1920,
       "height": 1080,
-      "background": "#F4F4F1",
+      "background": "#EDECE7",
       "tiles": [
         {
           "id": "karten",
+          "title": "Cards",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -486,9 +506,10 @@
             "'Produkt'[Sorte]": "'Produkt'[Sorte Sort]"
           },
           "displayNames": {
-            "[actual]": "Umsatz AC&FC",
-            "[previousYear]": "Umsatz PY",
-            "[plan]": "Umsatz PL"
+            "[actual]": "Net sales AC&FC",
+            "[previousYear]": "Net sales PY",
+            "[plan]": "Net sales PL",
+            "'Produkt'[Sorte]": "Beer type"
           },
           "objects": {
             "chart": {
@@ -500,8 +521,8 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Nettoumsatz in EUR je Sorte",
-              "period": "2026 AC&FC gegen PY"
+              "kpi": "Net sales in EUR by beer type",
+              "period": "2026 AC&FC vs. PY"
             },
             "labels": {
               "fontPreset": "compact",
@@ -513,6 +534,7 @@
         },
         {
           "id": "vorlage",
+          "title": "Main tile",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -530,9 +552,10 @@
             "'Kalender'[Monatsname]": "'Kalender'[Monat]"
           },
           "displayNames": {
-            "[actual]": "Umsatz AC",
-            "[previousYear]": "Umsatz PY",
-            "[forecast]": "Umsatz FC"
+            "[actual]": "Net sales AC",
+            "[previousYear]": "Net sales PY",
+            "[forecast]": "Net sales FC",
+            "'Kalender'[Monatsname]": "Month"
           },
           "objects": {
             "chart": {
@@ -549,8 +572,8 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Nettoumsatz in EUR, Vorjahr zu Ist und Forecast",
-              "period": "2026 PY und AC&FC, ΔPY"
+              "kpi": "Net sales in EUR, previous year to actual and forecast",
+              "period": "2026 PY and AC&FC, ΔPY"
             },
             "labels": {
               "fontPreset": "fullhd",
@@ -563,16 +586,17 @@
       ]
     },
     {
-      "name": "Linie für den Absatzverlauf",
+      "name": "Volume trend as line",
       "template": "C08",
-      "group": "ChartKitchen · Zeitverlauf",
-      "description": "Hält der Absatz in Hektolitern den Plan, und wie verläuft er gegenüber dem Vorjahr? Die Linie zeigt Ist, Vorjahr, Plan und Forecast im Jahresverlauf mit dem Abstand zur Vergleichsbasis darüber; ein Klick auf eine Sorte zeigt, welches Bier den Trend bestimmt.",
+      "group": "ChartKitchen · Time series",
+      "description": "Does volume in hectoliters stay on plan, and how does it compare with the previous year? The line shows actual, previous year, plan and forecast over the year, with the gap to the comparison base above it; a click on a beer type shows which beer drives the trend.",
       "width": 1920,
       "height": 1080,
-      "background": "#F4F4F1",
+      "background": "#EDECE7",
       "tiles": [
         {
           "id": "karten",
+          "title": "Cards",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -590,9 +614,10 @@
             "'Produkt'[Sorte]": "'Produkt'[Sorte Sort]"
           },
           "displayNames": {
-            "[actual]": "Absatz AC",
-            "[previousYear]": "Absatz PY",
-            "[plan]": "Absatz PL"
+            "[actual]": "Volume AC",
+            "[previousYear]": "Volume PY",
+            "[plan]": "Volume PL",
+            "'Produkt'[Sorte]": "Beer type"
           },
           "objects": {
             "chart": {
@@ -604,8 +629,8 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Absatz in hl je Sorte",
-              "period": "Jan..Aug 2026 (YTD), AC gegen PL"
+              "kpi": "Sales volume in hl by beer type",
+              "period": "Jan..Aug 2026 (YTD), AC vs. PL"
             },
             "labels": {
               "fontPreset": "compact",
@@ -617,6 +642,7 @@
         },
         {
           "id": "vorlage",
+          "title": "Main tile",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -635,10 +661,11 @@
             "'Kalender'[Monatsname]": "'Kalender'[Monat]"
           },
           "displayNames": {
-            "[actual]": "Absatz hl AC",
-            "[previousYear]": "Absatz hl PY",
-            "[plan]": "Absatz hl PL",
-            "[forecast]": "Absatz hl FC"
+            "[actual]": "Volume hl AC",
+            "[previousYear]": "Volume hl PY",
+            "[plan]": "Volume hl PL",
+            "[forecast]": "Volume hl FC",
+            "'Kalender'[Monatsname]": "Month"
           },
           "objects": {
             "chart": {
@@ -654,8 +681,8 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Absatz in hl",
-              "period": "2026 AC&FC und PL, ΔPL"
+              "kpi": "Sales volume in hl",
+              "period": "2026 AC&FC and PL, ΔPL"
             },
             "labels": {
               "fontPreset": "fullhd",
@@ -667,16 +694,17 @@
       ]
     },
     {
-      "name": "Kumulierte Linie mit gleitendem Jahr",
+      "name": "Cumulative line with moving annual total",
       "template": "C21",
-      "group": "ChartKitchen · Zeitverlauf",
-      "description": "Holt der Umsatz seit Jahresbeginn den Plan noch ein? Die Linie kumuliert Ist und Forecast gegen den kumulierten Plan, dazu laufen die gleitende Jahressumme der letzten zwölf Monate und die Monatswerte als Säulen. Die Marker zeigen den Abstand zum Plan beim letzten Ist im August und am Jahresende.",
+      "group": "ChartKitchen · Time series",
+      "description": "Will sales still catch up with plan this year? The line accumulates actual and forecast against cumulative plan, alongside the moving annual total of the last twelve months and the monthly values as columns. Markers show the gap to plan at the last actual month in August and at year end.",
       "width": 1920,
       "height": 1080,
-      "background": "#F4F4F1",
+      "background": "#EDECE7",
       "tiles": [
         {
           "id": "karten",
+          "title": "Cards",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -694,9 +722,10 @@
             "'Produkt'[Sorte]": "'Produkt'[Sorte Sort]"
           },
           "displayNames": {
-            "[actual]": "Umsatz AC",
-            "[previousYear]": "Umsatz PY",
-            "[plan]": "Umsatz PL"
+            "[actual]": "Net sales AC",
+            "[previousYear]": "Net sales PY",
+            "[plan]": "Net sales PL",
+            "'Produkt'[Sorte]": "Beer type"
           },
           "objects": {
             "chart": {
@@ -708,8 +737,8 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Nettoumsatz in EUR je Sorte",
-              "period": "Jan..Aug 2026 (YTD), AC gegen PL"
+              "kpi": "Net sales in EUR by beer type",
+              "period": "Jan..Aug 2026 (YTD), AC vs. PL"
             },
             "labels": {
               "fontPreset": "compact",
@@ -721,6 +750,7 @@
         },
         {
           "id": "vorlage",
+          "title": "Main tile",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -739,10 +769,11 @@
             "'Kalender'[Monatsname]": "'Kalender'[Monat]"
           },
           "displayNames": {
-            "[actual]": "Umsatz AC",
-            "[plan]": "Umsatz PL",
-            "[forecast]": "Umsatz FC",
-            "[previousYear]": "Umsatz PY"
+            "[actual]": "Net sales AC",
+            "[plan]": "Net sales PL",
+            "[forecast]": "Net sales FC",
+            "[previousYear]": "Net sales PY",
+            "'Kalender'[Monatsname]": "Month"
           },
           "objects": {
             "chart": {
@@ -767,8 +798,8 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Nettoumsatz in EUR, kumuliert und gleitendes Jahr",
-              "period": "2026 AC&FC gegen PL, YTD und R12"
+              "kpi": "Net sales in EUR, cumulative and moving annual total",
+              "period": "2026 AC&FC vs. PL, YTD and R12"
             },
             "labels": {
               "fontPreset": "fullhd",
@@ -780,16 +811,17 @@
       ]
     },
     {
-      "name": "Sorten als Index über das Jahr",
+      "name": "Beer types as index over the year",
       "template": "C22",
-      "group": "ChartKitchen · Zeitverlauf",
-      "description": "Welche Sorte legt in der Saison am stärksten zu? Jede Linie startet im Januar bei 100, so lassen sich große und kleine Sorten direkt vergleichen; ab September läuft der Forecast weiter. Die Saison prägt alle Linien, weil der Jahr-Slicer genau ein Jahr zeigt.",
+      "group": "ChartKitchen · Time series",
+      "description": "Which beer type gains most in season? Every line starts at 100 in January, so large and small beer types compare directly; the forecast continues from September. Seasonality shapes all lines because the year slicer shows exactly one year.",
       "width": 1920,
       "height": 1080,
-      "background": "#F4F4F1",
+      "background": "#EDECE7",
       "tiles": [
         {
           "id": "karten",
+          "title": "Cards",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -807,9 +839,10 @@
             "'Kunde'[Kanal]": "'Kunde'[Kanal Sort]"
           },
           "displayNames": {
-            "[actual]": "Absatz AC",
-            "[previousYear]": "Absatz PY",
-            "[plan]": "Absatz PL"
+            "[actual]": "Volume AC",
+            "[previousYear]": "Volume PY",
+            "[plan]": "Volume PL",
+            "'Kunde'[Kanal]": "Channel"
           },
           "objects": {
             "chart": {
@@ -821,8 +854,8 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Absatz in hl je Kanal",
-              "period": "Jan..Aug 2026 (YTD), AC gegen PL"
+              "kpi": "Sales volume in hl by channel",
+              "period": "Jan..Aug 2026 (YTD), AC vs. PL"
             },
             "labels": {
               "fontPreset": "compact",
@@ -834,6 +867,7 @@
         },
         {
           "id": "vorlage",
+          "title": "Main tile",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -852,8 +886,10 @@
             "'Produkt'[Sorte]": "'Produkt'[Sorte Sort]"
           },
           "displayNames": {
-            "[actual]": "Absatz hl AC",
-            "[forecast]": "Absatz hl FC"
+            "[actual]": "Volume hl AC",
+            "[forecast]": "Volume hl FC",
+            "'Kalender'[Monatsname]": "Month",
+            "'Produkt'[Sorte]": "Beer type"
           },
           "objects": {
             "chart": {
@@ -875,7 +911,7 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Absatz je Sorte, Index Januar = 100",
+              "kpi": "Sales volume by beer type, index Jan = 100",
               "period": "2026 AC&FC"
             },
             "labels": {
@@ -889,16 +925,17 @@
       ]
     },
     {
-      "name": "Liquidität aus Bestand und Fluss",
+      "name": "Liquidity from stock and flow",
       "template": "C20",
-      "group": "ChartKitchen · Zeitverlauf",
-      "description": "Wie entwickelt sich die Kasse über das Jahr, und welche Zahlungen treiben sie? Zuflüsse stehen über, Abflüsse unter der Nulllinie, die Linie mit Fläche zeigt den Kassenbestand am Monatsende; im Juni fließt das Geld in die neue Abfüllanlage, ein Darlehen deckt den größten Teil. Auf diese Seite wirkt nur der Jahr-Slicer, Region, Kanal und Sorte filtern die Liquidität nicht.",
+      "group": "ChartKitchen · Time series",
+      "description": "How does cash develop over the year, and which payments drive it? Inflows sit above and outflows below the zero line; the line with area shows the cash balance at month end; in June the money goes into the new filling line, mostly covered by a loan. Only the year slicer affects this page; region, channel and beer type do not filter liquidity.",
       "width": 1920,
       "height": 1080,
-      "background": "#F4F4F1",
+      "background": "#EDECE7",
       "tiles": [
         {
           "id": "karten",
+          "title": "Cards",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -914,6 +951,7 @@
           "filters": [
             {
               "column": "'Liquiditaetsart'[ArtID]",
+              "label": "Payment type",
               "values": [
                 "L-OP",
                 "L-INV",
@@ -923,6 +961,7 @@
             },
             {
               "column": "'Kalender'[Ist]",
+              "label": "Actual",
               "values": [
                 true
               ]
@@ -932,8 +971,9 @@
             "'Liquiditaetsart'[Art]": "'Liquiditaetsart'[Art Sort]"
           },
           "displayNames": {
-            "[actual]": "Zahlungen AC",
-            "[previousYear]": "Zahlungen PY"
+            "[actual]": "Payments AC",
+            "[previousYear]": "Payments PY",
+            "'Liquiditaetsart'[Art]": "Payment type"
           },
           "objects": {
             "chart": {
@@ -945,8 +985,8 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Zahlungsströme in EUR je Art",
-              "period": "Jan..Aug 2026 (YTD), AC gegen PY"
+              "kpi": "Payment flows in EUR by type",
+              "period": "Jan..Aug 2026 (YTD), AC vs. PY"
             },
             "labels": {
               "fontPreset": "compact",
@@ -958,6 +998,7 @@
         },
         {
           "id": "vorlage",
+          "title": "Main tile",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -977,8 +1018,10 @@
             "'Liquiditaetsart'[Art]": "'Liquiditaetsart'[Art Sort]"
           },
           "displayNames": {
-            "[actual]": "Liquidität AC",
-            "[forecast]": "Liquidität FC"
+            "[actual]": "Liquidity AC",
+            "[forecast]": "Liquidity FC",
+            "'Kalender'[Monatsname]": "Month",
+            "'Liquiditaetsart'[Art]": "Payment type"
           },
           "objects": {
             "chart": {
@@ -996,7 +1039,7 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Liquidität in EUR, Zahlungen und Kasse am Monatsende",
+              "kpi": "Liquidity in EUR, payments and cash at month end",
               "period": "2026 AC&FC"
             },
             "labels": {
@@ -1009,16 +1052,17 @@
       ]
     },
     {
-      "name": "Preis-Mengen-Pfad je Kanal",
+      "name": "Price-volume path by channel",
       "template": "C23",
-      "group": "ChartKitchen · Zeitverlauf",
-      "description": "Wie bewegen sich Menge und Umsatz der Kanäle von Monat zu Monat? Je Kanal eine Kachel mit logarithmischen Achsen: der Pfad verbindet die Ist-Monate, die Strahlen markieren den Erlös je Hektoliter bei 80, 100 und 120 EUR. Die Saison schiebt die Kanäle entlang ihres Strahls, der Preis entscheidet, auf welchem Strahl sie liegen.",
+      "group": "ChartKitchen · Time series",
+      "description": "How do volume and sales of the channels move from month to month? One tile per channel with logarithmic axes: the path connects the actual months, the rays mark revenue per hectolitre at 80, 100 and 120 EUR. Seasonality moves channels along their ray; price decides which ray they sit on.",
       "width": 1920,
       "height": 1080,
-      "background": "#F4F4F1",
+      "background": "#EDECE7",
       "tiles": [
         {
           "id": "karten",
+          "title": "Cards",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -1036,9 +1080,10 @@
             "'Produkt'[Sorte]": "'Produkt'[Sorte Sort]"
           },
           "displayNames": {
-            "[actual]": "Umsatz AC",
-            "[previousYear]": "Umsatz PY",
-            "[plan]": "Umsatz PL"
+            "[actual]": "Net sales AC",
+            "[previousYear]": "Net sales PY",
+            "[plan]": "Net sales PL",
+            "'Produkt'[Sorte]": "Beer type"
           },
           "objects": {
             "chart": {
@@ -1050,8 +1095,8 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Nettoumsatz in EUR je Sorte",
-              "period": "Jan..Aug 2026 (YTD), AC gegen PL"
+              "kpi": "Net sales in EUR by beer type",
+              "period": "Jan..Aug 2026 (YTD), AC vs. PL"
             },
             "labels": {
               "fontPreset": "compact",
@@ -1063,6 +1108,7 @@
         },
         {
           "id": "vorlage",
+          "title": "Main tile",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -1084,14 +1130,17 @@
           "filters": [
             {
               "column": "'Kalender'[Ist]",
+              "label": "Actual",
               "values": [
                 true
               ]
             }
           ],
           "displayNames": {
-            "[actual]": "Umsatz",
-            "[xValue]": "Absatz hl"
+            "[actual]": "Net sales",
+            "[xValue]": "Volume hl",
+            "'Kunde'[Kanal]": "Channel",
+            "'Kalender'[Monatsname]": "Month"
           },
           "objects": {
             "chart": {
@@ -1122,7 +1171,7 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Umsatz in Mio. EUR (y) gegen Absatz in Tsd. hl (x) je Kanal",
+              "kpi": "Net sales in mEUR (y) vs. volume in k hl (x) by channel",
               "period": "Jan..Aug 2026 AC"
             },
             "labels": {
@@ -1135,16 +1184,17 @@
       ]
     },
     {
-      "name": "Small Multiples je Kanal",
+      "name": "Small multiples by channel",
       "template": "C13",
-      "group": "ChartKitchen · Zeitverlauf",
-      "description": "Verläuft das Jahr in allen Absatzkanälen gleich, oder hängt die Gastronomie stärker am Sommer als Handel und Export? Eine Kachel je Kanal auf gleicher Skala plus eine Gesamtkachel macht Größe und Saisonmuster direkt vergleichbar.",
+      "group": "ChartKitchen · Time series",
+      "description": "Does the year run the same in all sales channels, or does Gastronomie (on-trade) depend more on summer than Handel (retail) and Export? One tile per channel on the same scale plus a total tile makes size and seasonal pattern directly comparable.",
       "width": 1920,
       "height": 1080,
-      "background": "#F4F4F1",
+      "background": "#EDECE7",
       "tiles": [
         {
           "id": "karten",
+          "title": "Cards",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -1162,9 +1212,10 @@
             "'Produkt'[Sorte]": "'Produkt'[Sorte Sort]"
           },
           "displayNames": {
-            "[actual]": "Umsatz AC",
-            "[previousYear]": "Umsatz PY",
-            "[plan]": "Umsatz PL"
+            "[actual]": "Net sales AC",
+            "[previousYear]": "Net sales PY",
+            "[plan]": "Net sales PL",
+            "'Produkt'[Sorte]": "Beer type"
           },
           "objects": {
             "chart": {
@@ -1176,8 +1227,8 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Nettoumsatz in EUR je Sorte",
-              "period": "Jan..Aug 2026 (YTD), AC gegen PY"
+              "kpi": "Net sales in EUR by beer type",
+              "period": "Jan..Aug 2026 (YTD), AC vs. PY"
             },
             "labels": {
               "fontPreset": "compact",
@@ -1189,6 +1240,7 @@
         },
         {
           "id": "vorlage",
+          "title": "Main tile",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -1208,9 +1260,11 @@
             "'Kunde'[Kanal]": "'Kunde'[Kanal Sort]"
           },
           "displayNames": {
-            "[actual]": "Umsatz AC",
-            "[previousYear]": "Umsatz PY",
-            "[forecast]": "Umsatz FC"
+            "[actual]": "Net sales AC",
+            "[previousYear]": "Net sales PY",
+            "[forecast]": "Net sales FC",
+            "'Kalender'[Monatsname]": "Month",
+            "'Kunde'[Kanal]": "Channel"
           },
           "objects": {
             "chart": {
@@ -1227,8 +1281,8 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Nettoumsatz in EUR je Kanal",
-              "period": "2026 AC&FC und PY, ΔPY"
+              "kpi": "Net sales in EUR by channel",
+              "period": "2026 AC&FC and PY, ΔPY"
             },
             "labels": {
               "fontPreset": "fullhd",
@@ -1240,16 +1294,17 @@
       ]
     },
     {
-      "name": "Gestapelte Balken je Region",
+      "name": "Stacked bars by region",
       "template": "C02",
-      "group": "ChartKitchen · Struktur",
-      "description": "Welche Region trägt wie viel Umsatz, und über welche Kanäle wird er dort gemacht? Die gestapelten Balken zeigen Größe und Kanalmix je Region; die Sortenkarten oben filtern zum Beispiel auf Alkoholfrei.",
+      "group": "ChartKitchen · Structure",
+      "description": "Which region contributes how much in sales, and through which channels? The stacked bars show size and channel mix per region; the beer type cards above filter to, for example, Alkoholfrei (non-alcoholic).",
       "width": 1920,
       "height": 1080,
-      "background": "#F4F4F1",
+      "background": "#EDECE7",
       "tiles": [
         {
           "id": "karten",
+          "title": "Cards",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -1269,15 +1324,17 @@
           "filters": [
             {
               "column": "'Kalender'[Ist]",
+              "label": "Actual",
               "values": [
                 true
               ]
             }
           ],
           "displayNames": {
-            "[actual]": "Umsatz AC",
-            "[previousYear]": "Umsatz PY",
-            "[plan]": "Umsatz PL"
+            "[actual]": "Net sales AC",
+            "[previousYear]": "Net sales PY",
+            "[plan]": "Net sales PL",
+            "'Produkt'[Sorte]": "Beer type"
           },
           "objects": {
             "chart": {
@@ -1289,8 +1346,8 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Nettoumsatz in EUR je Sorte",
-              "period": "Jan..Aug 2026 (YTD), AC gegen PL"
+              "kpi": "Net sales in EUR by beer type",
+              "period": "Jan..Aug 2026 (YTD), AC vs. PL"
             },
             "labels": {
               "fontPreset": "compact",
@@ -1302,6 +1359,7 @@
         },
         {
           "id": "vorlage",
+          "title": "Main tile",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -1320,13 +1378,16 @@
           "filters": [
             {
               "column": "'Kalender'[Ist]",
+              "label": "Actual",
               "values": [
                 true
               ]
             }
           ],
           "displayNames": {
-            "[actual]": "Umsatz AC"
+            "[actual]": "Net sales AC",
+            "'Kunde'[Region]": "Region",
+            "'Kunde'[Kanal]": "Channel"
           },
           "objects": {
             "chart": {
@@ -1344,7 +1405,7 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Nettoumsatz in EUR nach Region und Kanal",
+              "kpi": "Net sales in EUR by region and channel",
               "period": "Jan..Aug 2026 (YTD) AC"
             },
             "labels": {
@@ -1357,16 +1418,17 @@
       ]
     },
     {
-      "name": "Sortenmix je Kanal als Marimekko",
+      "name": "Beer type mix by channel as Marimekko",
       "template": "C25",
-      "group": "ChartKitchen · Struktur",
-      "description": "Wie unterscheidet sich der Sortenmix zwischen den Kanälen, und welcher Kanal trägt wie viel zum Umsatz bei? Jede Zeile ist ein Kanal als 100-%-Balken, ihre Dicke folgt dem Umsatz, rechts stehen Summe und Anteil. Verglichen werden die Ist-Monate, die Sortenkarten oben filtern auf eine Sorte.",
+      "group": "ChartKitchen · Structure",
+      "description": "How does the beer type mix differ between channels, and how much does each channel contribute to sales? Each row is a channel as a 100% bar, its thickness follows sales, and total and share are on the right. The actual months are compared; the beer type cards above filter to one beer type.",
       "width": 1920,
       "height": 1080,
-      "background": "#F4F4F1",
+      "background": "#EDECE7",
       "tiles": [
         {
           "id": "karten",
+          "title": "Cards",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -1384,9 +1446,10 @@
             "'Produkt'[Sorte]": "'Produkt'[Sorte Sort]"
           },
           "displayNames": {
-            "[actual]": "Umsatz AC",
-            "[previousYear]": "Umsatz PY",
-            "[plan]": "Umsatz PL"
+            "[actual]": "Net sales AC",
+            "[previousYear]": "Net sales PY",
+            "[plan]": "Net sales PL",
+            "'Produkt'[Sorte]": "Beer type"
           },
           "objects": {
             "chart": {
@@ -1398,8 +1461,8 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Nettoumsatz in EUR je Sorte",
-              "period": "Jan..Aug 2026 (YTD), AC gegen PL"
+              "kpi": "Net sales in EUR by beer type",
+              "period": "Jan..Aug 2026 (YTD), AC vs. PL"
             },
             "labels": {
               "fontPreset": "compact",
@@ -1411,6 +1474,7 @@
         },
         {
           "id": "vorlage",
+          "title": "Main tile",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -1430,13 +1494,16 @@
           "filters": [
             {
               "column": "'Kalender'[Ist]",
+              "label": "Actual",
               "values": [
                 true
               ]
             }
           ],
           "displayNames": {
-            "[actual]": "Umsatz AC"
+            "[actual]": "Net sales AC",
+            "'Kunde'[Kanal]": "Channel",
+            "'Produkt'[Sorte]": "Beer type"
           },
           "objects": {
             "chart": {
@@ -1461,7 +1528,7 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Nettoumsatz in EUR je Kanal nach Sorte",
+              "kpi": "Net sales in EUR by channel and beer type",
               "period": "Jan..Aug 2026 (YTD) AC"
             },
             "labels": {
@@ -1474,16 +1541,17 @@
       ]
     },
     {
-      "name": "Balken mit Planabweichung je Bier",
+      "name": "Bars with variance to plan by beer",
       "template": "C04",
-      "group": "ChartKitchen · Struktur",
-      "description": "Welche Biere liegen über, welche unter Plan, absolut und in Prozent? Die Balken vergleichen Ist und Plan über dieselben Ist-Monate, damit die Abweichung ehrlich bleibt; die Kanalkarten zeigen, wo die Lücke entsteht.",
+      "group": "ChartKitchen · Structure",
+      "description": "Which beers are above plan, which below, in absolute terms and in percent? The bars compare actual and plan over the same actual months so the variance stays fair; the channel cards show where the gap arises.",
       "width": 1920,
       "height": 1080,
-      "background": "#F4F4F1",
+      "background": "#EDECE7",
       "tiles": [
         {
           "id": "karten",
+          "title": "Cards",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -1503,15 +1571,17 @@
           "filters": [
             {
               "column": "'Kalender'[Ist]",
+              "label": "Actual",
               "values": [
                 true
               ]
             }
           ],
           "displayNames": {
-            "[actual]": "Umsatz AC",
-            "[previousYear]": "Umsatz PY",
-            "[plan]": "Umsatz PL"
+            "[actual]": "Net sales AC",
+            "[previousYear]": "Net sales PY",
+            "[plan]": "Net sales PL",
+            "'Kunde'[Kanal]": "Channel"
           },
           "objects": {
             "chart": {
@@ -1523,8 +1593,8 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Nettoumsatz in EUR je Kanal",
-              "period": "Jan..Aug 2026 (YTD), AC gegen PL"
+              "kpi": "Net sales in EUR by channel",
+              "period": "Jan..Aug 2026 (YTD), AC vs. PL"
             },
             "labels": {
               "fontPreset": "compact",
@@ -1536,6 +1606,7 @@
         },
         {
           "id": "vorlage",
+          "title": "Main tile",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -1554,14 +1625,16 @@
           "filters": [
             {
               "column": "'Kalender'[Ist]",
+              "label": "Actual",
               "values": [
                 true
               ]
             }
           ],
           "displayNames": {
-            "[actual]": "Umsatz AC",
-            "[plan]": "Umsatz PL"
+            "[actual]": "Net sales AC",
+            "[plan]": "Net sales PL",
+            "'Produkt'[Produkt]": "Beer"
           },
           "objects": {
             "chart": {
@@ -1578,8 +1651,8 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Nettoumsatz in EUR je Bier, Ist gegen Plan",
-              "period": "Jan..Aug 2026 (YTD) AC und PL, ΔPL"
+              "kpi": "Net sales in EUR by beer, actual vs. plan",
+              "period": "Jan..Aug 2026 (YTD) AC and PL, ΔPL"
             },
             "labels": {
               "fontPreset": "fullhd",
@@ -1591,16 +1664,17 @@
       ]
     },
     {
-      "name": "Biere nach Planabweichung in Euro",
+      "name": "Beers by variance to plan in EUR",
       "template": "C14",
-      "group": "ChartKitchen · Rangfolgen",
-      "description": "Welche Biere liegen in Euro am weitesten über oder unter Plan? Die Balkentabelle sortiert nach der absoluten Abweichung über dieselben Ist-Monate, unten steht die Summe. Große Biere stehen hier vorn, auch wenn ihre Abweichung in Prozent klein ist.",
+      "group": "ChartKitchen · Rankings",
+      "description": "Which beers are furthest above or below plan in euros? The bar table is sorted by absolute variance over the same actual months, with the total below. Large beers rank first here, even if their variance in percent is small.",
       "width": 1920,
       "height": 1080,
-      "background": "#F4F4F1",
+      "background": "#EDECE7",
       "tiles": [
         {
           "id": "karten",
+          "title": "Cards",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -1618,9 +1692,10 @@
             "'Kunde'[Kanal]": "'Kunde'[Kanal Sort]"
           },
           "displayNames": {
-            "[actual]": "Umsatz AC",
-            "[previousYear]": "Umsatz PY",
-            "[plan]": "Umsatz PL"
+            "[actual]": "Net sales AC",
+            "[previousYear]": "Net sales PY",
+            "[plan]": "Net sales PL",
+            "'Kunde'[Kanal]": "Channel"
           },
           "objects": {
             "chart": {
@@ -1632,8 +1707,8 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Nettoumsatz in EUR je Kanal",
-              "period": "Jan..Aug 2026 (YTD), AC gegen PL"
+              "kpi": "Net sales in EUR by channel",
+              "period": "Jan..Aug 2026 (YTD), AC vs. PL"
             },
             "labels": {
               "fontPreset": "compact",
@@ -1645,6 +1720,7 @@
         },
         {
           "id": "vorlage",
+          "title": "Main tile",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -1663,14 +1739,16 @@
           "filters": [
             {
               "column": "'Kalender'[Ist]",
+              "label": "Actual",
               "values": [
                 true
               ]
             }
           ],
           "displayNames": {
-            "[actual]": "Umsatz AC",
-            "[plan]": "Umsatz PL"
+            "[actual]": "Net sales AC",
+            "[plan]": "Net sales PL",
+            "'Produkt'[Produkt]": "Beer"
           },
           "objects": {
             "chart": {
@@ -1693,8 +1771,8 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Nettoumsatz in EUR je Bier, sortiert nach ΔPL",
-              "period": "Jan..Aug 2026 (YTD) AC und PL, ΔPL"
+              "kpi": "Net sales in EUR by beer, sorted by ΔPL",
+              "period": "Jan..Aug 2026 (YTD) AC and PL, ΔPL"
             },
             "labels": {
               "fontPreset": "fullhd",
@@ -1708,16 +1786,17 @@
       ]
     },
     {
-      "name": "Kunden nach Planabweichung in Prozent",
+      "name": "Customers by variance to plan in %",
       "template": "C15",
-      "group": "ChartKitchen · Rangfolgen",
-      "description": "Welche Kunden verfehlen ihren Plan relativ am stärksten? Die Balkentabelle sortiert nach der prozentualen Abweichung über die Ist-Monate, so stehen große und kleine Kunden fair nebeneinander. Die Kanalkarten oben zeigen, aus welchem Kanal die Ausreißer kommen.",
+      "group": "ChartKitchen · Rankings",
+      "description": "Which customers miss their plan by the largest relative margin? The bar table is sorted by percentage variance over the actual months, so large and small customers compare fairly. The channel cards above show which channel the outliers come from.",
       "width": 1920,
       "height": 1080,
-      "background": "#F4F4F1",
+      "background": "#EDECE7",
       "tiles": [
         {
           "id": "karten",
+          "title": "Cards",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -1735,9 +1814,10 @@
             "'Kunde'[Kanal]": "'Kunde'[Kanal Sort]"
           },
           "displayNames": {
-            "[actual]": "Umsatz AC",
-            "[previousYear]": "Umsatz PY",
-            "[plan]": "Umsatz PL"
+            "[actual]": "Net sales AC",
+            "[previousYear]": "Net sales PY",
+            "[plan]": "Net sales PL",
+            "'Kunde'[Kanal]": "Channel"
           },
           "objects": {
             "chart": {
@@ -1749,8 +1829,8 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Nettoumsatz in EUR je Kanal",
-              "period": "Jan..Aug 2026 (YTD), AC gegen PL"
+              "kpi": "Net sales in EUR by channel",
+              "period": "Jan..Aug 2026 (YTD), AC vs. PL"
             },
             "labels": {
               "fontPreset": "compact",
@@ -1762,6 +1842,7 @@
         },
         {
           "id": "vorlage",
+          "title": "Main tile",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -1777,14 +1858,16 @@
           "filters": [
             {
               "column": "'Kalender'[Ist]",
+              "label": "Actual",
               "values": [
                 true
               ]
             }
           ],
           "displayNames": {
-            "[actual]": "Umsatz AC",
-            "[plan]": "Umsatz PL"
+            "[actual]": "Net sales AC",
+            "[plan]": "Net sales PL",
+            "'Kunde'[Kunde]": "Customer"
           },
           "objects": {
             "chart": {
@@ -1807,8 +1890,8 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Nettoumsatz in EUR je Kunde, sortiert nach ΔPL %",
-              "period": "Jan..Aug 2026 (YTD) AC und PL, ΔPL"
+              "kpi": "Net sales in EUR by customer, sorted by ΔPL %",
+              "period": "Jan..Aug 2026 (YTD) AC and PL, ΔPL"
             },
             "labels": {
               "fontPreset": "fullhd",
@@ -1820,16 +1903,17 @@
       ]
     },
     {
-      "name": "Kunden nach Deckungsbeitrag",
+      "name": "Customers by contribution margin",
       "template": "C16",
-      "group": "ChartKitchen · Rangfolgen",
-      "description": "Welche Kunden bringen den größten Deckungsbeitrag, und erreichen sie ihren Plan? Die Balkentabelle zeigt die acht stärksten Kunden nach dem Ist absteigend und die übrigen vier in einer Rest-Zeile, Plan und Abweichungen stehen daneben. Die Sortenkarten oben zeigen den Deckungsbeitrag je Sorte.",
+      "group": "ChartKitchen · Rankings",
+      "description": "Which customers bring the largest contribution margin, and do they reach plan? The bar table shows the eight strongest customers by descending actual and the remaining four in a remainder row, with plan and variances alongside. The beer type cards above show contribution margin by beer type.",
       "width": 1920,
       "height": 1080,
-      "background": "#F4F4F1",
+      "background": "#EDECE7",
       "tiles": [
         {
           "id": "karten",
+          "title": "Cards",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -1847,9 +1931,10 @@
             "'Produkt'[Sorte]": "'Produkt'[Sorte Sort]"
           },
           "displayNames": {
-            "[actual]": "Deckungsbeitrag AC",
-            "[previousYear]": "Deckungsbeitrag PY",
-            "[plan]": "Deckungsbeitrag PL"
+            "[actual]": "Contribution margin AC",
+            "[previousYear]": "Contribution margin PY",
+            "[plan]": "Contribution margin PL",
+            "'Produkt'[Sorte]": "Beer type"
           },
           "objects": {
             "chart": {
@@ -1861,8 +1946,8 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Deckungsbeitrag in EUR je Sorte",
-              "period": "Jan..Aug 2026 (YTD), AC gegen PL"
+              "kpi": "Contribution margin in EUR by beer type",
+              "period": "Jan..Aug 2026 (YTD), AC vs. PL"
             },
             "labels": {
               "fontPreset": "compact",
@@ -1874,6 +1959,7 @@
         },
         {
           "id": "vorlage",
+          "title": "Main tile",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -1889,14 +1975,16 @@
           "filters": [
             {
               "column": "'Kalender'[Ist]",
+              "label": "Actual",
               "values": [
                 true
               ]
             }
           ],
           "displayNames": {
-            "[actual]": "Deckungsbeitrag AC",
-            "[plan]": "Deckungsbeitrag PL"
+            "[actual]": "Contribution margin AC",
+            "[plan]": "Contribution margin PL",
+            "'Kunde'[Kunde]": "Customer"
           },
           "objects": {
             "chart": {
@@ -1919,8 +2007,8 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Deckungsbeitrag in EUR je Kunde (Top 8 und Rest), sortiert nach Ist",
-              "period": "Jan..Aug 2026 (YTD) AC und PL, ΔPL"
+              "kpi": "Contribution margin in EUR by customer (top 8 and rest), sorted by actual",
+              "period": "Jan..Aug 2026 (YTD) AC and PL, ΔPL"
             },
             "labels": {
               "fontPreset": "fullhd",
@@ -1932,16 +2020,17 @@
       ]
     },
     {
-      "name": "Scatter Kunden nach Menge und Marge",
+      "name": "Customer scatter by volume and margin",
       "template": "C09",
-      "group": "ChartKitchen · Korrelation",
-      "description": "Welche Kunden nehmen viel Bier ab, bringen aber wenig Deckungsbeitrag je Euro Umsatz? Jeder Punkt ist ein Kunde, die Quadranten am Mittelwert trennen große und kleine, margenstarke und margenschwache Kunden; die Pfeile zeigen die Bewegung seit dem Vorjahr.",
+      "group": "ChartKitchen · Correlation",
+      "description": "Which customers buy a lot of beer but bring little contribution margin per euro of sales? Each point is a customer; the quadrants at the mean separate large and small, high-margin and low-margin customers; the arrows show movement since the previous year.",
       "width": 1920,
       "height": 1080,
-      "background": "#F4F4F1",
+      "background": "#EDECE7",
       "tiles": [
         {
           "id": "karten",
+          "title": "Cards",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -1961,15 +2050,17 @@
           "filters": [
             {
               "column": "'Kalender'[Ist]",
+              "label": "Actual",
               "values": [
                 true
               ]
             }
           ],
           "displayNames": {
-            "[actual]": "Deckungsbeitrag AC",
-            "[previousYear]": "Deckungsbeitrag PY",
-            "[plan]": "Deckungsbeitrag PL"
+            "[actual]": "Contribution margin AC",
+            "[previousYear]": "Contribution margin PY",
+            "[plan]": "Contribution margin PL",
+            "'Produkt'[Sorte]": "Beer type"
           },
           "objects": {
             "chart": {
@@ -1981,8 +2072,8 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Deckungsbeitrag in EUR je Sorte",
-              "period": "Jan..Aug 2026 (YTD), AC gegen PL"
+              "kpi": "Contribution margin in EUR by beer type",
+              "period": "Jan..Aug 2026 (YTD), AC vs. PL"
             },
             "labels": {
               "fontPreset": "compact",
@@ -1994,6 +2085,7 @@
         },
         {
           "id": "vorlage",
+          "title": "Main tile",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -2011,16 +2103,18 @@
           "filters": [
             {
               "column": "'Kalender'[Ist]",
+              "label": "Actual",
               "values": [
                 true
               ]
             }
           ],
           "displayNames": {
-            "[actual]": "DB-Marge %",
-            "[previousYear]": "DB-Marge % PY",
-            "[xValue]": "Absatz hl",
-            "[xPrevious]": "Absatz hl PY"
+            "[actual]": "CM %",
+            "[previousYear]": "CM % PY",
+            "[xValue]": "Volume hl",
+            "[xPrevious]": "Volume hl PY",
+            "'Kunde'[Kunde]": "Customer"
           },
           "formats": {
             "[actual]": "0.0 %",
@@ -2042,8 +2136,8 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "DB-Marge (y) gegen Absatz in hl (x) je Kunde",
-              "period": "Jan..Aug 2026 (YTD) AC und PY"
+              "kpi": "CM % (y) vs. volume in hl (x) by customer",
+              "period": "Jan..Aug 2026 (YTD) AC and PY"
             },
             "labels": {
               "fontPreset": "fullhd",
@@ -2054,16 +2148,17 @@
       ]
     },
     {
-      "name": "Portfolio der Biere nach Menge, Marge und Umsatz",
+      "name": "Beer portfolio by volume, margin and sales",
       "template": "C10",
-      "group": "ChartKitchen · Korrelation",
-      "description": "Welche Biere verbinden hohe Menge mit guter Marge, und welche verdienen trotz großem Umsatz wenig? Das Portfolio teilt die Biere an den Mittelwerten von Absatz und Marge in vier Quadranten, die Blasengröße ist der Umsatz (Wert in der Blase), die Farbe die Sorte. Ein Klick auf einen Kanal zeigt, ob sich das Sortiment dort anders verhält.",
+      "group": "ChartKitchen · Correlation",
+      "description": "Which beers combine high volume with a good margin, and which earn little despite high sales? The portfolio splits the beers into four quadrants at the means of volume and margin; bubble size is sales (value in the bubble), color is beer type. A click on a channel shows whether the range behaves differently there.",
       "width": 1920,
       "height": 1080,
-      "background": "#F4F4F1",
+      "background": "#EDECE7",
       "tiles": [
         {
           "id": "karten",
+          "title": "Cards",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -2083,15 +2178,17 @@
           "filters": [
             {
               "column": "'Kalender'[Ist]",
+              "label": "Actual",
               "values": [
                 true
               ]
             }
           ],
           "displayNames": {
-            "[actual]": "Umsatz AC",
-            "[previousYear]": "Umsatz PY",
-            "[plan]": "Umsatz PL"
+            "[actual]": "Net sales AC",
+            "[previousYear]": "Net sales PY",
+            "[plan]": "Net sales PL",
+            "'Kunde'[Kanal]": "Channel"
           },
           "objects": {
             "chart": {
@@ -2103,8 +2200,8 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Nettoumsatz in EUR je Kanal",
-              "period": "Jan..Aug 2026 (YTD), AC gegen PL"
+              "kpi": "Net sales in EUR by channel",
+              "period": "Jan..Aug 2026 (YTD), AC vs. PL"
             },
             "labels": {
               "fontPreset": "compact",
@@ -2116,6 +2213,7 @@
         },
         {
           "id": "vorlage",
+          "title": "Main tile",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -2137,15 +2235,18 @@
           "filters": [
             {
               "column": "'Kalender'[Ist]",
+              "label": "Actual",
               "values": [
                 true
               ]
             }
           ],
           "displayNames": {
-            "[actual]": "DB-Marge %",
-            "[xValue]": "Absatz hl",
-            "[bubbleSize]": "Umsatz"
+            "[actual]": "CM %",
+            "[xValue]": "Volume hl",
+            "[bubbleSize]": "Net sales",
+            "'Produkt'[Produkt]": "Beer",
+            "'Produkt'[Sorte]": "Beer type"
           },
           "formats": {
             "[actual]": "0.0 %"
@@ -2169,7 +2270,7 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "DB-Marge (y), Absatz in hl (x), Umsatz (Größe) je Bier, Farbe je Sorte",
+              "kpi": "CM % (y), volume in hl (x), net sales (size) by beer, color by beer type",
               "period": "Jan..Aug 2026 (YTD) AC"
             },
             "labels": {
@@ -2184,16 +2285,17 @@
       ]
     },
     {
-      "name": "Abweichungs-Scatter der Kunden",
+      "name": "Customer variance scatter",
       "template": "C18",
-      "group": "ChartKitchen · Korrelation",
-      "description": "Welche Kunden wachsen gegenüber dem Vorjahr und schlagen zugleich den Plan? Jeder Punkt ist ein Kunde, waagerecht die Abweichung zum Vorjahr, senkrecht die zum Plan in Prozent, das Achsenkreuz liegt bei null. Die Farbe zeigt den Kanal, die Größe den Umsatz.",
+      "group": "ChartKitchen · Correlation",
+      "description": "Which customers grow vs. the previous year and also beat plan? Each point is a customer: horizontal is the variance to previous year, vertical the variance to plan in percent, the axes cross at zero. Color shows the channel, size the sales.",
       "width": 1920,
       "height": 1080,
-      "background": "#F4F4F1",
+      "background": "#EDECE7",
       "tiles": [
         {
           "id": "karten",
+          "title": "Cards",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -2211,9 +2313,10 @@
             "'Kunde'[Kanal]": "'Kunde'[Kanal Sort]"
           },
           "displayNames": {
-            "[actual]": "Umsatz AC",
-            "[previousYear]": "Umsatz PY",
-            "[plan]": "Umsatz PL"
+            "[actual]": "Net sales AC",
+            "[previousYear]": "Net sales PY",
+            "[plan]": "Net sales PL",
+            "'Kunde'[Kanal]": "Channel"
           },
           "objects": {
             "chart": {
@@ -2225,8 +2328,8 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Nettoumsatz in EUR je Kanal",
-              "period": "Jan..Aug 2026 (YTD), AC gegen PL"
+              "kpi": "Net sales in EUR by channel",
+              "period": "Jan..Aug 2026 (YTD), AC vs. PL"
             },
             "labels": {
               "fontPreset": "compact",
@@ -2238,6 +2341,7 @@
         },
         {
           "id": "vorlage",
+          "title": "Main tile",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -2258,6 +2362,7 @@
           "filters": [
             {
               "column": "'Kalender'[Ist]",
+              "label": "Actual",
               "values": [
                 true
               ]
@@ -2266,7 +2371,9 @@
           "displayNames": {
             "[actual]": "ΔPL",
             "[xValue]": "ΔPY",
-            "[bubbleSize]": "Umsatz AC"
+            "[bubbleSize]": "Net sales AC",
+            "'Kunde'[Kunde]": "Customer",
+            "'Kunde'[Kanal]": "Channel"
           },
           "formats": {
             "[actual]": "0.0 %",
@@ -2295,7 +2402,7 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Umsatz je Kunde: ΔPL % (y) gegen ΔPY % (x)",
+              "kpi": "Net sales by customer: ΔPL % (y) vs. ΔPY % (x)",
               "period": "Jan..Aug 2026 (YTD)"
             },
             "labels": {
@@ -2308,16 +2415,17 @@
       ]
     },
     {
-      "name": "Marktsegmente mit unserem Anteil",
+      "name": "Market segments with our share",
       "template": "C24",
-      "group": "ChartKitchen · Korrelation",
-      "description": "Wo sind wir stark, und wo wächst der Markt? Je Land eine Kachel, darin jede Sorte als Blase: waagerecht der relative Marktanteil gegen den größten Wettbewerber, senkrecht das Marktwachstum, die Größe ist das Marktvolumen in tausend Hektoliter und das Segment darin unser Absatz; die graue Gesamtblase steht für alle Sorten eines Landes, ein Klick auf eine Landeskarte zeigt nur dieses Land. Auf diese Seite wirkt nur der Jahr-Slicer, Region, Kanal und Sorte filtern die Marktdaten nicht.",
+      "group": "ChartKitchen · Correlation",
+      "description": "Where are we strong, and where is the market growing? One tile per country, with each beer type as a bubble: horizontal is relative market share vs. the largest competitor, vertical is market growth; size is market volume in thousand hectoliters and the segment inside is our volume; the gray total bubble stands for all beer types of a country, and a click on a country card shows only that country. Only the year slicer affects this page; region, channel and beer type do not filter the market data.",
       "width": 1920,
       "height": 1080,
-      "background": "#F4F4F1",
+      "background": "#EDECE7",
       "tiles": [
         {
           "id": "karten",
+          "title": "Cards",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -2333,6 +2441,7 @@
           "filters": [
             {
               "column": "'Kalender'[Ist]",
+              "label": "Actual",
               "values": [
                 true
               ]
@@ -2342,8 +2451,9 @@
             "'Marktsegment'[Land]": "'Marktsegment'[Land Sort]"
           },
           "displayNames": {
-            "[actual]": "Eigenabsatz AC",
-            "[previousYear]": "Eigenabsatz PY"
+            "[actual]": "Own volume AC",
+            "[previousYear]": "Own volume PY",
+            "'Marktsegment'[Land]": "Country"
           },
           "objects": {
             "chart": {
@@ -2355,8 +2465,8 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Eigenabsatz in hl je Land",
-              "period": "Jan..Aug 2026 (YTD), AC gegen PY"
+              "kpi": "Own volume in hl by country",
+              "period": "Jan..Aug 2026 (YTD), AC vs. PY"
             },
             "labels": {
               "fontPreset": "compact",
@@ -2368,6 +2478,7 @@
         },
         {
           "id": "vorlage",
+          "title": "Main tile",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -2390,16 +2501,19 @@
           "filters": [
             {
               "column": "'Kalender'[Ist]",
+              "label": "Actual",
               "values": [
                 true
               ]
             }
           ],
           "displayNames": {
-            "[actual]": "Marktwachstum",
-            "[xValue]": "Relativer Marktanteil",
-            "[bubbleSize]": "Marktvolumen hl",
-            "[bubbleShare]": "Eigenabsatz hl"
+            "[actual]": "Market growth",
+            "[xValue]": "Relative market share",
+            "[bubbleSize]": "Market volume hl",
+            "[bubbleShare]": "Own volume hl",
+            "'Marktsegment'[Land]": "Country",
+            "'Marktsegment'[Sorte]": "Beer type"
           },
           "formats": {
             "[actual]": "0.0 %",
@@ -2435,8 +2549,8 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Marktwachstum (y) gegen relativen Marktanteil (x) je Land und Sorte",
-              "period": "Jan..Aug 2026 (YTD) AC gegen PY"
+              "kpi": "Market growth (y) vs. relative market share (x) by country and beer type",
+              "period": "Jan..Aug 2026 (YTD) AC vs. PY"
             },
             "labels": {
               "fontPreset": "fullhd",
@@ -2449,16 +2563,17 @@
       ]
     },
     {
-      "name": "Kategorie-Brücke Vorjahr zu Ist je Region",
+      "name": "Category bridge from previous year to actual by region",
       "template": "C06",
-      "group": "ChartKitchen · Brücken",
-      "description": "Welche Region treibt die Veränderung des Umsatzes gegenüber dem Vorjahr? Die Säulenkaskade führt vom Vorjahr über den Beitrag jeder Region zum Ist, der größte Treiber ist markiert; die Sortenkarten zeigen, ob ein Bier das Bild verschiebt.",
+      "group": "ChartKitchen · Bridges",
+      "description": "Which region drives the change in sales vs. the previous year? The column cascade leads from the previous year through each region's contribution to actual, with the largest driver marked; the beer type cards show whether one beer shifts the picture.",
       "width": 1920,
       "height": 1080,
-      "background": "#F4F4F1",
+      "background": "#EDECE7",
       "tiles": [
         {
           "id": "karten",
+          "title": "Cards",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -2478,15 +2593,17 @@
           "filters": [
             {
               "column": "'Kalender'[Ist]",
+              "label": "Actual",
               "values": [
                 true
               ]
             }
           ],
           "displayNames": {
-            "[actual]": "Umsatz AC",
-            "[previousYear]": "Umsatz PY",
-            "[plan]": "Umsatz PL"
+            "[actual]": "Net sales AC",
+            "[previousYear]": "Net sales PY",
+            "[plan]": "Net sales PL",
+            "'Produkt'[Sorte]": "Beer type"
           },
           "objects": {
             "chart": {
@@ -2498,8 +2615,8 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Nettoumsatz in EUR je Sorte",
-              "period": "Jan..Aug 2026 (YTD), AC gegen PY"
+              "kpi": "Net sales in EUR by beer type",
+              "period": "Jan..Aug 2026 (YTD), AC vs. PY"
             },
             "labels": {
               "fontPreset": "compact",
@@ -2511,6 +2628,7 @@
         },
         {
           "id": "vorlage",
+          "title": "Main tile",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -2526,14 +2644,16 @@
           "filters": [
             {
               "column": "'Kalender'[Ist]",
+              "label": "Actual",
               "values": [
                 true
               ]
             }
           ],
           "displayNames": {
-            "[actual]": "Umsatz AC",
-            "[previousYear]": "Umsatz PY"
+            "[actual]": "Net sales AC",
+            "[previousYear]": "Net sales PY",
+            "'Kunde'[Region]": "Region"
           },
           "objects": {
             "chart": {
@@ -2551,8 +2671,8 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Nettoumsatz in EUR, Vorjahr zu Ist je Region",
-              "period": "Jan..Aug 2026 (YTD) PY und AC, ΔPY"
+              "kpi": "Net sales in EUR, previous year to actual by region",
+              "period": "Jan..Aug 2026 (YTD) PY and AC, ΔPY"
             },
             "labels": {
               "fontPreset": "fullhd",
@@ -2565,16 +2685,17 @@
       ]
     },
     {
-      "name": "Kunden-Brücke vom Vorjahr zum Ist",
+      "name": "Customer bridge from previous year to actual",
       "template": "C17",
-      "group": "ChartKitchen · Brücken",
-      "description": "Welche Kunden erklären die Veränderung des Umsatzes gegenüber dem Vorjahr? Die waagerechte Brücke führt vom Vorjahr über den Beitrag jedes Kunden zum Ist, nach jeweils vier Kunden folgt eine Trennlinie; der Plan steht als umrandeter Balken darüber, unten die Abweichung zum Vorjahr und zum Plan. Verglichen werden dieselben Ist-Monate.",
+      "group": "ChartKitchen · Bridges",
+      "description": "Which customers explain the change in sales vs. the previous year? The horizontal bridge leads from the previous year through each customer's contribution to actual, with a divider after every four customers; plan appears above as an outlined bar, with variance to previous year and plan below. The same actual months are compared.",
       "width": 1920,
       "height": 1080,
-      "background": "#F4F4F1",
+      "background": "#EDECE7",
       "tiles": [
         {
           "id": "karten",
+          "title": "Cards",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -2592,9 +2713,10 @@
             "'Kunde'[Kanal]": "'Kunde'[Kanal Sort]"
           },
           "displayNames": {
-            "[actual]": "Umsatz AC",
-            "[previousYear]": "Umsatz PY",
-            "[plan]": "Umsatz PL"
+            "[actual]": "Net sales AC",
+            "[previousYear]": "Net sales PY",
+            "[plan]": "Net sales PL",
+            "'Kunde'[Kanal]": "Channel"
           },
           "objects": {
             "chart": {
@@ -2606,8 +2728,8 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Nettoumsatz in EUR je Kanal",
-              "period": "Jan..Aug 2026 (YTD), AC gegen PY"
+              "kpi": "Net sales in EUR by channel",
+              "period": "Jan..Aug 2026 (YTD), AC vs. PY"
             },
             "labels": {
               "fontPreset": "compact",
@@ -2619,6 +2741,7 @@
         },
         {
           "id": "vorlage",
+          "title": "Main tile",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -2635,15 +2758,17 @@
           "filters": [
             {
               "column": "'Kalender'[Ist]",
+              "label": "Actual",
               "values": [
                 true
               ]
             }
           ],
           "displayNames": {
-            "[actual]": "Umsatz AC",
-            "[previousYear]": "Umsatz PY",
-            "[plan]": "Umsatz PL"
+            "[actual]": "Net sales AC",
+            "[previousYear]": "Net sales PY",
+            "[plan]": "Net sales PL",
+            "'Kunde'[Kunde]": "Customer"
           },
           "objects": {
             "chart": {
@@ -2663,7 +2788,7 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Nettoumsatz in EUR, Beitrag je Kunde",
+              "kpi": "Net sales in EUR, contribution by customer",
               "period": "Jan..Aug 2026 (YTD) PY → AC, PL"
             },
             "labels": {
@@ -2676,16 +2801,17 @@
       ]
     },
     {
-      "name": "Ergebnisbrücke EBIT Vorjahr zu Ist",
+      "name": "EBIT bridge from previous year to actual",
       "template": "C12",
-      "group": "ChartKitchen · Brücken",
-      "description": "Warum liegt das EBIT anders als im Vorjahr? Die Brücke startet beim EBIT des Vorjahres und zeigt, wie viel Nettoumsatz, Wareneinsatz, Betriebskosten und Abschreibungen jeweils beitragen, bis zum EBIT im Ist; steigende Kosten erscheinen als negativer Beitrag.",
+      "group": "ChartKitchen · Bridges",
+      "description": "Why is EBIT different from the previous year? The bridge starts at last year's EBIT and shows how much net sales, cost of goods, operating costs and depreciation each contribute, up to actual EBIT; rising costs appear as a negative contribution.",
       "width": 1920,
       "height": 1080,
-      "background": "#F4F4F1",
+      "background": "#EDECE7",
       "tiles": [
         {
           "id": "karten",
+          "title": "Cards",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -2705,15 +2831,17 @@
           "filters": [
             {
               "column": "'Kalender'[Ist]",
+              "label": "Actual",
               "values": [
                 true
               ]
             }
           ],
           "displayNames": {
-            "[actual]": "Deckungsbeitrag AC",
-            "[previousYear]": "Deckungsbeitrag PY",
-            "[plan]": "Deckungsbeitrag PL"
+            "[actual]": "Contribution margin AC",
+            "[previousYear]": "Contribution margin PY",
+            "[plan]": "Contribution margin PL",
+            "'Kunde'[Kanal]": "Channel"
           },
           "objects": {
             "chart": {
@@ -2725,8 +2853,8 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Deckungsbeitrag in EUR je Kanal",
-              "period": "Jan..Aug 2026 (YTD), AC gegen PY"
+              "kpi": "Contribution margin in EUR by channel",
+              "period": "Jan..Aug 2026 (YTD), AC vs. PY"
             },
             "labels": {
               "fontPreset": "compact",
@@ -2738,6 +2866,7 @@
         },
         {
           "id": "vorlage",
+          "title": "Main tile",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -2756,6 +2885,7 @@
           "filters": [
             {
               "column": "'Kalender'[Ist]",
+              "label": "Actual",
               "values": [
                 true
               ]
@@ -2763,7 +2893,8 @@
           ],
           "displayNames": {
             "[actual]": "EBIT AC",
-            "[previousYear]": "EBIT PY"
+            "[previousYear]": "EBIT PY",
+            "'Konto'[L1]": "Group"
           },
           "objects": {
             "chart": {
@@ -2780,8 +2911,8 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "EBIT in EUR, Beitrag je GuV-Block",
-              "period": "Jan..Aug 2026 (YTD) PY und AC, ΔPY"
+              "kpi": "EBIT in EUR, contribution by P&L block",
+              "period": "Jan..Aug 2026 (YTD) PY and AC, ΔPY"
             },
             "labels": {
               "fontPreset": "fullhd",
@@ -2794,16 +2925,17 @@
       ]
     },
     {
-      "name": "Regionen mit Abweichung zu Vorjahr und Plan",
+      "name": "Regions with variance to previous year and plan",
       "template": "T01A",
-      "group": "P&L · Struktur-Vergleich",
-      "description": "Wie steht jede Region im aktuellen Monat und im laufenden Jahr gegenüber Vorjahr und Plan? Die flache Tabelle zeigt PY, PL und Ist mit allen vier Abweichungen als Zahlen; Abweichungen über der Schwelle werden rot, die Fußzeile nennt die Schwelle.",
+      "group": "P&L · Structure comparison",
+      "description": "How does each region stand in the current month and the current year vs. previous year and plan? The flat table shows PY, PL and actual with all four variances as numbers; variances above the threshold turn red, and the footer states the threshold.",
       "width": 1920,
       "height": 1080,
-      "background": "#F4F4F1",
+      "background": "#EDECE7",
       "tiles": [
         {
           "id": "karten",
+          "title": "Cards",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -2821,9 +2953,10 @@
             "'Produkt'[Sorte]": "'Produkt'[Sorte Sort]"
           },
           "displayNames": {
-            "[actual]": "Umsatz AC",
-            "[previousYear]": "Umsatz PY",
-            "[plan]": "Umsatz PL"
+            "[actual]": "Net sales AC",
+            "[previousYear]": "Net sales PY",
+            "[plan]": "Net sales PL",
+            "'Produkt'[Sorte]": "Beer type"
           },
           "objects": {
             "chart": {
@@ -2835,8 +2968,8 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Nettoumsatz in EUR je Sorte",
-              "period": "Jan..Aug 2026 (YTD), AC gegen PL"
+              "kpi": "Net sales in EUR by beer type",
+              "period": "Jan..Aug 2026 (YTD), AC vs. PL"
             },
             "labels": {
               "fontPreset": "compact",
@@ -2848,6 +2981,7 @@
         },
         {
           "id": "vorlage",
+          "title": "Main tile",
           "visual": "pnl",
           "rect": [
             327,
@@ -2866,9 +3000,9 @@
           },
           "objects": {
             "titleBlock": {
-              "unitLine": "ZLATÝ LEV Brauerei",
-              "measureLine": "Nettoumsatz in Mio. EUR je Region",
-              "periodLine": "Aug 2026 | Jan..Aug 2026 (YTD), AC gegen PY und PL"
+              "unitLine": "ZLATÝ LEV Brewery",
+              "measureLine": "Net sales in EUR m by region",
+              "periodLine": "Aug 2026 | Jan..Aug 2026 (YTD), AC vs. PY and PL"
             },
             "columns": {
               "template": "T01A",
@@ -2922,21 +3056,26 @@
               "fontPreset": "fullhd",
               "density": "compact"
             }
+          },
+          "displayNames": {
+            "'Kunde'[Region]": "Region",
+            "'Kalender'[Periode]": "Period"
           }
         }
       ]
     },
     {
-      "name": "Regionen mit Zwischensummen je Land",
+      "name": "Regions with subtotals by country",
       "template": "T01B",
-      "group": "P&L · Struktur-Vergleich",
-      "description": "Wie schneiden die Länder als Ganzes ab, und welche Region innerhalb eines Landes zieht nach unten? Dieselbe Tabelle wie T01A, aber mit Zwischensummen-Blöcken je Land, sodass Tschechien mit seinen drei Regionen neben den Exportmärkten steht.",
+      "group": "P&L · Structure comparison",
+      "description": "How do the countries perform as a whole, and which region within a country drags it down? The same table as T01A, but with subtotal blocks by country, so Tschechien (Czech Republic) with its three regions sits next to the export markets.",
       "width": 1920,
       "height": 1080,
-      "background": "#F4F4F1",
+      "background": "#EDECE7",
       "tiles": [
         {
           "id": "karten",
+          "title": "Cards",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -2954,9 +3093,10 @@
             "'Produkt'[Sorte]": "'Produkt'[Sorte Sort]"
           },
           "displayNames": {
-            "[actual]": "Umsatz AC",
-            "[previousYear]": "Umsatz PY",
-            "[plan]": "Umsatz PL"
+            "[actual]": "Net sales AC",
+            "[previousYear]": "Net sales PY",
+            "[plan]": "Net sales PL",
+            "'Produkt'[Sorte]": "Beer type"
           },
           "objects": {
             "chart": {
@@ -2968,8 +3108,8 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Nettoumsatz in EUR je Sorte",
-              "period": "Jan..Aug 2026 (YTD), AC gegen PL"
+              "kpi": "Net sales in EUR by beer type",
+              "period": "Jan..Aug 2026 (YTD), AC vs. PL"
             },
             "labels": {
               "fontPreset": "compact",
@@ -2981,6 +3121,7 @@
         },
         {
           "id": "vorlage",
+          "title": "Main tile",
           "visual": "pnl",
           "rect": [
             327,
@@ -3000,9 +3141,9 @@
           },
           "objects": {
             "titleBlock": {
-              "unitLine": "ZLATÝ LEV Brauerei",
-              "measureLine": "Nettoumsatz in Mio. EUR nach Land und Region",
-              "periodLine": "Aug 2026 | Jan..Aug 2026 (YTD), AC gegen PY und PL"
+              "unitLine": "ZLATÝ LEV Brewery",
+              "measureLine": "Net sales in EUR m by country and region",
+              "periodLine": "Aug 2026 | Jan..Aug 2026 (YTD), AC vs. PY and PL"
             },
             "columns": {
               "template": "T01B",
@@ -3056,21 +3197,27 @@
               "fontPreset": "fullhd",
               "density": "compact"
             }
+          },
+          "displayNames": {
+            "'Kunde'[Land]": "Country",
+            "'Kunde'[Region]": "Region",
+            "'Kalender'[Periode]": "Period"
           }
         }
       ]
     },
     {
-      "name": "Kunden je Kanal nach Vorjahresabweichung",
+      "name": "Customers by channel, sorted by variance to PY",
       "template": "T01C",
-      "group": "P&L · Struktur-Vergleich",
-      "description": "Welche Kunden treiben im laufenden Jahr die Veränderung gegenüber dem Vorjahr innerhalb ihres Kanals? Je Kanal stehen die Kunden nach der Vorjahresabweichung seit Jahresbeginn sortiert, die Kanäle bleiben in ihrer Reihenfolge und tragen Zwischensummen. Plan und Vorjahr stehen als Zahlen daneben, Abweichungen über der Schwelle werden rot.",
+      "group": "P&L · Structure comparison",
+      "description": "Which customers drive the change vs. the previous year within their channel this year? Within each channel, customers are sorted by year-to-date variance to previous year; channels keep their order and carry subtotals. Plan and previous year appear as numbers alongside, and variances above the threshold turn red.",
       "width": 1920,
       "height": 1080,
-      "background": "#F4F4F1",
+      "background": "#EDECE7",
       "tiles": [
         {
           "id": "karten",
+          "title": "Cards",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -3088,9 +3235,10 @@
             "'Produkt'[Sorte]": "'Produkt'[Sorte Sort]"
           },
           "displayNames": {
-            "[actual]": "Umsatz AC",
-            "[previousYear]": "Umsatz PY",
-            "[plan]": "Umsatz PL"
+            "[actual]": "Net sales AC",
+            "[previousYear]": "Net sales PY",
+            "[plan]": "Net sales PL",
+            "'Produkt'[Sorte]": "Beer type"
           },
           "objects": {
             "chart": {
@@ -3102,8 +3250,8 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Nettoumsatz in EUR je Sorte",
-              "period": "Jan..Aug 2026 (YTD), AC gegen PL"
+              "kpi": "Net sales in EUR by beer type",
+              "period": "Jan..Aug 2026 (YTD), AC vs. PL"
             },
             "labels": {
               "fontPreset": "compact",
@@ -3115,6 +3263,7 @@
         },
         {
           "id": "vorlage",
+          "title": "Main tile",
           "visual": "pnl",
           "rect": [
             327,
@@ -3137,9 +3286,9 @@
           },
           "objects": {
             "titleBlock": {
-              "unitLine": "ZLATÝ LEV Brauerei",
-              "measureLine": "Nettoumsatz in Mio. EUR nach Kanal und Kunde, sortiert nach ΔPY",
-              "periodLine": "Aug 2026 | Jan..Aug 2026 (YTD), AC gegen PY und PL"
+              "unitLine": "ZLATÝ LEV Brewery",
+              "measureLine": "Net sales in EUR m by channel and customer, sorted by ΔPY",
+              "periodLine": "Aug 2026 | Jan..Aug 2026 (YTD), AC vs. PY and PL"
             },
             "columns": {
               "template": "T01C",
@@ -3193,21 +3342,27 @@
               "fontPreset": "fullhd",
               "density": "compact"
             }
+          },
+          "displayNames": {
+            "'Kunde'[Kanal]": "Channel",
+            "'Kunde'[Kunde]": "Customer",
+            "'Kalender'[Periode]": "Period"
           }
         }
       ]
     },
     {
-      "name": "Deckungsbeitrag mit Planabweichung als Balken",
+      "name": "Contribution margin with variance to plan as bars",
       "template": "T02A",
-      "group": "P&L · Struktur-Vergleich",
-      "description": "Wo verfehlt der Deckungsbeitrag den Plan, im Monat und im laufenden Jahr? Die Planabweichung steht als Balken und in Prozent als Pin, gruppiert nach Land; so springt die größte Lücke sofort ins Auge.",
+      "group": "P&L · Structure comparison",
+      "description": "Where does contribution margin miss plan, in the month and in the current year? The variance to plan appears as a bar and, in percent, as a pin, grouped by country; the largest gap stands out at once.",
       "width": 1920,
       "height": 1080,
-      "background": "#F4F4F1",
+      "background": "#EDECE7",
       "tiles": [
         {
           "id": "karten",
+          "title": "Cards",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -3225,9 +3380,10 @@
             "'Kunde'[Kanal]": "'Kunde'[Kanal Sort]"
           },
           "displayNames": {
-            "[actual]": "Deckungsbeitrag AC",
-            "[previousYear]": "Deckungsbeitrag PY",
-            "[plan]": "Deckungsbeitrag PL"
+            "[actual]": "Contribution margin AC",
+            "[previousYear]": "Contribution margin PY",
+            "[plan]": "Contribution margin PL",
+            "'Kunde'[Kanal]": "Channel"
           },
           "objects": {
             "chart": {
@@ -3239,8 +3395,8 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Deckungsbeitrag in EUR je Kanal",
-              "period": "Jan..Aug 2026 (YTD), AC gegen PL"
+              "kpi": "Contribution margin in EUR by channel",
+              "period": "Jan..Aug 2026 (YTD), AC vs. PL"
             },
             "labels": {
               "fontPreset": "compact",
@@ -3252,6 +3408,7 @@
         },
         {
           "id": "vorlage",
+          "title": "Main tile",
           "visual": "pnl",
           "rect": [
             327,
@@ -3270,9 +3427,9 @@
           },
           "objects": {
             "titleBlock": {
-              "unitLine": "ZLATÝ LEV Brauerei",
-              "measureLine": "Deckungsbeitrag in Mio. EUR nach Land und Region",
-              "periodLine": "Aug 2026 | Jan..Aug 2026 (YTD), AC gegen PL"
+              "unitLine": "ZLATÝ LEV Brewery",
+              "measureLine": "Contribution margin in EUR m by country and region",
+              "periodLine": "Aug 2026 | Jan..Aug 2026 (YTD), AC vs. PL"
             },
             "columns": {
               "template": "T02A",
@@ -3326,21 +3483,27 @@
               "fontPreset": "fullhd",
               "density": "compact"
             }
+          },
+          "displayNames": {
+            "'Kunde'[Land]": "Country",
+            "'Kunde'[Region]": "Region",
+            "'Kalender'[Periode]": "Period"
           }
         }
       ]
     },
     {
-      "name": "Kundenranking nach Ist",
+      "name": "Customer ranking by actual",
       "template": "T02B",
-      "group": "P&L · Struktur-Vergleich",
-      "description": "Welche Kunden sind im laufenden Jahr die größten, und erreichen gerade die großen ihren Plan? Die Kunden stehen nach Ist absteigend, daneben die Planabweichung als Balken und Pin; die Sortenkarten oben zeigen das Ranking je Sorte.",
+      "group": "P&L · Structure comparison",
+      "description": "Which customers are the largest this year, and do the large ones reach their plan? Customers are sorted by descending actual, with the variance to plan beside them as a bar and pin; the beer type cards above show the ranking by beer type.",
       "width": 1920,
       "height": 1080,
-      "background": "#F4F4F1",
+      "background": "#EDECE7",
       "tiles": [
         {
           "id": "karten",
+          "title": "Cards",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -3358,9 +3521,10 @@
             "'Produkt'[Sorte]": "'Produkt'[Sorte Sort]"
           },
           "displayNames": {
-            "[actual]": "Umsatz AC",
-            "[previousYear]": "Umsatz PY",
-            "[plan]": "Umsatz PL"
+            "[actual]": "Net sales AC",
+            "[previousYear]": "Net sales PY",
+            "[plan]": "Net sales PL",
+            "'Produkt'[Sorte]": "Beer type"
           },
           "objects": {
             "chart": {
@@ -3372,8 +3536,8 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Nettoumsatz in EUR je Sorte",
-              "period": "Jan..Aug 2026 (YTD), AC gegen PL"
+              "kpi": "Net sales in EUR by beer type",
+              "period": "Jan..Aug 2026 (YTD), AC vs. PL"
             },
             "labels": {
               "fontPreset": "compact",
@@ -3385,6 +3549,7 @@
         },
         {
           "id": "vorlage",
+          "title": "Main tile",
           "visual": "pnl",
           "rect": [
             327,
@@ -3402,9 +3567,9 @@
           },
           "objects": {
             "titleBlock": {
-              "unitLine": "ZLATÝ LEV Brauerei",
-              "measureLine": "Nettoumsatz in Mio. EUR je Kunde, sortiert nach Ist",
-              "periodLine": "Aug 2026 | Jan..Aug 2026 (YTD), AC gegen PL"
+              "unitLine": "ZLATÝ LEV Brewery",
+              "measureLine": "Net sales in EUR m by customer, sorted by actual",
+              "periodLine": "Aug 2026 | Jan..Aug 2026 (YTD), AC vs. PL"
             },
             "columns": {
               "template": "T02B",
@@ -3458,21 +3623,26 @@
               "fontPreset": "fullhd",
               "density": "compact"
             }
+          },
+          "displayNames": {
+            "'Kunde'[Kunde]": "Customer",
+            "'Kalender'[Periode]": "Period"
           }
         }
       ]
     },
     {
-      "name": "Bierranking nach Planabweichung im Monat",
+      "name": "Beer ranking by variance to plan for the month",
       "template": "T02C",
-      "group": "P&L · Struktur-Vergleich",
-      "description": "Welche Biere verfehlen im letzten Ist-Monat den Absatzplan am stärksten? Die Biere sind nach der Monatsabweichung sortiert, der YTD-Block daneben zeigt, ob es ein Ausreißer oder ein Trend ist; die Kanalkarten filtern.",
+      "group": "P&L · Structure comparison",
+      "description": "Which beers miss the volume plan most in the last actual month? Beers are sorted by monthly variance; the YTD block alongside shows whether it is an outlier or a trend. The channel cards filter.",
       "width": 1920,
       "height": 1080,
-      "background": "#F4F4F1",
+      "background": "#EDECE7",
       "tiles": [
         {
           "id": "karten",
+          "title": "Cards",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -3490,9 +3660,10 @@
             "'Kunde'[Kanal]": "'Kunde'[Kanal Sort]"
           },
           "displayNames": {
-            "[actual]": "Absatz AC",
-            "[previousYear]": "Absatz PY",
-            "[plan]": "Absatz PL"
+            "[actual]": "Volume AC",
+            "[previousYear]": "Volume PY",
+            "[plan]": "Volume PL",
+            "'Kunde'[Kanal]": "Channel"
           },
           "objects": {
             "chart": {
@@ -3504,8 +3675,8 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Absatz in hl je Kanal",
-              "period": "Jan..Aug 2026 (YTD), AC gegen PL"
+              "kpi": "Sales volume in hl by channel",
+              "period": "Jan..Aug 2026 (YTD), AC vs. PL"
             },
             "labels": {
               "fontPreset": "compact",
@@ -3517,6 +3688,7 @@
         },
         {
           "id": "vorlage",
+          "title": "Main tile",
           "visual": "pnl",
           "rect": [
             327,
@@ -3537,9 +3709,9 @@
           },
           "objects": {
             "titleBlock": {
-              "unitLine": "ZLATÝ LEV Brauerei",
-              "measureLine": "Absatz in Tsd. hl je Bier, sortiert nach Planabweichung im Monat",
-              "periodLine": "Aug 2026 | Jan..Aug 2026 (YTD), AC gegen PL"
+              "unitLine": "ZLATÝ LEV Brewery",
+              "measureLine": "Sales volume in k hl by beer, sorted by variance to plan for the month",
+              "periodLine": "Aug 2026 | Jan..Aug 2026 (YTD), AC vs. PL"
             },
             "columns": {
               "template": "T02C",
@@ -3594,21 +3766,26 @@
               "fontPreset": "fullhd",
               "density": "compact"
             }
+          },
+          "displayNames": {
+            "'Produkt'[Produkt]": "Beer",
+            "'Kalender'[Periode]": "Period"
           }
         }
       ]
     },
     {
-      "name": "Biere je Sorte nach Planabweichung in Prozent",
+      "name": "Beers by beer type, sorted by variance to plan in %",
       "template": "T02D",
-      "group": "P&L · Struktur-Vergleich",
-      "description": "Welche Biere verfehlen ihren Plan im laufenden Jahr relativ am stärksten? Je Sorte stehen die Biere nach der prozentualen Planabweichung seit Jahresbeginn sortiert, daneben die Abweichung als Balken und Pin. So fallen auch kleine Biere mit großer Lücke auf.",
+      "group": "P&L · Structure comparison",
+      "description": "Which beers miss their plan by the largest relative margin this year? Within each beer type, beers are sorted by year-to-date percentage variance to plan, with the variance beside them as a bar and pin. Small beers with a large gap stand out too.",
       "width": 1920,
       "height": 1080,
-      "background": "#F4F4F1",
+      "background": "#EDECE7",
       "tiles": [
         {
           "id": "karten",
+          "title": "Cards",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -3626,9 +3803,10 @@
             "'Kunde'[Kanal]": "'Kunde'[Kanal Sort]"
           },
           "displayNames": {
-            "[actual]": "Umsatz AC",
-            "[previousYear]": "Umsatz PY",
-            "[plan]": "Umsatz PL"
+            "[actual]": "Net sales AC",
+            "[previousYear]": "Net sales PY",
+            "[plan]": "Net sales PL",
+            "'Kunde'[Kanal]": "Channel"
           },
           "objects": {
             "chart": {
@@ -3640,8 +3818,8 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Nettoumsatz in EUR je Kanal",
-              "period": "Jan..Aug 2026 (YTD), AC gegen PL"
+              "kpi": "Net sales in EUR by channel",
+              "period": "Jan..Aug 2026 (YTD), AC vs. PL"
             },
             "labels": {
               "fontPreset": "compact",
@@ -3653,6 +3831,7 @@
         },
         {
           "id": "vorlage",
+          "title": "Main tile",
           "visual": "pnl",
           "rect": [
             327,
@@ -3675,9 +3854,9 @@
           },
           "objects": {
             "titleBlock": {
-              "unitLine": "ZLATÝ LEV Brauerei",
-              "measureLine": "Nettoumsatz in Mio. EUR nach Sorte und Bier, sortiert nach ΔPL %",
-              "periodLine": "Aug 2026 | Jan..Aug 2026 (YTD), AC gegen PL"
+              "unitLine": "ZLATÝ LEV Brewery",
+              "measureLine": "Net sales in EUR m by beer type and beer, sorted by ΔPL %",
+              "periodLine": "Aug 2026 | Jan..Aug 2026 (YTD), AC vs. PL"
             },
             "columns": {
               "template": "T02D",
@@ -3731,21 +3910,27 @@
               "fontPreset": "fullhd",
               "density": "compact"
             }
+          },
+          "displayNames": {
+            "'Produkt'[Sorte]": "Beer type",
+            "'Produkt'[Produkt]": "Beer",
+            "'Kalender'[Periode]": "Period"
           }
         }
       ]
     },
     {
-      "name": "Forecast je Sorte und Bier nach Vorjahresabweichung",
+      "name": "Forecast by beer type and beer, sorted by variance to PY",
       "template": "T01D",
-      "group": "P&L · Struktur-Vergleich",
-      "description": "Wo landen Sorten und Biere im Gesamtjahr gegenüber dem Vorjahr, relativ betrachtet? Der Forecast steht gegen das ganze Vorjahr und den Plan, je Sorte sind die Biere nach der prozentualen Vorjahresabweichung sortiert, die Sorten bleiben in ihrer Reihenfolge. Die Seite zeigt bewusst das Gesamtjahr ohne Periode, weil der Monatsblock des Templates sonst den August zeigte, in dem Forecast und Ist gleich sind.",
+      "group": "P&L · Structure comparison",
+      "description": "Where do beer types and beers end up for the full year vs. the previous year, in relative terms? The forecast is shown against the full previous year and plan; within each beer type, beers are sorted by percentage variance to previous year, and beer types keep their order. The page deliberately shows the full year without a period, because the template's month block would otherwise show August, where forecast and actual are equal.",
       "width": 1920,
       "height": 1080,
-      "background": "#F4F4F1",
+      "background": "#EDECE7",
       "tiles": [
         {
           "id": "karten",
+          "title": "Cards",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -3763,9 +3948,10 @@
             "'Kunde'[Kanal]": "'Kunde'[Kanal Sort]"
           },
           "displayNames": {
-            "[actual]": "Umsatz AC&FC",
-            "[previousYear]": "Umsatz PY",
-            "[plan]": "Umsatz PL"
+            "[actual]": "Net sales AC&FC",
+            "[previousYear]": "Net sales PY",
+            "[plan]": "Net sales PL",
+            "'Kunde'[Kanal]": "Channel"
           },
           "objects": {
             "chart": {
@@ -3777,8 +3963,8 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Nettoumsatz in EUR je Kanal",
-              "period": "2026 AC&FC gegen PY"
+              "kpi": "Net sales in EUR by channel",
+              "period": "2026 AC&FC vs. PY"
             },
             "labels": {
               "fontPreset": "compact",
@@ -3790,6 +3976,7 @@
         },
         {
           "id": "vorlage",
+          "title": "Main tile",
           "visual": "pnl",
           "rect": [
             327,
@@ -3809,9 +3996,9 @@
           },
           "objects": {
             "titleBlock": {
-              "unitLine": "ZLATÝ LEV Brauerei",
-              "measureLine": "Nettoumsatz in Mio. EUR nach Sorte und Bier, Forecast gegen Vorjahr und Plan",
-              "periodLine": "2026 AC&FC gegen PY und PL"
+              "unitLine": "ZLATÝ LEV Brewery",
+              "measureLine": "Net sales in EUR m by beer type and beer, forecast vs. previous year and plan",
+              "periodLine": "2026 AC&FC vs. PY and PL"
             },
             "columns": {
               "template": "T01D",
@@ -3868,21 +4055,26 @@
           },
           "sortBy": {
             "'Produkt'[Sorte]": "'Produkt'[Sorte Sort]"
+          },
+          "displayNames": {
+            "'Produkt'[Sorte]": "Beer type",
+            "'Produkt'[Produkt]": "Beer"
           }
         }
       ]
     },
     {
-      "name": "Forecast gegen Vorjahr je Region",
+      "name": "Forecast vs. previous year by region",
       "template": "T02E",
-      "group": "P&L · Struktur-Vergleich",
-      "description": "Wo landen die Regionen im Gesamtjahr gegenüber dem Vorjahr, wenn der Forecast eintritt? Der Forecast (Ist bis August plus Hochrechnung) steht schraffiert gegen das ganze Vorjahr; Länder mit nur einer Region stehen als Einzelzeilen nach der Abweichung sortiert, im Block Tschechien sind die Regionen sortiert, der Block selbst bleibt an seinem Platz.",
+      "group": "P&L · Structure comparison",
+      "description": "Where do the regions end up for the full year vs. the previous year if the forecast comes true? The forecast (actual through August plus projection) is hatched against the full previous year; countries with a single region appear as single rows sorted by variance, in the Tschechien block the regions are sorted while the block keeps its place.",
       "width": 1920,
       "height": 1080,
-      "background": "#F4F4F1",
+      "background": "#EDECE7",
       "tiles": [
         {
           "id": "karten",
+          "title": "Cards",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -3900,9 +4092,10 @@
             "'Produkt'[Sorte]": "'Produkt'[Sorte Sort]"
           },
           "displayNames": {
-            "[actual]": "Umsatz AC&FC",
-            "[previousYear]": "Umsatz PY",
-            "[plan]": "Umsatz PL"
+            "[actual]": "Net sales AC&FC",
+            "[previousYear]": "Net sales PY",
+            "[plan]": "Net sales PL",
+            "'Produkt'[Sorte]": "Beer type"
           },
           "objects": {
             "chart": {
@@ -3914,8 +4107,8 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Nettoumsatz in EUR je Sorte",
-              "period": "2026 AC&FC gegen PY"
+              "kpi": "Net sales in EUR by beer type",
+              "period": "2026 AC&FC vs. PY"
             },
             "labels": {
               "fontPreset": "compact",
@@ -3927,6 +4120,7 @@
         },
         {
           "id": "vorlage",
+          "title": "Main tile",
           "visual": "pnl",
           "rect": [
             327,
@@ -3945,9 +4139,9 @@
           },
           "objects": {
             "titleBlock": {
-              "unitLine": "ZLATÝ LEV Brauerei",
-              "measureLine": "Nettoumsatz in Mio. EUR nach Land und Region, Forecast gegen Vorjahr",
-              "periodLine": "2026 AC&FC gegen PY"
+              "unitLine": "ZLATÝ LEV Brewery",
+              "measureLine": "Net sales in EUR m by country and region, forecast vs. previous year",
+              "periodLine": "2026 AC&FC vs. PY"
             },
             "columns": {
               "template": "T02E",
@@ -4001,21 +4195,26 @@
               "fontPreset": "fullhd",
               "density": "compact"
             }
+          },
+          "displayNames": {
+            "'Kunde'[Land]": "Country",
+            "'Kunde'[Region]": "Region"
           }
         }
       ]
     },
     {
-      "name": "Forecast gegen Plan je Kanal und Kunde",
+      "name": "Forecast vs. plan by channel and customer",
       "template": "T02F",
-      "group": "P&L · Struktur-Vergleich",
-      "description": "Erreichen die Kanäle und ihre Kunden im Gesamtjahr den Plan? Der Forecast steht schraffiert gegen den Jahresplan mit Doppellinie als Planachse; je Kanal sind die Kunden nach der Abweichung sortiert, die Kanäle bleiben in ihrer Reihenfolge.",
+      "group": "P&L · Structure comparison",
+      "description": "Do the channels and their customers reach plan for the full year? The forecast is hatched against the annual plan, with a double line as the plan axis; within each channel, customers are sorted by variance, and channels keep their order.",
       "width": 1920,
       "height": 1080,
-      "background": "#F4F4F1",
+      "background": "#EDECE7",
       "tiles": [
         {
           "id": "karten",
+          "title": "Cards",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -4033,9 +4232,10 @@
             "'Produkt'[Sorte]": "'Produkt'[Sorte Sort]"
           },
           "displayNames": {
-            "[actual]": "Umsatz AC&FC",
-            "[previousYear]": "Umsatz PY",
-            "[plan]": "Umsatz PL"
+            "[actual]": "Net sales AC&FC",
+            "[previousYear]": "Net sales PY",
+            "[plan]": "Net sales PL",
+            "'Produkt'[Sorte]": "Beer type"
           },
           "objects": {
             "chart": {
@@ -4047,8 +4247,8 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Nettoumsatz in EUR je Sorte",
-              "period": "2026 AC&FC gegen PL"
+              "kpi": "Net sales in EUR by beer type",
+              "period": "2026 AC&FC vs. PL"
             },
             "labels": {
               "fontPreset": "compact",
@@ -4060,6 +4260,7 @@
         },
         {
           "id": "vorlage",
+          "title": "Main tile",
           "visual": "pnl",
           "rect": [
             327,
@@ -4081,9 +4282,9 @@
           },
           "objects": {
             "titleBlock": {
-              "unitLine": "ZLATÝ LEV Brauerei",
-              "measureLine": "Nettoumsatz in Mio. EUR nach Kanal und Kunde, Forecast gegen Plan",
-              "periodLine": "2026 AC&FC gegen PL"
+              "unitLine": "ZLATÝ LEV Brewery",
+              "measureLine": "Net sales in EUR m by channel and customer, forecast vs. plan",
+              "periodLine": "2026 AC&FC vs. PL"
             },
             "columns": {
               "template": "T02F",
@@ -4137,21 +4338,26 @@
               "fontPreset": "fullhd",
               "density": "compact"
             }
+          },
+          "displayNames": {
+            "'Kunde'[Kanal]": "Channel",
+            "'Kunde'[Kunde]": "Customer"
           }
         }
       ]
     },
     {
-      "name": "GuV mit Abweichung zu Vorjahr und Plan",
+      "name": "P&L with variance to previous year and plan",
       "template": "T03A",
-      "group": "P&L · GuV-Statement",
-      "description": "Wie steht die GuV im laufenden Jahr gegenüber Vorjahr und Plan, Zeile für Zeile bis zum EBIT? Das Statement zeigt PY, PL und Ist mit Abweichungen als Zahlen; die Margenzeilen weichen in Prozentpunkten ab, daneben steht ihre relative Veränderung in Prozent. Die Kanalkarten filtern die ganze GuV.",
+      "group": "P&L · Income statement",
+      "description": "How does the P&L stand this year vs. previous year and plan, line by line down to EBIT? The statement shows PY, PL and actual with variances as numbers; margin lines vary in percentage points, with their relative change in percent beside them. The channel cards filter the entire P&L.",
       "width": 1920,
       "height": 1080,
-      "background": "#F4F4F1",
+      "background": "#EDECE7",
       "tiles": [
         {
           "id": "karten",
+          "title": "Cards",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -4169,9 +4375,10 @@
             "'Kunde'[Kanal]": "'Kunde'[Kanal Sort]"
           },
           "displayNames": {
-            "[actual]": "Umsatz AC",
-            "[previousYear]": "Umsatz PY",
-            "[plan]": "Umsatz PL"
+            "[actual]": "Net sales AC",
+            "[previousYear]": "Net sales PY",
+            "[plan]": "Net sales PL",
+            "'Kunde'[Kanal]": "Channel"
           },
           "objects": {
             "chart": {
@@ -4183,8 +4390,8 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Nettoumsatz in EUR je Kanal",
-              "period": "Jan..Aug 2026 (YTD), AC gegen PL"
+              "kpi": "Net sales in EUR by channel",
+              "period": "Jan..Aug 2026 (YTD), AC vs. PL"
             },
             "labels": {
               "fontPreset": "compact",
@@ -4196,6 +4403,7 @@
         },
         {
           "id": "vorlage",
+          "title": "Main tile",
           "visual": "pnl",
           "rect": [
             327,
@@ -4224,9 +4432,9 @@
           "showItemsWithNoData": true,
           "objects": {
             "titleBlock": {
-              "unitLine": "ZLATÝ LEV Brauerei",
-              "measureLine": "GuV in Mio. EUR",
-              "periodLine": "Jan..Aug 2026 (YTD), AC gegen PY und PL"
+              "unitLine": "ZLATÝ LEV Brewery",
+              "measureLine": "P&L in EUR m",
+              "periodLine": "Jan..Aug 2026 (YTD), AC vs. PY and PL"
             },
             "columns": {
               "template": "T03A",
@@ -4280,21 +4488,27 @@
               "fontPreset": "fullhd",
               "density": "compact"
             }
+          },
+          "displayNames": {
+            "'Konto'[L1]": "Group",
+            "'Konto'[L2]": "Line",
+            "'Konto'[Konto]": "Account"
           }
         }
       ]
     },
     {
-      "name": "Forecast-GuV mit Abweichung zu Vorjahr und Plan",
+      "name": "Forecast P&L with variance to previous year and plan",
       "template": "T03B",
-      "group": "P&L · GuV-Statement",
-      "description": "Mit welchem Ergebnis rechnet die Brauerei fürs Gesamtjahr, und wie weit liegt das von Plan und Vorjahr weg? Wie T03A, aber der Forecast (Ist bis August plus Hochrechnung) ist das analysierte Szenario.",
+      "group": "P&L · Income statement",
+      "description": "What result does the brewery expect for the full year, and how far is that from plan and previous year? Like T03A, but the forecast (actual through August plus projection) is the analyzed scenario.",
       "width": 1920,
       "height": 1080,
-      "background": "#F4F4F1",
+      "background": "#EDECE7",
       "tiles": [
         {
           "id": "karten",
+          "title": "Cards",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -4312,9 +4526,10 @@
             "'Kunde'[Kanal]": "'Kunde'[Kanal Sort]"
           },
           "displayNames": {
-            "[actual]": "Umsatz AC&FC",
-            "[previousYear]": "Umsatz PY",
-            "[plan]": "Umsatz PL"
+            "[actual]": "Net sales AC&FC",
+            "[previousYear]": "Net sales PY",
+            "[plan]": "Net sales PL",
+            "'Kunde'[Kanal]": "Channel"
           },
           "objects": {
             "chart": {
@@ -4326,8 +4541,8 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Nettoumsatz in EUR je Kanal",
-              "period": "2026 AC&FC gegen PL"
+              "kpi": "Net sales in EUR by channel",
+              "period": "2026 AC&FC vs. PL"
             },
             "labels": {
               "fontPreset": "compact",
@@ -4339,6 +4554,7 @@
         },
         {
           "id": "vorlage",
+          "title": "Main tile",
           "visual": "pnl",
           "rect": [
             327,
@@ -4368,9 +4584,9 @@
           "showItemsWithNoData": true,
           "objects": {
             "titleBlock": {
-              "unitLine": "ZLATÝ LEV Brauerei",
-              "measureLine": "Forecast-GuV in Mio. EUR",
-              "periodLine": "2026 AC&FC gegen PY und PL"
+              "unitLine": "ZLATÝ LEV Brewery",
+              "measureLine": "Forecast P&L in EUR m",
+              "periodLine": "2026 AC&FC vs. PY and PL"
             },
             "columns": {
               "template": "T03B",
@@ -4423,21 +4639,27 @@
               "fontPreset": "fullhd",
               "density": "compact"
             }
+          },
+          "displayNames": {
+            "'Konto'[L1]": "Group",
+            "'Konto'[L2]": "Line",
+            "'Konto'[Konto]": "Account"
           }
         }
       ]
     },
     {
-      "name": "GuV mit Planabweichung als Balken",
+      "name": "P&L with variance to plan as bars",
       "template": "T04A",
-      "group": "P&L · GuV-Statement",
-      "description": "Welche GuV-Zeilen weichen im laufenden Jahr am stärksten vom Plan ab? Die Planabweichung steht je Zeile als Balken und in Prozent als Pin; Kosten über Plan sind ungünstig gefärbt.",
+      "group": "P&L · Income statement",
+      "description": "Which P&L lines deviate most from plan this year? The variance to plan appears per line as a bar and, in percent, as a pin; costs above plan are colored unfavorable.",
       "width": 1920,
       "height": 1080,
-      "background": "#F4F4F1",
+      "background": "#EDECE7",
       "tiles": [
         {
           "id": "karten",
+          "title": "Cards",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -4455,9 +4677,10 @@
             "'Kunde'[Kanal]": "'Kunde'[Kanal Sort]"
           },
           "displayNames": {
-            "[actual]": "Umsatz AC",
-            "[previousYear]": "Umsatz PY",
-            "[plan]": "Umsatz PL"
+            "[actual]": "Net sales AC",
+            "[previousYear]": "Net sales PY",
+            "[plan]": "Net sales PL",
+            "'Kunde'[Kanal]": "Channel"
           },
           "objects": {
             "chart": {
@@ -4469,8 +4692,8 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Nettoumsatz in EUR je Kanal",
-              "period": "Jan..Aug 2026 (YTD), AC gegen PL"
+              "kpi": "Net sales in EUR by channel",
+              "period": "Jan..Aug 2026 (YTD), AC vs. PL"
             },
             "labels": {
               "fontPreset": "compact",
@@ -4482,6 +4705,7 @@
         },
         {
           "id": "vorlage",
+          "title": "Main tile",
           "visual": "pnl",
           "rect": [
             327,
@@ -4509,9 +4733,9 @@
           "showItemsWithNoData": true,
           "objects": {
             "titleBlock": {
-              "unitLine": "ZLATÝ LEV Brauerei",
-              "measureLine": "GuV in Mio. EUR, Ist gegen Plan",
-              "periodLine": "Jan..Aug 2026 (YTD), AC gegen PL"
+              "unitLine": "ZLATÝ LEV Brewery",
+              "measureLine": "P&L in EUR m, actual vs. plan",
+              "periodLine": "Jan..Aug 2026 (YTD), AC vs. PL"
             },
             "columns": {
               "template": "T04A",
@@ -4564,21 +4788,27 @@
               "fontPreset": "fullhd",
               "density": "compact"
             }
+          },
+          "displayNames": {
+            "'Konto'[L1]": "Group",
+            "'Konto'[L2]": "Line",
+            "'Konto'[Konto]": "Account"
           }
         }
       ]
     },
     {
-      "name": "GuV mit Plan-Wasserfall",
+      "name": "P&L with plan waterfall",
       "template": "T04B",
-      "group": "P&L · GuV-Statement",
-      "description": "Wie summieren sich die Planabweichungen der einzelnen Zeilen zur Abweichung im EBIT? Der integrierte Wasserfall kaskadiert die Abweichung von oben nach unten und setzt an jeder Ergebniszeile neu an.",
+      "group": "P&L · Income statement",
+      "description": "How do the variances to plan of the individual lines add up to the variance in EBIT? The integrated waterfall cascades the variance from top to bottom and restarts at each result line.",
       "width": 1920,
       "height": 1080,
-      "background": "#F4F4F1",
+      "background": "#EDECE7",
       "tiles": [
         {
           "id": "karten",
+          "title": "Cards",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -4596,9 +4826,10 @@
             "'Kunde'[Kanal]": "'Kunde'[Kanal Sort]"
           },
           "displayNames": {
-            "[actual]": "Umsatz AC",
-            "[previousYear]": "Umsatz PY",
-            "[plan]": "Umsatz PL"
+            "[actual]": "Net sales AC",
+            "[previousYear]": "Net sales PY",
+            "[plan]": "Net sales PL",
+            "'Kunde'[Kanal]": "Channel"
           },
           "objects": {
             "chart": {
@@ -4610,8 +4841,8 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Nettoumsatz in EUR je Kanal",
-              "period": "Jan..Aug 2026 (YTD), AC gegen PL"
+              "kpi": "Net sales in EUR by channel",
+              "period": "Jan..Aug 2026 (YTD), AC vs. PL"
             },
             "labels": {
               "fontPreset": "compact",
@@ -4623,6 +4854,7 @@
         },
         {
           "id": "vorlage",
+          "title": "Main tile",
           "visual": "pnl",
           "rect": [
             327,
@@ -4650,9 +4882,9 @@
           "showItemsWithNoData": true,
           "objects": {
             "titleBlock": {
-              "unitLine": "ZLATÝ LEV Brauerei",
-              "measureLine": "GuV in Mio. EUR, Abweichung zum Plan als Wasserfall",
-              "periodLine": "Jan..Aug 2026 (YTD), AC gegen PL",
+              "unitLine": "ZLATÝ LEV Brewery",
+              "measureLine": "P&L in EUR m, variance to plan as waterfall",
+              "periodLine": "Jan..Aug 2026 (YTD), AC vs. PL",
               "headline": true
             },
             "columns": {
@@ -4707,21 +4939,27 @@
               "fontPreset": "fullhd",
               "density": "compact"
             }
+          },
+          "displayNames": {
+            "'Konto'[L1]": "Group",
+            "'Konto'[L2]": "Line",
+            "'Konto'[Konto]": "Account"
           }
         }
       ]
     },
     {
-      "name": "GuV mit Vorjahres-Wasserfall",
+      "name": "P&L with previous-year waterfall",
       "template": "T04C",
-      "group": "P&L · GuV-Statement",
-      "description": "Welche Zeilen erklären die Veränderung des Ergebnisses gegenüber dem Vorjahr? Derselbe Wasserfall wie T04B, aber gegen das Vorjahr über dieselben Ist-Monate.",
+      "group": "P&L · Income statement",
+      "description": "Which lines explain the change in result vs. the previous year? The same waterfall as T04B, but against the previous year over the same actual months.",
       "width": 1920,
       "height": 1080,
-      "background": "#F4F4F1",
+      "background": "#EDECE7",
       "tiles": [
         {
           "id": "karten",
+          "title": "Cards",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -4739,9 +4977,10 @@
             "'Kunde'[Kanal]": "'Kunde'[Kanal Sort]"
           },
           "displayNames": {
-            "[actual]": "Umsatz AC",
-            "[previousYear]": "Umsatz PY",
-            "[plan]": "Umsatz PL"
+            "[actual]": "Net sales AC",
+            "[previousYear]": "Net sales PY",
+            "[plan]": "Net sales PL",
+            "'Kunde'[Kanal]": "Channel"
           },
           "objects": {
             "chart": {
@@ -4753,8 +4992,8 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Nettoumsatz in EUR je Kanal",
-              "period": "Jan..Aug 2026 (YTD), AC gegen PY"
+              "kpi": "Net sales in EUR by channel",
+              "period": "Jan..Aug 2026 (YTD), AC vs. PY"
             },
             "labels": {
               "fontPreset": "compact",
@@ -4766,6 +5005,7 @@
         },
         {
           "id": "vorlage",
+          "title": "Main tile",
           "visual": "pnl",
           "rect": [
             327,
@@ -4793,9 +5033,9 @@
           "showItemsWithNoData": true,
           "objects": {
             "titleBlock": {
-              "unitLine": "ZLATÝ LEV Brauerei",
-              "measureLine": "GuV in Mio. EUR, Abweichung zum Vorjahr als Wasserfall",
-              "periodLine": "Jan..Aug 2026 (YTD), AC gegen PY",
+              "unitLine": "ZLATÝ LEV Brewery",
+              "measureLine": "P&L in EUR m, variance to previous year as waterfall",
+              "periodLine": "Jan..Aug 2026 (YTD), AC vs. PY",
               "headline": true
             },
             "columns": {
@@ -4850,21 +5090,27 @@
               "fontPreset": "fullhd",
               "density": "compact"
             }
+          },
+          "displayNames": {
+            "'Konto'[L1]": "Group",
+            "'Konto'[L2]": "Line",
+            "'Konto'[Konto]": "Account"
           }
         }
       ]
     },
     {
-      "name": "Forecast-GuV mit Plan-Wasserfall",
+      "name": "Forecast P&L with plan waterfall",
       "template": "T04D",
-      "group": "P&L · GuV-Statement",
-      "description": "Wo verfehlt die Hochrechnung fürs Gesamtjahr den Plan, und wie viel EBIT kostet das? Der Wasserfall zeigt die Abweichung Forecast gegen Jahresplan Zeile für Zeile, schraffiert als Forecast.",
+      "group": "P&L · Income statement",
+      "description": "Where does the full-year projection miss plan, and how much EBIT does that cost? The waterfall shows the variance of forecast vs. annual plan line by line, hatched as forecast.",
       "width": 1920,
       "height": 1080,
-      "background": "#F4F4F1",
+      "background": "#EDECE7",
       "tiles": [
         {
           "id": "karten",
+          "title": "Cards",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -4882,9 +5128,10 @@
             "'Kunde'[Kanal]": "'Kunde'[Kanal Sort]"
           },
           "displayNames": {
-            "[actual]": "Umsatz AC&FC",
-            "[previousYear]": "Umsatz PY",
-            "[plan]": "Umsatz PL"
+            "[actual]": "Net sales AC&FC",
+            "[previousYear]": "Net sales PY",
+            "[plan]": "Net sales PL",
+            "'Kunde'[Kanal]": "Channel"
           },
           "objects": {
             "chart": {
@@ -4896,8 +5143,8 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Nettoumsatz in EUR je Kanal",
-              "period": "2026 AC&FC gegen PL"
+              "kpi": "Net sales in EUR by channel",
+              "period": "2026 AC&FC vs. PL"
             },
             "labels": {
               "fontPreset": "compact",
@@ -4909,6 +5156,7 @@
         },
         {
           "id": "vorlage",
+          "title": "Main tile",
           "visual": "pnl",
           "rect": [
             327,
@@ -4937,9 +5185,9 @@
           "showItemsWithNoData": true,
           "objects": {
             "titleBlock": {
-              "unitLine": "ZLATÝ LEV Brauerei",
-              "measureLine": "Forecast-GuV in Mio. EUR, Abweichung zum Plan als Wasserfall",
-              "periodLine": "2026 AC&FC gegen PL",
+              "unitLine": "ZLATÝ LEV Brewery",
+              "measureLine": "Forecast P&L in EUR m, variance to plan as waterfall",
+              "periodLine": "2026 AC&FC vs. PL",
               "headline": true
             },
             "columns": {
@@ -4994,21 +5242,27 @@
               "fontPreset": "fullhd",
               "density": "compact"
             }
+          },
+          "displayNames": {
+            "'Konto'[L1]": "Group",
+            "'Konto'[L2]": "Line",
+            "'Konto'[Konto]": "Account"
           }
         }
       ]
     },
     {
-      "name": "Forecast-GuV mit Vorjahres-Wasserfall",
+      "name": "Forecast P&L with previous-year waterfall",
       "template": "T04E",
-      "group": "P&L · GuV-Statement",
-      "description": "Wird das Gesamtjahr besser oder schlechter als das Vorjahr, und welche Zeilen entscheiden das? Der Wasserfall zeigt die Abweichung Forecast gegen das ganze Vorjahr.",
+      "group": "P&L · Income statement",
+      "description": "Will the full year be better or worse than the previous year, and which lines decide it? The waterfall shows the variance of forecast vs. the full previous year.",
       "width": 1920,
       "height": 1080,
-      "background": "#F4F4F1",
+      "background": "#EDECE7",
       "tiles": [
         {
           "id": "karten",
+          "title": "Cards",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -5026,9 +5280,10 @@
             "'Kunde'[Kanal]": "'Kunde'[Kanal Sort]"
           },
           "displayNames": {
-            "[actual]": "Umsatz AC&FC",
-            "[previousYear]": "Umsatz PY",
-            "[plan]": "Umsatz PL"
+            "[actual]": "Net sales AC&FC",
+            "[previousYear]": "Net sales PY",
+            "[plan]": "Net sales PL",
+            "'Kunde'[Kanal]": "Channel"
           },
           "objects": {
             "chart": {
@@ -5040,8 +5295,8 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Nettoumsatz in EUR je Kanal",
-              "period": "2026 AC&FC gegen PY"
+              "kpi": "Net sales in EUR by channel",
+              "period": "2026 AC&FC vs. PY"
             },
             "labels": {
               "fontPreset": "compact",
@@ -5053,6 +5308,7 @@
         },
         {
           "id": "vorlage",
+          "title": "Main tile",
           "visual": "pnl",
           "rect": [
             327,
@@ -5081,9 +5337,9 @@
           "showItemsWithNoData": true,
           "objects": {
             "titleBlock": {
-              "unitLine": "ZLATÝ LEV Brauerei",
-              "measureLine": "Forecast-GuV in Mio. EUR, Abweichung zum Vorjahr als Wasserfall",
-              "periodLine": "2026 AC&FC gegen PY",
+              "unitLine": "ZLATÝ LEV Brewery",
+              "measureLine": "Forecast P&L in EUR m, variance to previous year as waterfall",
+              "periodLine": "2026 AC&FC vs. PY",
               "headline": true
             },
             "columns": {
@@ -5138,21 +5394,27 @@
               "fontPreset": "fullhd",
               "density": "compact"
             }
+          },
+          "displayNames": {
+            "'Konto'[L1]": "Group",
+            "'Konto'[L2]": "Line",
+            "'Konto'[Konto]": "Account"
           }
         }
       ]
     },
     {
-      "name": "Bilanz zum Stichtag gegen Vorjahr",
+      "name": "Balance sheet at reporting date vs. previous year",
       "template": "T05A",
-      "group": "P&L · Bilanz & Cashflow",
-      "description": "Wie hat sich die Bilanz seit dem Vorjahresstichtag verändert? Aktiva und Passiva stehen als Stand Ende August gegen den Stand ein Jahr zuvor, die Summen sind doppelt unterstrichen und werden nicht über die Monate addiert. Die neue Abfüllanlage erhöht die Sachanlagen, ein Darlehen finanziert sie.",
+      "group": "P&L · Balance sheet & cash flow",
+      "description": "How has the balance sheet changed since the previous year's reporting date? Assets and liabilities show the balance at the end of August against the balance a year earlier; totals are double underlined and not added over the months. The new filling line increases fixed assets, financed by a loan.",
       "width": 1920,
       "height": 1080,
-      "background": "#F4F4F1",
+      "background": "#EDECE7",
       "tiles": [
         {
           "id": "karten",
+          "title": "Cards",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -5168,6 +5430,7 @@
           "filters": [
             {
               "column": "'Bilanzkonto'[KontoID]",
+              "label": "Account",
               "values": [
                 "A-SACH",
                 "A-KASSE",
@@ -5179,8 +5442,9 @@
             "'Bilanzkonto'[L2]": "'Bilanzkonto'[SortOrder]"
           },
           "displayNames": {
-            "[actual]": "Bilanz AC",
-            "[previousYear]": "Bilanz PY"
+            "[actual]": "Balance sheet AC",
+            "[previousYear]": "Balance sheet PY",
+            "'Bilanzkonto'[L2]": "Item"
           },
           "objects": {
             "chart": {
@@ -5192,8 +5456,8 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Bilanzpositionen in EUR",
-              "period": "31.08.2026, AC gegen PY"
+              "kpi": "Balance sheet items in EUR",
+              "period": "Aug 31, 2026, AC vs. PY"
             },
             "labels": {
               "fontPreset": "compact",
@@ -5205,6 +5469,7 @@
         },
         {
           "id": "vorlage",
+          "title": "Main tile",
           "visual": "pnl",
           "rect": [
             327,
@@ -5233,9 +5498,9 @@
           "showItemsWithNoData": true,
           "objects": {
             "titleBlock": {
-              "unitLine": "ZLATÝ LEV Brauerei",
-              "measureLine": "Bilanz in Mio. EUR, Stand gegen Vorjahresstichtag",
-              "periodLine": "31.08.2026, AC gegen PY"
+              "unitLine": "ZLATÝ LEV Brewery",
+              "measureLine": "Balance sheet in EUR m, reporting date vs. previous year",
+              "periodLine": "Aug 31, 2026, AC vs. PY"
             },
             "columns": {
               "template": "T05A",
@@ -5292,21 +5557,28 @@
               "fontPreset": "fullhd",
               "density": "compact"
             }
+          },
+          "displayNames": {
+            "'Bilanzkonto'[L1]": "Group",
+            "'Bilanzkonto'[L2]": "Item",
+            "'Bilanzkonto'[Konto]": "Account",
+            "'Kalender'[Periode]": "Period"
           }
         }
       ]
     },
     {
-      "name": "Cashflow-Brücke vom Anfangs- zum Endbestand",
+      "name": "Cash flow bridge from opening to closing balance",
       "template": "T05B",
-      "group": "P&L · Bilanz & Cashflow",
-      "description": "Woher kommt das Geld und wohin fließt es? Die Brücke führt vom Anfangsbestand über den operativen, investiven und Finanzierungs-Cashflow zum Endbestand, für August und seit Jahresbeginn. Im Juni fließt das Geld in die neue Abfüllanlage, ein Darlehen deckt den größten Teil.",
+      "group": "P&L · Balance sheet & cash flow",
+      "description": "Where does the money come from and where does it go? The bridge leads from the opening balance through operating, investing and financing cash flow to the closing balance, for August and year to date. In June the money goes into the new filling line, mostly covered by a loan.",
       "width": 1920,
       "height": 1080,
-      "background": "#F4F4F1",
+      "background": "#EDECE7",
       "tiles": [
         {
           "id": "karten",
+          "title": "Cards",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -5322,6 +5594,7 @@
           "filters": [
             {
               "column": "'Cashflowkonto'[L1]",
+              "label": "Activity",
               "values": [
                 "Operativer Cashflow",
                 "Investiver Cashflow",
@@ -5333,8 +5606,9 @@
             "'Cashflowkonto'[L1]": "'Cashflowkonto'[L1 Sort]"
           },
           "displayNames": {
-            "[actual]": "Cashflow AC",
-            "[previousYear]": "Cashflow PY"
+            "[actual]": "Cash flow AC",
+            "[previousYear]": "Cash flow PY",
+            "'Cashflowkonto'[L1]": "Activity"
           },
           "objects": {
             "chart": {
@@ -5346,8 +5620,8 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Cashflow in EUR je Bereich",
-              "period": "Jan..Aug 2026 (YTD), AC gegen PY"
+              "kpi": "Cash flow in EUR by activity",
+              "period": "Jan..Aug 2026 (YTD), AC vs. PY"
             },
             "labels": {
               "fontPreset": "compact",
@@ -5359,6 +5633,7 @@
         },
         {
           "id": "vorlage",
+          "title": "Main tile",
           "visual": "pnl",
           "rect": [
             327,
@@ -5387,9 +5662,9 @@
           "showItemsWithNoData": true,
           "objects": {
             "titleBlock": {
-              "unitLine": "ZLATÝ LEV Brauerei",
-              "measureLine": "Cashflow in Mio. EUR, vom Anfangs- zum Endbestand",
-              "periodLine": "Aug 2026 | Jan..Aug 2026 (YTD), AC gegen PY"
+              "unitLine": "ZLATÝ LEV Brewery",
+              "measureLine": "Cash flow in EUR m, opening to closing balance",
+              "periodLine": "Aug 2026 | Jan..Aug 2026 (YTD), AC vs. PY"
             },
             "columns": {
               "template": "T05B",
@@ -5446,21 +5721,28 @@
               "fontPreset": "fullhd",
               "density": "compact"
             }
+          },
+          "displayNames": {
+            "'Cashflowkonto'[L1]": "Activity",
+            "'Cashflowkonto'[L2]": "Item",
+            "'Cashflowkonto'[Konto]": "Account",
+            "'Kalender'[Periode]": "Period"
           }
         }
       ]
     },
     {
-      "name": "Wert-Kaskaden Vorjahr und Ist",
+      "name": "Value cascades for previous year and actual",
       "template": "12A",
-      "group": "P&L · Report-Ansichten",
-      "description": "Wie entsteht das EBIT aus Umsatz und Kosten, im Vorjahr und heute nebeneinander? Zwei Wert-Kaskaden zeigen den Weg vom Nettoumsatz zum EBIT, die Abweichungsbalken daneben, wo sich die Struktur verschoben hat. Die Ellipse markiert die Logistik, den größten Kostenanstieg.",
+      "group": "P&L · Report views",
+      "description": "How does EBIT arise from sales and costs, in the previous year and today side by side? Two value cascades show the path from net sales to EBIT, the variance bars beside them where the structure has shifted. The ellipse marks Logistik (logistics), the largest cost increase.",
       "width": 1920,
       "height": 1080,
-      "background": "#F4F4F1",
+      "background": "#EDECE7",
       "tiles": [
         {
           "id": "karten",
+          "title": "Cards",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -5478,9 +5760,10 @@
             "'Kunde'[Kanal]": "'Kunde'[Kanal Sort]"
           },
           "displayNames": {
-            "[actual]": "Umsatz AC",
-            "[previousYear]": "Umsatz PY",
-            "[plan]": "Umsatz PL"
+            "[actual]": "Net sales AC",
+            "[previousYear]": "Net sales PY",
+            "[plan]": "Net sales PL",
+            "'Kunde'[Kanal]": "Channel"
           },
           "objects": {
             "chart": {
@@ -5492,8 +5775,8 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Nettoumsatz in EUR je Kanal",
-              "period": "Jan..Aug 2026 (YTD), AC gegen PY"
+              "kpi": "Net sales in EUR by channel",
+              "period": "Jan..Aug 2026 (YTD), AC vs. PY"
             },
             "labels": {
               "fontPreset": "compact",
@@ -5505,6 +5788,7 @@
         },
         {
           "id": "vorlage",
+          "title": "Main tile",
           "visual": "pnl",
           "rect": [
             327,
@@ -5532,9 +5816,9 @@
           "showItemsWithNoData": true,
           "objects": {
             "titleBlock": {
-              "unitLine": "ZLATÝ LEV Brauerei",
-              "measureLine": "GuV in Mio. EUR, Kaskaden PY und AC",
-              "periodLine": "Jan..Aug 2026 (YTD), AC gegen PY",
+              "unitLine": "ZLATÝ LEV Brewery",
+              "measureLine": "P&L in EUR m, cascades PY and AC",
+              "periodLine": "Jan..Aug 2026 (YTD), AC vs. PY",
               "headline": true
             },
             "columns": {
@@ -5592,21 +5876,27 @@
               "fontPreset": "fullhd",
               "density": "compact"
             }
+          },
+          "displayNames": {
+            "'Konto'[L1]": "Group",
+            "'Konto'[L2]": "Line",
+            "'Konto'[Konto]": "Account"
           }
         }
       ]
     },
     {
-      "name": "Jahresausblick",
+      "name": "Full-year outlook",
       "template": "12G",
-      "group": "P&L · Report-Ansichten",
-      "description": "Wo landet das Gesamtjahr gegenüber dem ganzen Vorjahr? Je Zeile steht im selben Balken das Ist bis August voll und das Restjahr schraffiert, die Abweichung bezieht sich auf das Jahr, die Margenzeilen in Prozentpunkten. Eine Headline fasst die Botschaft zusammen, die Ellipse markiert die Abweichung beim EBIT.",
+      "group": "P&L · Report views",
+      "description": "Where does the full year end up vs. the full previous year? In each row's single bar the actual through August is solid and the rest of the year hatched; the variance refers to the year, margin lines in percentage points. A headline sums up the message, the ellipse marks the variance in EBIT.",
       "width": 1920,
       "height": 1080,
-      "background": "#F4F4F1",
+      "background": "#EDECE7",
       "tiles": [
         {
           "id": "karten",
+          "title": "Cards",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -5624,9 +5914,10 @@
             "'Kunde'[Kanal]": "'Kunde'[Kanal Sort]"
           },
           "displayNames": {
-            "[actual]": "Umsatz AC&FC",
-            "[previousYear]": "Umsatz PY",
-            "[plan]": "Umsatz PL"
+            "[actual]": "Net sales AC&FC",
+            "[previousYear]": "Net sales PY",
+            "[plan]": "Net sales PL",
+            "'Kunde'[Kanal]": "Channel"
           },
           "objects": {
             "chart": {
@@ -5638,8 +5929,8 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Nettoumsatz in EUR je Kanal",
-              "period": "2026 AC&FC gegen PY"
+              "kpi": "Net sales in EUR by channel",
+              "period": "2026 AC&FC vs. PY"
             },
             "labels": {
               "fontPreset": "compact",
@@ -5651,6 +5942,7 @@
         },
         {
           "id": "vorlage",
+          "title": "Main tile",
           "visual": "pnl",
           "rect": [
             327,
@@ -5682,9 +5974,9 @@
           "showItemsWithNoData": true,
           "objects": {
             "titleBlock": {
-              "unitLine": "ZLATÝ LEV Brauerei",
-              "measureLine": "GuV in Mio. EUR, Jahresausblick gegen Vorjahr",
-              "periodLine": "2026 AC&FC gegen PY",
+              "unitLine": "ZLATÝ LEV Brewery",
+              "measureLine": "P&L in EUR m, full-year outlook vs. previous year",
+              "periodLine": "2026 AC&FC vs. PY",
               "headline": true
             },
             "columns": {
@@ -5742,21 +6034,27 @@
               "fontPreset": "fullhd",
               "density": "compact"
             }
+          },
+          "displayNames": {
+            "'Konto'[L1]": "Group",
+            "'Konto'[L2]": "Line",
+            "'Konto'[Konto]": "Account"
           }
         }
       ]
     },
     {
-      "name": "Planrechnung gegen Vorjahr",
+      "name": "Plan P&L vs. previous year",
       "template": "12H",
-      "group": "P&L · Report-Ansichten",
-      "description": "Wie ehrgeizig ist der Plan fürs Gesamtjahr gegenüber dem Vorjahr? Plan-Kaskade und Abweichungen zum Vorjahr sind umrandet, damit klar bleibt: das ist Planung, kein Ist. Kaskade und Abweichung stehen in derselben Skala, die Ellipse markiert den Planzuwachs beim EBIT.",
+      "group": "P&L · Report views",
+      "description": "How ambitious is the plan for the full year vs. the previous year? The plan cascade and variances to the previous year are outlined, to make clear this is planning, not actuals. Cascade and variance share the same scale, the ellipse marks the planned EBIT increase.",
       "width": 1920,
       "height": 1080,
-      "background": "#F4F4F1",
+      "background": "#EDECE7",
       "tiles": [
         {
           "id": "karten",
+          "title": "Cards",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -5773,8 +6071,9 @@
             "'Kunde'[Kanal]": "'Kunde'[Kanal Sort]"
           },
           "displayNames": {
-            "[actual]": "Umsatz PL",
-            "[previousYear]": "Umsatz PY"
+            "[actual]": "Net sales PL",
+            "[previousYear]": "Net sales PY",
+            "'Kunde'[Kanal]": "Channel"
           },
           "objects": {
             "chart": {
@@ -5786,8 +6085,8 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "Nettoumsatz in EUR je Kanal",
-              "period": "2026 PL und PY, ΔPY"
+              "kpi": "Net sales in EUR by channel",
+              "period": "2026 PL and PY, ΔPY"
             },
             "labels": {
               "fontPreset": "compact",
@@ -5799,6 +6098,7 @@
         },
         {
           "id": "vorlage",
+          "title": "Main tile",
           "visual": "pnl",
           "rect": [
             327,
@@ -5827,9 +6127,9 @@
           "showItemsWithNoData": true,
           "objects": {
             "titleBlock": {
-              "unitLine": "ZLATÝ LEV Brauerei",
-              "measureLine": "Planrechnung in Mio. EUR",
-              "periodLine": "PL 2026 gegen PY 2025",
+              "unitLine": "ZLATÝ LEV Brewery",
+              "measureLine": "Plan P&L in EUR m",
+              "periodLine": "PL 2026 vs. PY 2025",
               "headline": true
             },
             "columns": {
@@ -5887,21 +6187,27 @@
               "fontPreset": "fullhd",
               "density": "compact"
             }
+          },
+          "displayNames": {
+            "'Konto'[L1]": "Group",
+            "'Konto'[L2]": "Line",
+            "'Konto'[Konto]": "Account"
           }
         }
       ]
     },
     {
-      "name": "ROI-Baum über die Jahre",
+      "name": "ROI tree over the years",
       "template": "11A",
-      "group": "P&L · Report-Ansichten",
-      "description": "Woraus setzt sich die Rendite auf das investierte Kapital zusammen, und wie hat sie sich seit 2024 entwickelt? Der Baum zerlegt den ROI in Umsatzrendite mal Kapitalumschlag, jede Karte zeigt die Jahre als Säulen, 2026 als Forecast schraffiert gegen den Plan; zum investierten Kapital zählen neben den Aktiva die Miet- und Leasingverträge, 2026 kommt ein gemietetes Kühllager dazu. Die Rendite gilt für das ganze Unternehmen, deshalb wirkt hier kein Slicer, auch nicht das Jahr.",
+      "group": "P&L · Report views",
+      "description": "What makes up the return on invested capital, and how has it developed since 2024? The tree breaks ROI into return on sales times capital turnover; each card shows the years as columns, with 2026 hatched as forecast against plan. Invested capital includes rental and lease contracts besides assets (in 2026 a rented cold store); the return applies to the whole company, so no slicer acts here, not even the year.",
       "width": 1920,
       "height": 1080,
-      "background": "#F4F4F1",
+      "background": "#EDECE7",
       "tiles": [
         {
           "id": "karten",
+          "title": "Cards",
           "visual": "chartkitchen",
           "rect": [
             327,
@@ -5918,6 +6224,7 @@
           "filters": [
             {
               "column": "'Renditekonto'[KontoID]",
+              "label": "Account",
               "values": [
                 "R-EBIT"
               ]
@@ -5926,7 +6233,8 @@
           "displayNames": {
             "[actual]": "EBIT AC&FC",
             "[previousYear]": "EBIT PY",
-            "[plan]": "EBIT PL"
+            "[plan]": "EBIT PL",
+            "'Rendite'[Jahr]": "Year"
           },
           "objects": {
             "chart": {
@@ -5938,8 +6246,8 @@
             },
             "ibcsTitle": {
               "show": true,
-              "kpi": "EBIT in EUR je Jahr",
-              "period": "2024 bis 2026, AC&FC gegen PY"
+              "kpi": "EBIT in EUR by year",
+              "period": "2024 to 2026, AC&FC vs. PY"
             },
             "labels": {
               "fontPreset": "compact",
@@ -5951,6 +6259,7 @@
         },
         {
           "id": "vorlage",
+          "title": "Main tile",
           "visual": "pnl",
           "rect": [
             327,
@@ -5983,9 +6292,9 @@
           "showItemsWithNoData": true,
           "objects": {
             "titleBlock": {
-              "unitLine": "ZLATÝ LEV Brauerei",
-              "measureLine": "ROI-Baum (DuPont), Beträge in Mio. EUR",
-              "periodLine": "2024 bis 2026, AC, FC 2026 und PL 2026"
+              "unitLine": "ZLATÝ LEV Brewery",
+              "measureLine": "ROI tree (DuPont), amounts in EUR m",
+              "periodLine": "2024 to 2026, AC, FC 2026 and PL 2026"
             },
             "columns": {
               "treeCard": "months",
@@ -6020,6 +6329,12 @@
             "layout": {
               "maximize": true
             }
+          },
+          "displayNames": {
+            "'Renditekonto'[L1]": "Group",
+            "'Renditekonto'[L2]": "Line",
+            "'Renditekonto'[Konto]": "Account",
+            "'Rendite'[Jahr]": "Year"
           }
         }
       ]

@@ -57,7 +57,7 @@ await esbuild.build({
     define: { "process.env.NODE_ENV": '"production"' }, logLevel: "warning",
 });
 fs.writeFileSync(path.join(OUT, "harness", "index.html"),
-    '<!doctype html><html lang="de"><head><meta charset="utf-8"><title>Showcase · Test</title>' +
+    `<!doctype html><html lang="${showcaseSpec.lang ?? "de"}"><head><meta charset="utf-8"><title>Showcase · Test</title>` +
     '<style>html,body,#root{margin:0;height:100%}body{font-family:Geist,"Segoe UI",system-ui,sans-serif}</style></head>' +
     '<body><div id="root"></div><script type="module" src="shell-main.js"></script></body></html>');
 
@@ -93,7 +93,8 @@ if (DARK) { await page.click("#theme"); }
 // alle Seiten-Links aus dem Seitenmenü (☰) einsammeln, dann das Menü wieder schließen
 await page.click("[data-dwg-menu-toggle]");
 await page.waitForSelector("[data-dwg-menu]");
-const pages = await page.$$eval("nav[aria-label=Seiten] a", els => els.map(e => ({ href: e.getAttribute("href"), label: e.textContent.trim() })));
+// Navigation in der Sprache der Spec (lang: de „Seiten“, en „Pages“)
+const pages = await page.$$eval(`nav[aria-label=${showcaseSpec.lang === "en" ? "Pages" : "Seiten"}] a`, els => els.map(e => ({ href: e.getAttribute("href"), label: e.textContent.trim() })));
 await page.waitForTimeout(300);
 await page.screenshot({ path: path.join(OUT, "00-seitenmenue.png") });
 await page.keyboard.press("Escape");
@@ -190,7 +191,8 @@ for (const p of pages) {
     // App. Der Sortier-Chip der Karten schreibt chart.cardSortSel per persistProperties, und ChartKitchen liest den
     // Wert bei jedem Update aus den Objekten; setzte der Adapter die Spec-Objekte neu auf (Theme-Wechsel, neue
     // Abfrage), sprang die Reihenfolge zurück.
-    const chip = '[data-dwg-tile] button:has-text("Sortieren"), [data-dwg-tile] [role=button]:has-text("Sortieren")';
+    const sortText = showcaseSpec.lang === "en" ? "Sort" : "Sortieren";
+    const chip = `[data-dwg-tile] button:has-text("${sortText}"), [data-dwg-tile] [role=button]:has-text("${sortText}")`;
     if (ok && !persistChecked && await page.$(chip)) {
         persistChecked = true;
         // Kartentitel: Texte ohne Ziffern und ohne Kennzeichen von Werten (Δ, %, ±, Σ)
@@ -199,10 +201,10 @@ for (const p of pages) {
         await page.click(chip);
         await page.waitForTimeout(600);
         const sorted = await cards();
-        await page.click("text=Hell / Dunkel");
+        await page.click("#theme");
         await page.waitForTimeout(800);
         const after = await cards();
-        await page.click("text=Hell / Dunkel");
+        await page.click("#theme");
         await page.waitForTimeout(400);
         const good = sorted !== before && after === sorted;
         console.log(`  ${good ? "ok  " : "FAIL"} Zustand des Visuals bleibt nach update(): Karten ${before} → Chip ${sorted} → Theme ${after}`);
