@@ -140,7 +140,7 @@ export function categoricalFilter(col, values) {
  */
 export const TILE_FRAME = { padding: 8, border: "#E1DFD6", radius: 9, background: "#FFFFFF" };
 
-export function visualContainer({ name, rect, z, tabOrder, visualType, state, objs, title, subtitle, filters }) {
+export function visualContainer({ name, rect, z, tabOrder, visualType, state, objs, title, subtitle, filters, sortDefinition }) {
     const [x, y, width, height] = rect;
     const f = TILE_FRAME;
     // Containertitel nicht sichtbar, wie in der App (dort nur aria-label): sichtbare Titel stehen im Visual selbst
@@ -159,7 +159,7 @@ export function visualContainer({ name, rect, z, tabOrder, visualType, state, ob
         position: { x, y, z, width, height, tabOrder },
         visual: {
             visualType,
-            query: { queryState: state },
+            query: { ...(sortDefinition ? { sortDefinition } : {}), queryState: state },
             objects: objs,
             visualContainerObjects: container,
             drillFilterOtherVisuals: true,

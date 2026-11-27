@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { spawnSync } from "node:child_process";
-import { generateAppPages, connectorsOf, slug, checkSpec, tileFormats } from "../lib/app.mjs";
+import { generateAppPages, connectorsOf, slug, checkSpec, tileFormats, checkFields } from "../lib/app.mjs";
 import { readModel, unquoteFormat } from "../../pbip/lib/tmdl.mjs";
 import { layoutOf } from "../lib/app.mjs";
 import { place } from "../../layout/pixelgrid.mjs";
@@ -217,6 +217,50 @@ await test("checkSpec: sortBy je Kachel (Spalte oder Measure)", () => {
     bad({ "'T'[X]": { desc: true } }, /measure fehlt/);
     bad({ "'T'[X]": { measure: "actual", desc: "ja" } }, /desc muss true oder false sein/);
     bad({ "'T'[X]": { measure: "actual", dir: 1 } }, /„dir“ gibt es nicht/);
+});
+
+await test("sortBy nach Measure über Mini-DAX: Reihenfolge, Zeilenmenge (IGNORE), Filter, showItemsWithNoData, P&L-Ebenen", async () => {
+    const { daxQuery } = await import(pathToFileURL(path.join(HERE, "../../visuals/dist/dwg-visuals.js")).href);
+    const { createEngine } = await import("./minidax.mjs");
+    // Cat C hat keinen Ist-Wert (V leer), aber einen Vorjahreswert (W)
+    const rows = [["A", "x", 1, 2], ["A", "y", 1, 2], ["B", "x", 5, 1], ["B", "y", 0, 1], ["C", "x", 3, 6], ["D", "x", null, 9]];
+    const e = createEngine({ fact: "S", tables: { S: { columns: ["Cat", "Ser", "V", "W"], rows } }, relationships: [], measures: { AC: "SUM('S'[V])", PY: "SUM('S'[W])" } });
+    const run = (kind, b, o) => { const q = daxQuery(kind, b, o); const r = e.query(q.query); return { q, r, cats: r.rows.map(x => x[0]) }; };
+    const b = { category: "'S'[Cat]", actual: "[AC]" };
+    assert.deepEqual(run("chartkitchen", b, { sortBy: { "'S'[Cat]": { measure: "actual", desc: true } } }).cats, ["B", "C", "A"]);
+    assert.deepEqual(run("chartkitchen", b, { sortBy: { "'S'[Cat]": { measure: "actual" } } }).cats, ["A", "C", "B"]);
+    // Rolle und Verweis auf dasselbe Measure geben dieselbe Reihenfolge
+    assert.deepEqual(run("chartkitchen", b, { sortBy: { "'S'[Cat]": { measure: "[AC]", desc: true } } }).cats, ["B", "C", "A"]);
+    // ungebundenes Measure: sortiert, ändert die Zeilenmenge nicht (D hat nur PY, kein AC: bleibt draußen)
+    const ign = run("chartkitchen", b, { sortBy: { "'S'[Cat]": { measure: "[PY]", desc: true } } });
+    assert.deepEqual(ign.cats, ["C", "A", "B"]);
+    assert.deepEqual(ign.cats.slice().sort(), run("chartkitchen", b).cats.slice().sort());
+    assert.equal(ign.r.columns.length, 3, "Zusatzspalte steht im Ergebnis");
+    // mit Filter
+    assert.deepEqual(run("chartkitchen", b, { filters: [{ column: "'S'[Cat]", values: ["A", "B"] }], sortBy: { "'S'[Cat]": { measure: "actual", desc: true } } }).cats, ["B", "A"]);
+    // mit showItemsWithNoData: leere Zeilen bleiben, Reihenfolge nach Measure (leer zuletzt bei DESC)
+    const all = run("chartkitchen", b, { showItemsWithNoData: true, sortBy: { "'S'[Cat]": { measure: "actual", desc: true } } });
+    assert.deepEqual(all.cats.slice(0, 3), ["B", "C", "A"]);
+    assert.ok(all.cats.includes("D"));
+    // P&L mit mehreren Ebenen: nur die innerste sortiert nach Measure, die äußere bleibt in Spaltenreihenfolge
+    const pl = run("pnl", { levels: ["'S'[Cat]", "'S'[Ser]"], ac: "[AC]" }, { sortBy: { "'S'[Ser]": { measure: "ac", desc: true } } });
+    assert.deepEqual(pl.r.rows.filter(x => x[0] === "A").map(x => x[1]), ["x", "y"]);
+    assert.deepEqual(pl.r.rows.filter(x => x[0] === "B").map(x => x[1]), ["x", "y"]);
+    assert.deepEqual(pl.r.rows.map(x => x[0]), ["A", "A", "B", "B", "C"]);
+    assert.throws(() => daxQuery("pnl", { levels: ["'S'[Cat]", "'S'[Ser]"], ac: "[AC]" }, { sortBy: { "'S'[Cat]": { measure: "ac" } } }), /nur für die innerste/);
+});
+
+await test("checkFields: sortBy nach Measure gegen das Modell (Rolle, Verweis, Spalte statt Measure)", async () => {
+    const { ROLES } = await import(pathToFileURL(path.join(HERE, "../../visuals/dist/dwg-visuals.js")).href);
+    const model = readModel(path.join(HERE, "../../examples/ChartKitchen byDatenWG Demo.SemanticModel"));
+    const tile = sortBy => ({ id: "t", bindings: { category: "'Calender'[Month Name Short]", actual: "'Sales Demo'[AC]" }, sortBy });
+    const probs = sortBy => checkFields(tile(sortBy), model, ROLES.chartkitchen);
+    const col = "'Calender'[Month Name Short]";
+    assert.deepEqual(probs({ [col]: { measure: "actual" } }), []);
+    assert.deepEqual(probs({ [col]: { measure: "'Sales Demo'[PY]", desc: true } }), []);
+    assert.equal(probs({ [col]: "'Calender'[Month]" }).length, 0);
+    assert.equal(probs({ [col]: { measure: "'Calender'[Month]" } }).length, 1, "Spalte statt Measure");
+    assert.match(probs({ [col]: { measure: "[actual]" } })[0], /gebundene Rolle heißt actual \(ohne Klammern\)/);
 });
 
 await test("checkSpec: filters auf Seite und Kachel", () => {

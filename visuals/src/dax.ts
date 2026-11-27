@@ -156,18 +156,24 @@ export function daxQuery(kind: VisualKind, bindings: Bindings, opts: DaxOptions 
     }
     if (!groups.length && !measures.length) { throw new Error("Keine Rolle gebunden."); }
 
-    // Sortierspalten gruppieren mit (1:1 zur Anzeigespalte) und ordnen das Ergebnis; ein Measure sortiert über seine
-    // Ergebnisspalte (gebundene Rolle) oder, wenn das Visual es nicht bindet, über eine zusätzliche Spalte
+    // Sortierspalten gruppieren mit (1:1 zur Anzeigespalte) und ordnen das Ergebnis. Ein Measure sortiert über seine
+    // Ergebnisspalte (gebundene Rolle) oder, wenn das Visual es nicht bindet, über eine Zusatzspalte in IGNORE(…): die
+    // ändert die Zeilenmenge von SUMMARIZECOLUMNS nicht. Nur die innerste (letzte) gruppierende Spalte darf nach einem
+    // Measure sortieren: bei äußeren Ebenen würde die Reihenfolge die Gruppen durchmischen.
     const order: string[] = [];
     const sortCols: string[] = [];
     const extra: [string, string][] = [];
     const clean = (e: string) => e.replace(/\s+/g, " ").trim();
-    for (const g of groups) {
+    const bare = new Set(groups.map(g => /\[((?:[^\]]|\]\])+)\]\s*$/.exec(g)?.[1] ?? ""));
+    for (const [gi, g] of groups.entries()) {
         const s = opts.sortBy?.[g] ?? opts.sortBy?.[normalizeRef(g)];
         if (s != null && typeof s === "object") {
             const m = typeof s.measure === "string" ? s.measure.trim() : "";
             if (!m) { throw new Error(`sortBy für "${g}": "measure" fehlt (Rolle wie "actual" oder Measure-Verweis wie [Umsatz AC]).`); }
             if (s.desc != null && typeof s.desc !== "boolean") { throw new Error(`sortBy für "${g}": "desc" muss true oder false sein.`); }
+            if (gi !== groups.length - 1) {
+                throw new Error(`sortBy für "${g}": Sortierung nach Measure geht nur für die innerste gruppierende Spalte (${groups[groups.length - 1]}). Für äußere Ebenen die Visual-Optionen nutzen (chart.sortMode, columns.sort).`);
+            }
             let target: string;
             const role = measures.find(([r]) => r === m);
             const same = measures.find(([, e]) => clean(e) === clean(m));
@@ -175,7 +181,8 @@ export function daxQuery(kind: VisualKind, bindings: Bindings, opts: DaxOptions 
             else if (same) { target = `[${same[0]}]`; }
             else if (COLUMN_REF.test(m)) {
                 const known = extra.find(([, e]) => clean(e) === clean(m));
-                const name = known ? known[0] : `sort${extra.length + 1}`;
+                let name = known ? known[0] : `dwgSort${extra.length + 1}`;
+                while (!known && (bare.has(name) || measures.some(([r]) => r === name))) { name += "_"; }
                 if (!known) { extra.push([name, m]); }
                 target = `[${name}]`;
             } else {
@@ -203,7 +210,7 @@ export function daxQuery(kind: VisualKind, bindings: Bindings, opts: DaxOptions 
         ...groupBy,
         ...filters,
         ...measures.map(([role, expr]) => `"${role}", ${expr}`),
-        ...extra.map(([name, expr]) => `"${name}", ${expr}`),
+        ...extra.map(([name, expr]) => `"${name}", IGNORE(${expr})`),
     ];
     let table = `SUMMARIZECOLUMNS(\n${args.map(a => indent + a).join(",\n")}\n    )`;
     if (opts.showItemsWithNoData && groupBy.length) {

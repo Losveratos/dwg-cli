@@ -5,9 +5,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { readZip } from "./zip.mjs";
 import { readModel, resolveField, parseRef } from "./tmdl.mjs";
-import { SCHEMA, newName, objects, queryState, categoricalFilter, visualContainer, pageJson, textbox, slicerVisual, valueProblem } from "./pbir.mjs";
+import { SCHEMA, newName, objects, queryState, fieldExpr, categoricalFilter, visualContainer, pageJson, textbox, slicerVisual, valueProblem } from "./pbir.mjs";
 import { checkSpec, slug, isShellSpec, layoutOf } from "../../app/lib/app.mjs";
 import { slicerStack } from "../../layout/pixelgrid.mjs";
+import { isNotationSpec } from "../../notation/lib/source.mjs";
+import { applyNotation } from "../../notation/lib/apply.mjs";
+import { loadCatalog } from "../../templates/lib/catalog.mjs";
 
 /** Kurzname in der App-Spec → Präfix der Visual-GUID */
 export const VISUAL_KINDS = { chartkitchen: "chartKitchenByDatenWG", pnl: "pnlByDatenWG" };
@@ -245,12 +248,24 @@ export function addPages(reportDir, spec) {
                 };
             }
             // Sortierung: in Power BI eine Eigenschaft des Modells, nicht des Visuals
+            let sortDefinition;
             for (const [col, sortCol] of Object.entries(tile.sortBy ?? {})) {
                 const c = resolveField(model, col, "Grouping");
                 if (sortCol && typeof sortCol === "object") {
-                    // Measure-Sortierung: ORDER BY gibt es nur in der App. Power BI reicht eine sortDefinition nicht an die
-                    // Visuals weiter (P&L: sorting.implicit, ChartKitchen nur default ohne Wirkung auf die Reihenfolge im Visual)
-                    warnings.push(`Kachel ${tile.id}: sortBy nach Measure (${sortCol.measure}) gilt nur in der App. In Power BI sortiert das Visual selbst: ${tile.visual === "pnl" ? "columns.sort (cat, min, delta, pct)" : "chart.sortMode und chart.sortByImpact"} in objects setzen.`);
+                    // Measure-Sortierung: in der App ORDER BY. ChartKitchen deklariert sorting.default und nimmt bei
+                    // chart.sortMode "off" die Datenreihenfolge, Power BI liefert dann sortiert (Microsoft Learn, "Sorting
+                    // options for Power BI visuals"): für ein an eine Rolle gebundenes Measure steht die Sortierung als
+                    // query.sortDefinition im Visual. In Desktop noch nicht gegengeprüft. P&L deklariert sorting.implicit
+                    // und ordnet selbst (columns.sort), nicht gebundene Measures hat das Visual nicht in der Abfrage: Hinweis.
+                    const clean = e => String(e).replace(/\s+/g, " ").trim();
+                    const m = String(sortCol.measure ?? "").trim();
+                    const role = Object.keys(roles).find(r => roles[r].kind === "Measure" && (r === m || clean(tile.bindings[r]) === clean(m)));
+                    if (role && tile.visual === "chartkitchen") {
+                        sortDefinition = { sort: [{ field: fieldExpr(roles[role].fields[0]), direction: sortCol.desc ? "Descending" : "Ascending" }] };
+                    } else {
+                        const own = tile.visual === "pnl" ? "columns.sort (cat, min, delta, pct)" : "chart.sortMode (Brücken und Balken ohne Stapel)";
+                        warnings.push(`Kachel ${tile.id}: sortBy nach Measure (${sortCol.measure}) gilt nur in der App. In Power BI sortiert das Visual selbst: ${own} in objects setzen.`);
+                    }
                     continue;
                 }
                 const want = parseRef(sortCol).name;
@@ -275,6 +290,7 @@ export function addPages(reportDir, spec) {
                 objs: objects(tile.objects),
                 title: tile.title,
                 subtitle: tile.subtitle,
+                sortDefinition,
                 filters: (tile.filters ?? []).map(f => categoricalFilter(resolveField(model, f.column, "Grouping"), f.values)),
             }));
         });

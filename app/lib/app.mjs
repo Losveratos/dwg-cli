@@ -176,6 +176,8 @@ export function specProblems(spec) {
             if (t.sortBy != null) {
                 if (!isObject(t.sortBy)) { problems.push(`${tat}: sortBy muss ein Objekt sein ({ "'T'[Spalte]": "'T'[Sortierspalte]" }).`); }
                 else {
+                    const byMeasure = Object.values(t.sortBy).filter(isObject).length;
+                    if (byMeasure > 1) { problems.push(`${tat}: sortBy nach Measure geht nur für die innerste gruppierende Spalte, nicht für ${byMeasure} Spalten (für äußere Ebenen die Visual-Optionen nutzen: chart.sortMode, columns.sort).`); }
                     for (const [c, v] of Object.entries(t.sortBy)) {
                         if (!COLUMN_RX.test(c)) { problems.push(`${tat}: sortBy-Schlüssel ${c} muss eine Spalte mit Tabelle sein.`); }
                         else if (isObject(v)) {
@@ -287,6 +289,18 @@ export function checkFields(tile, model, roles) {
             catch (e) { problems.push(`Kachel ${tile.id}, Rolle ${role}: ${e.message}`); }
         }
     }
+    // sortBy nach Measure: Rolle (actual) gilt ohne Prüfung, sonst muss der Verweis ein Measure des Modells sein
+    for (const [col, s] of Object.entries(tile.sortBy ?? {})) {
+        const m = isObject(s) && typeof s.measure === "string" ? s.measure.trim() : "";
+        if (!m || (roles.kind[m] === "Measure" && tile.bindings[m] != null)) { continue; }
+        try { parseRef(m); } catch { problems.push(`Kachel ${tile.id}, sortBy ${col}: „${m}“ ist weder eine gebundene Measure-Rolle noch ein Measure-Verweis.`); continue; }
+        try { resolveField(model, m, "Measure"); }
+        catch (e) {
+            const role = /^\[(.+)\]$/.exec(m)?.[1];
+            const hint = role && roles.kind[role] === "Measure" && tile.bindings[role] != null ? ` Die gebundene Rolle heißt ${role} (ohne Klammern).` : "";
+            problems.push(`Kachel ${tile.id}, sortBy ${col}: ${e.message}${hint}`);
+        }
+    }
     for (const f of tile.filters ?? []) { problems.push(...checkValues(`Kachel ${tile.id}, Filter`, model, f.column, f.values)); }
     return problems;
 }
@@ -370,10 +384,11 @@ export async function generateAppPages({ appDir, spec, connector, model: modelDi
             filters: page.filters ?? [],
             ...(Object.keys(columnTypes).length ? { columnTypes } : {}),
             tiles: page.tiles.map(t => {
-                const { id, visual, rect, title, subtitle, bindings, filters, objects, sortBy, showItemsWithNoData, displayNames, options } = t;
+                const { id, visual, rect, title, subtitle, bindings, filters, objects, sortBy, showItemsWithNoData, displayNames, options, scale } = t;
                 // Kachel-formats, ergänzt um die Formatstrings der Measures aus dem Modell (mit --model)
                 const formats = tileFormats(t, model, ROLES[t.visual], notes);
-                return Object.fromEntries(Object.entries({ id, visual, rect, title, subtitle, bindings, filters, objects, sortBy, showItemsWithNoData, displayNames, formats, options })
+                // scale: Skalengruppe aus applyNotation (nur mit Notation, nur App)
+                return Object.fromEntries(Object.entries({ id, visual, rect, title, subtitle, bindings, filters, objects, sortBy, showItemsWithNoData, displayNames, formats, options, scale })
                     .filter(([, v]) => v !== undefined));
             }),
         };
