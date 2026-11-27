@@ -8,7 +8,8 @@
 //   node dwg.mjs pbip new|register|pages …                         Power-BI-Projekt (siehe dwg pbip)
 //   node dwg.mjs validate [<X.Report> …]                           PBIR gegen die offiziellen Schemas prüfen
 //   node dwg.mjs lint --spec <app-spec.json> [--json] [--strict]     Raster und Barrierefreiheit prüfen
-//   node dwg.mjs check --spec <app-spec.json> [--model <X.SemanticModel>] [--app <Rayfin-App>] [--json] [--strict]   Spec ohne App und Bericht prüfen
+//   node dwg.mjs check --spec <app-spec.json> [--model <X.SemanticModel>] [--report <X.Report>] [--app <Rayfin-App>]
+//                      [--notation] [--data <pfad>] [--json] [--strict] [--fix] [--only CODE,…]   Spec ohne App und Bericht prüfen
 //   node dwg.mjs mockup build [--kitchen <pfad>] [--check]          Pixelraster, Prüfungen, Skill-Konverter holen
 //   node dwg.mjs mockup import --in <mockup-spec.json> --out <app-spec.json> [--model <Y.SemanticModel>]
 //   node dwg.mjs templates [<ID>] [--visual chartkitchen|pnl] [--lang en] [--json]  Template-Katalog
@@ -19,7 +20,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { main as pbip, args } from "./pbip/dwg-pbip.mjs";
 import { generateAppPages } from "./app/lib/app.mjs";
-import { checkSpecFile, fontWarnings, formatCheck } from "./app/lib/check.mjs";
+import { formatCheck } from "./app/lib/check.mjs";
+import { runCheck, readInputs, fixSpec, writeSpec, InputError } from "./rules/lib/engine.mjs";
 import { lintSpec, formatFindings } from "./mockup/lib/lint.mjs";
 import { importMockup } from "./mockup/lib/import.mjs";
 import { findTemplate, formatList, formatTemplate, loadCatalog } from "./templates/lib/catalog.mjs";
@@ -43,11 +45,19 @@ const HELP = `dwg · eine App-Spec für Fabric App und Power BI
   lint --spec <datei> [--json] [--strict]
                                          Pixelraster (bündig, Zwischenräume) und Barrierefreiheit (Kontrast,
                                          Mindestgrößen, Titel) prüfen; Exit 1 bei Fehlern (--strict: auch Warnungen)
-  check --spec <datei> [--model <X.SemanticModel>] [--app <Rayfin-App>] [--json] [--strict]
-                                         Spec ohne App und Bericht prüfen: Aufbau, Rollen und Bindungen je Kachel,
-                                         mit --model auch die Felder; Exit 1 bei Problemen (--strict: auch Hinweise).
-                                         Hinweise: feste Jahres-, Monats- oder Datumsfilter (besser Slicer mit
-                                         Vorgabe); mit --app fremde Schriften in der App (auch ohne --spec)
+  check --spec <datei> [--model <X.SemanticModel>] [--report <X.Report>] [--app <Rayfin-App>] [--notation]
+        [--data <pfad>] [--json] [--strict] [--fix] [--only CODE,…]
+                                         Spec ohne App und Bericht prüfen: Aufbau (SPEC), Rollen und Bindungen je
+                                         Kachel, mit --model auch die Felder (FIELD). Warnungen: feste Jahres-, Monats-
+                                         oder Datumsfilter (TIME_FILTER, besser Slicer mit Vorgabe); mit --app fremde
+                                         Schriften in der App (FONT, auch ohne --spec).
+                                         --notation: Notationsregeln dazu (nur Specs mit specVersion 2 oder
+                                         notation-Block; --report und --app für Regeln auf Bericht und App-Code).
+                                         Ausnahmen über notation.waive mit Pflicht-reason. --fix wendet die Patches
+                                         der Befunde an, schreibt die Spec und prüft erneut. --only filtert Codes.
+                                         --json: { pages, tiles, findings, counts }.
+                                         Exit 0 ohne Fehler (--strict: auch ohne Warnungen), 1 bei Befunden,
+                                         2 bei Aufruf- oder Lesefehlern
   mockup build [--kitchen <pfad>] [--check]
                                          Pixelraster, Prüfungen und Skill-Konverter aus dem Kitchen-Repo holen
   mockup import --in <mockup-spec.json> --out <app-spec.json> [--model <Y.SemanticModel>] [--width 1920 --height 1080]
@@ -68,6 +78,41 @@ const HELP = `dwg · eine App-Spec für Fabric App und Power BI
 const VISUALS = ["chartkitchen", "pnl"];
 
 const TILE_OPTS = new Set(["_", "spec", "page", "new-page", "group", "description", "template", "model", "measure", "id", "rect", "title", "dry-run", "json"]);
+
+/**
+ * dwg check: Exit 0 ohne Fehler (mit --strict auch ohne Warnungen), 1 bei Befunden über der Schwelle, 2 bei Aufruf-
+ * oder Lesefehlern. Befunde mit Ausnahme (waived) zählen nicht.
+ */
+async function check(argv) {
+    try {
+        const a = args(argv);
+        const path1 = k => {
+            if (a[k] == null) { return null; }
+            if (a[k] === true || Array.isArray(a[k])) { throw new InputError(`--${k} braucht genau einen Pfad.`); }
+            return a[k];
+        };
+        const specFile = path1("spec"), appDir = path1("app");
+        if (!specFile && !appDir) { throw new InputError("--spec oder --app fehlt."); }
+        if (a.fix && !specFile) { throw new InputError("--fix braucht --spec."); }
+        if (a.only === true) { throw new InputError("--only braucht Codes, z. B. --only SCALE_MIXED,DIGITS."); }
+        const only = a.only ? [].concat(a.only).flatMap(s => String(s).split(",")).map(s => s.trim()).filter(Boolean) : null;
+        const inputs = readInputs({ specFile, modelDir: path1("model"), reportDir: path1("report"), appDir, data: path1("data") });
+        // DWG_RULES_DIR: anderer Regelordner, nur für Tests (rules/test/engine.mjs)
+        const opts = { ...inputs, notation: Boolean(a.notation), only, rulesDir: process.env.DWG_RULES_DIR || undefined };
+        let res = await runCheck(opts);
+        if (a.fix) {
+            const fx = fixSpec(inputs.spec, res.findings);
+            if (fx.applied.length) { writeSpec(specFile, fx.spec); res = await runCheck({ ...opts, spec: fx.spec }); }
+            res.fix = { applied: fx.applied, skipped: fx.skipped, written: fx.applied.length ? specFile : null };
+        }
+        const { pages, tiles, findings, counts, fix } = res;
+        console.log(a.json ? JSON.stringify({ pages, tiles, findings, counts, ...(fix ? { fix } : {}) }, null, 2) : formatCheck(res, { notes: res.notes }));
+        return counts.error || (a.strict && counts.warn) ? 1 : 0;
+    } catch (e) {
+        console.error(`Fehler: ${e.message}`);
+        return 2;
+    }
+}
 
 function node(script, rest) {
     const r = spawnSync(process.execPath, [path.join(HERE, script), ...rest], { stdio: "inherit" });
@@ -103,16 +148,7 @@ try {
         console.log(a.json ? JSON.stringify(res, null, 2) : formatFindings(res, path.basename(a.spec)));
         process.exit(res.counts.error || (a.strict && res.counts.warn) ? 1 : 0);
     } else if (cmd === "check") {
-        const a = args([sub, ...rest].filter(Boolean));
-        const specFile = a.spec && a.spec !== true ? a.spec : null;
-        const appDir = a.app && a.app !== true ? a.app : null;
-        if (!specFile && !appDir) { throw new Error("--spec oder --app fehlt."); }
-        const res = specFile
-            ? await checkSpecFile(readSpec(specFile), { modelDir: a.model === true ? undefined : a.model })
-            : { pages: null, tiles: null, problems: [], warnings: [] };
-        if (appDir) { res.warnings.push(...fontWarnings(appDir)); }
-        console.log(a.json ? JSON.stringify(res, null, 2) : formatCheck(res));
-        process.exit(res.problems.length || (a.strict && res.warnings.length) ? 1 : 0);
+        process.exit(await check([sub, ...rest].filter(Boolean)));
     } else if (cmd === "mockup" && sub === "build") {
         node("mockup/build.mjs", rest);
     } else if (cmd === "mockup" && sub === "import") {

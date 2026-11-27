@@ -292,9 +292,9 @@ await test("dwg check: showcase.json gegen das Showcase-Modell ist grün", () =>
     const r = dwg("check", "--spec", SHOWCASE, "--model", SHOWCASE_MODEL);
     assert.equal(r.status, 0, r.stdout + r.stderr);
     // Kachelfilter 'Kalender'[Ist] = true ist ein Flag, kein fester Zeitraum; das Jahr ist ein Slicer mit Vorgabe
-    assert.match(r.stdout, /^47 Seiten, 94 Kacheln, 0 Probleme, 0 Hinweise$/m);
+    assert.match(r.stdout, /^47 Seiten, 94 Kacheln, 0 Fehler, 0 Warnungen, 0 Hinweise$/m);
     const j = JSON.parse(dwg("check", "--spec", SHOWCASE, "--json").stdout);
-    assert.deepEqual(j, { pages: 47, tiles: 94, problems: [], warnings: [] });
+    assert.deepEqual(j, { pages: 47, tiles: 94, findings: [], counts: { error: 0, warn: 0, info: 0, waived: 0 } });
 });
 
 await test("dwg check: kaputte Spec, Exit 1 und Meldungen mit Seite und Kachel", () => {
@@ -311,17 +311,28 @@ await test("dwg check: kaputte Spec, Exit 1 und Meldungen mit Seite und Kachel",
     assert.ok(r.stdout.includes(`Seite „${page.name}“, Kachel ${t1.id}: visual „chartKitchen“ gibt es nicht`), r.stdout);
     assert.ok(r.stdout.includes(`Seite „${page.name}“, Kachel ${t2.id}: `) && /gibtsnicht/.test(r.stdout), r.stdout);
     assert.ok(r.stdout.includes(`Seite „${spec.pages[1].name}“, Kachel ${spec.pages[1].tiles[0].id}, Rolle ${firstRole}`), r.stdout);
-    assert.match(r.stdout, /^47 Seiten, 94 Kacheln, [3-9] Probleme, 0 Hinweise$/m);
+    assert.match(r.stdout, /^47 Seiten, 94 Kacheln, [3-9] Fehler, 0 Warnungen, 0 Hinweise$/m);
     const j = JSON.parse(dwg("check", "--spec", file, "--model", SHOWCASE_MODEL, "--json").stdout);
     assert.equal(j.pages, 47);
-    assert.ok(j.problems.length >= 3);
+    assert.ok(j.findings.length >= 3);
+    assert.equal(j.counts.error, j.findings.length);
+    // Befundformat: Code SPEC für Aufbau und Bindungen, FIELD für Felder, die im Modell fehlen; Seite und Kachel gesetzt
+    const vis = j.findings.find(f => f.text.includes("chartKitchen"));
+    assert.deepEqual({ ...vis, text: undefined, hint: undefined }, { level: "error", code: "SPEC", page: page.name, tile: t1.id, text: undefined, hint: undefined, patch: null, rule: null });
+    const fld = j.findings.find(f => f.text.includes(`Rolle ${firstRole}`));
+    assert.deepEqual([fld.code, fld.page, fld.tile], ["FIELD", spec.pages[1].name, spec.pages[1].tiles[0].id]);
+    assert.equal(j.findings.find(f => f.text.includes("gibtsnicht")).code, "SPEC");
     // Spec ohne pages: eine Meldung, kein TypeError
     fs.writeFileSync(file, "{}");
     r = dwg("check", "--spec", file);
     assert.equal(r.status, 1);
     assert.match(r.stdout, /pages fehlt oder ist keine Liste/);
     assert.doesNotMatch(r.stdout + r.stderr, /TypeError|Cannot read/);
-    assert.equal(dwg("check").status, 1);
+    // Aufruf- und Lesefehler: Exit 2
+    assert.equal(dwg("check").status, 2);
+    assert.equal(dwg("check", "--spec", path.join(checkTmp, "gibts-nicht.json")).status, 2);
+    fs.writeFileSync(file, "{ kaputt");
+    assert.equal(dwg("check", "--spec", file).status, 2);
 });
 
 await test("dwg check: feste Jahres- und Monatsfilter als Hinweis, Flags und Szenarien nicht", () => {
@@ -338,22 +349,25 @@ await test("dwg check: feste Jahres- und Monatsfilter als Hinweis, Flags und Sze
     let r = dwg("check", "--spec", file, "--json");
     assert.equal(r.status, 0, r.stdout + r.stderr);
     let j = JSON.parse(r.stdout);
-    assert.equal(j.problems.length, 0, j.problems.join("\n"));
-    assert.equal(j.warnings.length, 3, j.warnings.join("\n"));
-    assert.match(j.warnings[0], /'Calender'\[Year\] = 2026: fester Jahreswert[^]*"default": \[2026\] \}\]/);
-    assert.match(j.warnings[1], /fester Monatswert[^]*"default": \[1, 2, 3\], "multi": true/);
-    assert.ok(j.warnings[2].includes(`Kachel ${SPEC.pages[0].tiles[0].id}, Filter 'Calender'[Geschäftsjahr] = 2025: fester Jahreswert`), j.warnings[2]);
-    assert.ok(!j.warnings.some(w => /Scenario|Is Current/.test(w)), j.warnings.join("\n"));
-    assert.equal(dwg("check", "--spec", file, "--strict").status, 1, "--strict: Hinweise ergeben Exit 1");
+    const texts = j.findings.map(f => f.text);
+    assert.equal(j.counts.error, 0, texts.join("\n"));
+    assert.equal(j.findings.length, 3, texts.join("\n"));
+    assert.ok(j.findings.every(f => f.level === "warn" && f.code === "TIME_FILTER" && f.page === "dwg Spike"));
+    assert.deepEqual(j.findings.map(f => f.tile), [null, null, SPEC.pages[0].tiles[0].id]);
+    assert.match(texts[0], /'Calender'\[Year\] = 2026: fester Jahreswert[^]*"default": \[2026\] \}\]/);
+    assert.match(texts[1], /fester Monatswert[^]*"default": \[1, 2, 3\], "multi": true/);
+    assert.ok(texts[2].includes(`Kachel ${SPEC.pages[0].tiles[0].id}, Filter 'Calender'[Geschäftsjahr] = 2025: fester Jahreswert`), texts[2]);
+    assert.ok(!texts.some(w => /Scenario|Is Current/.test(w)), texts.join("\n"));
+    assert.equal(dwg("check", "--spec", file, "--strict").status, 1, "--strict: feste Zeitfilter (Warnungen) ergeben Exit 1");
     // Spalte schon als Slicer: Schnittmenge, Hinweis auf default
     spec.slicers = [{ column: "'Calender'[Year]", label: "Jahr", default: [2026] }];
     fs.writeFileSync(file, JSON.stringify(spec));
     j = JSON.parse(dwg("check", "--spec", file, "--json").stdout);
-    assert.match(j.warnings[0], /auch Slicer[^]*Schnittmenge/);
+    assert.match(j.findings.find(f => f.code === "TIME_FILTER").text, /auch Slicer[^]*Schnittmenge/);
     r = dwg("check", "--spec", file);
-    assert.match(r.stdout, /^  Hinweis: Seite „dwg Spike“, Filter 'Calender'\[Year\]/m);
-    // mit Slicern gilt der Rahmen, die Spike-Kacheln liegen dann im Filter-Panel (Probleme); hier zählen die Hinweise
-    assert.match(r.stdout, /^1 Seiten, 4 Kacheln, \d+ Probleme, 3 Hinweise$/m);
+    assert.match(r.stdout, /^  Warnung TIME_FILTER: Seite „dwg Spike“, Filter 'Calender'\[Year\]/m);
+    // mit Slicern gilt der Rahmen, die Spike-Kacheln liegen dann im Filter-Panel (Fehler); hier zählen die Warnungen
+    assert.match(r.stdout, /^1 Seiten, 4 Kacheln, \d+ Fehler, 3 Warnungen, 0 Hinweise$/m);
 });
 
 const GOOGLE_INDEX = `<!doctype html>
@@ -377,9 +391,10 @@ await test("app page liefert die Schriften lokal mit und entfernt die Google-Lin
     const index = path.join(app, "packages/frontend/index.html");
     fs.writeFileSync(index, GOOGLE_INDEX);
     let r = dwg("check", "--app", app);
-    assert.equal(r.status, 0, "Hinweise ohne --strict: Exit 0");
+    assert.equal(r.status, 0, "Warnungen ohne --strict: Exit 0");
     assert.match(r.stdout, /index\.html:6: Schrift von einem fremden Server/);
-    assert.match(r.stdout, /^0 Probleme, 3 Hinweise$/m);
+    assert.match(r.stdout, /^0 Fehler, 3 Warnungen, 0 Hinweise$/m);
+    assert.match(r.stdout, /^  Warnung FONT: App packages\/frontend\/index\.html:6: /m);
     const gen = await generateAppPages({ appDir: app, spec: SPEC, connector: "guv" });
     assert.ok(gen.written.includes("index.html (3 Links zu Schrift-Diensten entfernt, Schriften lokal eingebunden)"), gen.written.join("\n"));
     const html = fs.readFileSync(index, "utf8");
@@ -399,12 +414,15 @@ await test("app page liefert die Schriften lokal mit und entfernt die Google-Lin
     assert.equal(fs.readFileSync(index, "utf8"), html);
     r = dwg("check", "--app", app, "--strict");
     assert.equal(r.status, 0, r.stdout);
-    assert.match(r.stdout, /^0 Probleme, 0 Hinweise$/m);
-    // fremde Schrift an anderer Stelle (CSS der App) meldet check, app page lässt sie stehen
+    assert.match(r.stdout, /^0 Fehler, 0 Warnungen, 0 Hinweise$/m);
+    // fremde Schrift an anderer Stelle (CSS der App) meldet check als Warnung FONT, app page lässt sie stehen
     fs.writeFileSync(path.join(app, "packages/frontend/src/extra.css"), "@import url('https://fonts.googleapis.com/css2?family=Inter');\n");
-    r = dwg("check", "--app", app, "--strict");
-    assert.equal(r.status, 1);
-    assert.match(r.stdout, /src\/extra\.css:1: Schrift von einem fremden Server/);
+    r = dwg("check", "--app", app, "--strict", "--json");
+    assert.equal(r.status, 1, "--strict: fremde Schriften ergeben Exit 1");
+    const font = JSON.parse(r.stdout).findings;
+    assert.equal(font.length, 1);
+    assert.deepEqual([font[0].level, font[0].code], ["warn", "FONT"]);
+    assert.match(font[0].text, /src\/extra\.css:1: Schrift von einem fremden Server/);
 });
 
 await test("app page --model schreibt fabscan.json (Konnektor → Modell) und behält eigene Einträge", async () => {
