@@ -16,10 +16,15 @@ export function kindOfVisualType(visualType) {
     return RADAR_RX.test(visualType) ? "radar" : null;
 }
 
+/** JSON-Objekt lesen; ein anderer Inhalt (null, Liste, Zahl) oder ein Syntaxfehler nennt den Dateipfad */
 function readJson(file) {
-    try { return JSON.parse(fs.readFileSync(file, "utf8").replace(/^﻿/, "")); }
+    let json;
+    try { json = JSON.parse(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, "")); }
     catch (e) { throw new Error(`${file} ist kein gültiges JSON (${e.message}).`); }
+    if (json === null || typeof json !== "object" || Array.isArray(json)) { throw new Error(`${file} enthält kein JSON-Objekt.`); }
+    return json;
 }
+const str = (v, fallback) => (typeof v === "string" && v ? v : fallback);
 
 const rel = (base, p) => path.relative(base, p).split(path.sep).join("/");
 const dirs = d => (fs.existsSync(d) ? fs.readdirSync(d, { withFileTypes: true }).filter(e => e.isDirectory()).map(e => e.name) : []);
@@ -36,17 +41,18 @@ export function scanReport(reportDir) {
     const def = path.join(reportDir, "definition");
     const pagesDir = path.join(def, "pages");
     if (!fs.existsSync(path.join(def, "report.json")) || !fs.existsSync(pagesDir)) {
-        throw new Error(`${reportDir} ist kein PBIR-Bericht (definition/report.json und definition/pages/ fehlen).`);
+        throw new Error(`${reportDir} ist kein PBIR-Bericht (definition/report.json oder definition/pages/ fehlt).`);
     }
     const ids = dirs(pagesDir);
     const metaFile = path.join(pagesDir, "pages.json");
-    const order = fs.existsSync(metaFile) ? (readJson(metaFile).pageOrder ?? []) : [];
+    const meta = fs.existsSync(metaFile) ? readJson(metaFile).pageOrder : null;
+    const order = Array.isArray(meta) ? meta.filter(x => typeof x === "string") : [];
     const pageIds = [...order.filter(id => ids.includes(id)), ...ids.filter(id => !order.includes(id)).sort()];
 
     const out = [];
     for (const pageId of pageIds) {
         const pageFile = path.join(pagesDir, pageId, "page.json");
-        const page = fs.existsSync(pageFile) ? (readJson(pageFile).displayName ?? pageId) : pageId;
+        const page = fs.existsSync(pageFile) ? str(readJson(pageFile).displayName, pageId) : pageId;
         const visualsDir = path.join(pagesDir, pageId, "visuals");
         for (const folder of dirs(visualsDir).sort()) {
             const file = path.join(visualsDir, folder, "visual.json");
@@ -54,7 +60,7 @@ export function scanReport(reportDir) {
             const json = readJson(file);
             const visualType = json.visual?.visualType;
             const kind = kindOfVisualType(visualType);
-            if (kind) { out.push({ kind, visualType, page, pageId, visual: json.name ?? folder, file: rel(reportDir, file) }); }
+            if (kind) { out.push({ kind, visualType, page, pageId, visual: str(json.name, folder), file: rel(reportDir, file) }); }
         }
     }
     return out;

@@ -5,13 +5,18 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { scanReport, kindOfVisualType } from "../lib/scan-report.mjs";
-import { scanApp, scanSource, stripComments } from "../lib/scan-app.mjs";
+import { scanApp, scanSource, stripComments, tokenize } from "../lib/scan-app.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const FIX = path.join(HERE, "fixtures", "scan");
 
 let n = 0;
 const test = (name, fn) => { fn(); n++; console.log(`  ok  ${name}`); };
+/** Temp-Ordner anlegen, fn(dir) ausführen und ihn auch bei Fehlschlag wieder löschen */
+const withTmp = fn => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dwg-scan-"));
+    try { return fn(dir); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+};
 
 test("kindOfVisualType: eingebaute Typen und Radar", () => {
     assert.equal(kindOfVisualType("pieChart"), "pie");
@@ -35,9 +40,7 @@ test("scanReport: Torte und Tacho, keine Säulen, kein ChartKitchen", () => {
     ]);
 });
 
-test("scanReport: ausgeblendete Seite und Gruppen zählen, Radar aus AppSource", () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dwg-scan-"));
-    const pages = path.join(dir, "definition", "pages");
+test("scanReport: ausgeblendete Seite und Gruppen zählen, Radar aus AppSource", () => withTmp(dir => {
     const put = (rel, obj) => { const f = path.join(dir, "definition", rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(obj)); };
     put("report.json", {});
     put("pages/a/page.json", { name: "a", displayName: "Versteckt", visibility: "HiddenInViewMode" });
@@ -47,8 +50,7 @@ test("scanReport: ausgeblendete Seite und Gruppen zählen, Radar aus AppSource",
     put("pages/b/visuals/trichter/visual.json", { name: "trichter", visual: { visualType: "funnel" } });
     const hits = scanReport(dir);
     assert.deepEqual(hits.map(h => [h.page, h.visual, h.kind]), [["Versteckt", "kind", "radar"], ["Versteckt", "ring", "donut"], ["b", "trichter", "funnel"]]);
-    fs.rmSync(dir, { recursive: true, force: true });
-});
+}));
 
 test("scanReport: verständliche Fehler", () => {
     assert.throws(() => scanReport(path.join(FIX, "gibt-es-nicht")), /nicht gefunden/);
@@ -67,8 +69,7 @@ test("scanApp: Recharts-Seite ein Treffer, Kommentar, src/dwg und eigenes Pie z�
     assert.equal(h.text, "<PieChart width={400} height={300}>");
 });
 
-test("scanApp: Rayfin-Aufbau und Fehler", () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dwg-scan-"));
+test("scanApp: Rayfin-Aufbau und Fehler", () => withTmp(dir => {
     const src = path.join(dir, "packages", "frontend", "src");
     fs.mkdirSync(path.join(src, "vendor"), { recursive: true });
     fs.mkdirSync(path.join(src, "node_modules", "x"), { recursive: true });
@@ -76,7 +77,9 @@ test("scanApp: Rayfin-Aufbau und Fehler", () => {
     fs.writeFileSync(path.join(src, "vendor", "B.tsx"), 'import { Gauge } from "@mui/x-charts";\nexport const B = () => <Gauge />;\n');
     fs.writeFileSync(path.join(src, "node_modules", "x", "C.js"), 'import { Gauge } from "@mui/x-charts";\n<Gauge />;\n');
     assert.deepEqual(scanApp(dir).map(h => [h.file, h.kind, h.library, h.line]), [["packages/frontend/src/A.tsx", "gauge", "mui-x-charts", 2]]);
-    fs.rmSync(dir, { recursive: true, force: true });
+}));
+
+test("scanApp: Fehler", () => {
     assert.throws(() => scanApp(path.join(FIX, "report-pie")), /keine App-Quellen/);
     assert.throws(() => scanApp(path.join(FIX, "nein")), /nicht gefunden/);
 });
@@ -87,7 +90,7 @@ test("Recharts: PieChart mit Pie ein Diagramm, Pie ohne PieChart, Funnel, Radar,
     const imp = 'import { PieChart, Pie, Funnel, FunnelChart, RadarChart, Radar, RadialBarChart } from "recharts";\n';
     assert.deepEqual(hitsOf(imp + "<PieChart><Pie /></PieChart>"), ["pie:PieChart:recharts"]);
     assert.deepEqual(hitsOf(imp + "<div><Pie /></div>"), ["pie:Pie:recharts"]);
-    assert.deepEqual(hitsOf(imp + "<PieChart/>\n<Pie />"), ["pie:PieChart:recharts", "pie:Pie:recharts"]);
+    assert.deepEqual(hitsOf(imp + "<PieChart/>\n<Pie />"), ["pie:PieChart:recharts"]);   // Elternelement in der Datei genutzt
     assert.deepEqual(hitsOf(imp + "<FunnelChart><Funnel /></FunnelChart>"), ["funnel:FunnelChart:recharts"]);
     assert.deepEqual(hitsOf(imp + "<RadarChart><Radar /></RadarChart>"), ["radar:RadarChart:recharts"]);
     assert.deepEqual(hitsOf(imp + "<RadialBarChart />"), ["gauge:RadialBarChart:recharts"]);
@@ -137,14 +140,115 @@ test("Kommentare: Zeilen, Blöcke, JSX-Kommentare; Strings und Zeilennummern ble
     assert.ok(stripComments(code).includes('"// kein Kommentar'));
 });
 
-test("Text der Zeile ist getrimmt und gekürzt", () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dwg-scan-"));
+test("Text der Zeile ist getrimmt und gekürzt", () => withTmp(dir => {
     fs.mkdirSync(path.join(dir, "src"));
     fs.writeFileSync(path.join(dir, "src", "L.tsx"), `import { PieChart } from "recharts";\n    <PieChart title="${"x".repeat(300)}" />\n`);
     const [h] = scanApp(dir);
     assert.ok(h.text.startsWith("<PieChart"));
     assert.equal(h.text.length, 160);
-    fs.rmSync(dir, { recursive: true, force: true });
+}));
+
+const lineHits = src => scanSource(src).map(h => `${h.component}@${h.line}`);
+const RC = 'import { PieChart, Bar } from "recharts";\n';
+
+test("F1: Kommentare nach /> und JSX-Kommentare danach", () => {
+    assert.deepEqual(lineHits(RC + "<Bar dataKey={k} /> // vorher <PieChart />"), []);
+    assert.deepEqual(lineHits(RC + "<Bar dataKey={k} /> {/* <PieChart /> */}"), []);
+    assert.deepEqual(lineHits(RC + "<Bar dataKey={k} /> {/* alt:\n<PieChart />\n*/}"), []);
+    assert.deepEqual(lineHits(RC + "<Bar a={1} />\n<PieChart />"), ["PieChart@3"]);
+    assert.deepEqual(lineHits(RC + "const s = (a + b) / 2; // <PieChart/> /\n"), []);
+});
+
+test("F2: Re-Exporte, require als Namensraum, Nutzung außerhalb von JSX", () => {
+    assert.deepEqual(lineHits('export { PieChart, Pie } from "recharts";'), ["PieChart@1"]);
+    assert.deepEqual(lineHits('export {\n  Bar,\n  PieChart as Torte,\n} from "recharts";'), ["PieChart@3"]);
+    assert.deepEqual(lineHits('export * from "recharts";'), ['export * from "recharts"@1']);
+    assert.deepEqual(lineHits('export type { PieChart } from "recharts";'), []);
+    assert.deepEqual(lineHits('const R = require("recharts");\n<R.PieChart/>'), ["R.PieChart@2"]);
+    assert.deepEqual(lineHits('const { PieChart: T } = require("recharts");\n<T/>'), ["T@2"]);
+    assert.deepEqual(lineHits('const { PieChart } = await import("recharts");\n<PieChart/>'), ["PieChart@2"]);
+    assert.deepEqual(lineHits(RC + "const C = PieChart;\n<C/>"), ["PieChart@2"]);
+    assert.deepEqual(lineHits(RC + "React.createElement(PieChart, {});"), ["PieChart@2"]);
+    assert.deepEqual(lineHits(RC + "const M = { pie: PieChart, bar: Bar };"), ["PieChart@2"]);
+    assert.deepEqual(lineHits('import * as R from "recharts";\nconst { PieChart } = R;\n<PieChart/>'), ["PieChart@3"]);
+    assert.deepEqual(lineHits('const PieChart = lazy(() => import("recharts").then(m => ({ default: m.PieChart })));\n<PieChart/>'), ["PieChart@1", "PieChart@2"]);
+    // JSX und Nutzung derselben Stelle zählen nicht doppelt
+    assert.deepEqual(lineHits(RC + "<PieChart />"), ["PieChart@2"]);
+    assert.deepEqual(lineHits(RC + "const x = 1;"), []);
+});
+
+test("F3: <Chart type=...> in react-chartjs-2 und react-apexcharts", () => {
+    assert.deepEqual(hitsOf('import { Chart } from "react-chartjs-2";\n<Chart type="pie" data={d} />'), ['pie:<Chart type="pie">:chart.js']);
+    assert.deepEqual(hitsOf('import { Chart } from "react-chartjs-2";\n<Chart type={"doughnut"} data={d} />'), ['donut:<Chart type="doughnut">:chart.js']);
+    assert.deepEqual(hitsOf('import { Chart } from "react-chartjs-2";\n<Chart type="bar" data={d} />'), []);
+    assert.deepEqual(hitsOf('import { Chart } from "react-chartjs-2";\n<Chart data={d.map(x => x > 1)} type="radar" />'), ['radar:<Chart type="radar">:chart.js']);
+    assert.deepEqual(hitsOf('import Chart from "react-apexcharts";\n<Chart type="radialBar" />'), ['gauge:<Chart type="radialBar">:apexcharts']);
+    assert.deepEqual(hitsOf('import Chart from "react-apexcharts";\nconst o = { chart: { type: "donut" } };'), ["donut:type: 'donut':apexcharts"]);
+});
+
+test("S1: verschachtelte Templates und // nach Doppelpunkt", () => {
+    assert.deepEqual(lineHits(RC + 'const u = `a ${b ? `x//y` : ""} z`; const v = <PieChart/>;'), ["PieChart@2"]);
+    assert.deepEqual(lineHits(RC + 'const u = `a ${b ? `x` : ""} // z`;\n// <PieChart/>\nconst w = 1;'), []);
+    assert.deepEqual(lineHits(RC + "const u = `${ {a: 1}.a } ${ f(`${g}`) }`;\n<PieChart/>"), ["PieChart@3"]);
+    assert.deepEqual(lineHits(RC + "<p>Quelle: https://x.de</p> <PieChart/>"), ["PieChart@2"]);
+    assert.deepEqual(lineHits(RC + "<p>\n  Quelle: https://x.de\n</p>\n<PieChart/>"), ["PieChart@5"]);
+    assert.deepEqual(lineHits(RC + "switch (k) { case 1: // <PieChart/>\n}"), []);
+});
+
+test("S2: import type, Generics, Vergleiche und Strings", () => {
+    assert.deepEqual(lineHits('import type { Radar } from "react-chartjs-2";\nconst r: Array<Radar> = [];'), []);
+    assert.deepEqual(lineHits('import { type Pie, Doughnut } from "react-chartjs-2";\n<Pie /><Doughnut />'), ["Doughnut@2"]);
+    assert.deepEqual(lineHits('import { Pie } from "react-chartjs-2";\nconst r = useRef<Pie>(null);'), []);
+    assert.deepEqual(lineHits('import { Radar } from "react-chartjs-2";\nif (a <Radar) {}'), []);
+    assert.deepEqual(lineHits(RC + 'const t = "Statt <PieChart> lieber Balken";'), []);
+    assert.deepEqual(lineHits(RC + "<p>Don't</p> {/* \n<PieChart />\n*/}"), []);
+    assert.deepEqual(lineHits('import { ResponsivePie } from "@nivo/pie";\n<ResponsivePie<Datum> data={d} />'), ["ResponsivePie@2"]);
+});
+
+test("S3 und S4: weitere Bibliotheken", () => {
+    assert.deepEqual(hitsOf('import { FunnelChart } from "@mui/x-charts-pro/FunnelChart";\nimport { PieChartPro } from "@mui/x-charts-pro";\n<FunnelChart/><PieChartPro/>'),
+        ["funnel:FunnelChart:mui-x-charts", "pie:PieChartPro:mui-x-charts"]);
+    assert.deepEqual(hitsOf('import { RadarChart, GaugeContainer } from "@mui/x-charts";\n<RadarChart/><GaugeContainer/>'), ["radar:RadarChart:mui-x-charts", "gauge:GaugeContainer:mui-x-charts"]);
+    assert.deepEqual(hitsOf('import { VictoryPie } from "victory";\n<VictoryPie/>'), ["pie:VictoryPie:victory"]);
+    assert.deepEqual(hitsOf('import { DonutChart } from "@tremor/react";\n<DonutChart/>'), ["donut:DonutChart:tremor"]);
+    assert.deepEqual(hitsOf('import { ResponsiveRadialBar } from "@nivo/radial-bar";\n<ResponsiveRadialBar/>'), ["gauge:ResponsiveRadialBar:nivo"]);
+});
+
+test("S5: kaputte oder ungewöhnliche Berichtsdateien", () => withTmp(dir => {
+    const put = (rel, v) => { const f = path.join(dir, "definition", rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof v === "string" ? v : JSON.stringify(v)); };
+    put("report.json", {});
+    put("pages/pages.json", { pageOrder: "a" });
+    put("pages/a/page.json", { displayName: 5 });
+    put("pages/a/visuals/x/visual.json", { name: 7, visual: { visualType: "pieChart" } });
+    const [h] = scanReport(dir);
+    assert.equal(h.page, "a");
+    assert.equal(h.visual, "x");
+    put("pages/a/visuals/x/visual.json", "null");
+    assert.throws(() => scanReport(dir), /visual\.json enthält kein JSON-Objekt/);
+    put("pages/a/visuals/x/visual.json", "{ kaputt");
+    assert.throws(() => scanReport(dir), /visual\.json ist kein gültiges JSON/);
+    put("pages/a/visuals/x/visual.json", "﻿" + JSON.stringify({ visual: { visualType: "gauge" } }));
+    assert.equal(scanReport(dir).length, 1);
+    fs.rmSync(path.join(dir, "definition", "pages"), { recursive: true });
+    assert.throws(() => scanReport(dir), /report\.json oder definition\/pages\/ fehlt/);
+}));
+
+test("S6: Dateien ohne Chart-Bibliothek werden früh verlassen, große Dateien übersprungen", () => withTmp(dir => {
+    assert.deepEqual(scanSource("const a = '<PieChart/>';".repeat(1000)), []);
+    fs.mkdirSync(path.join(dir, "src"));
+    fs.writeFileSync(path.join(dir, "src", "Gross.tsx"), 'import { PieChart } from "recharts";\n<PieChart/>\n' + "// x\n".repeat(250000));
+    fs.writeFileSync(path.join(dir, "src", "Klein.tsx"), 'import { PieChart } from "recharts";\n<PieChart/>\n');
+    assert.deepEqual(scanApp(dir).map(h => h.file), ["src/Klein.tsx"]);
+}));
+
+test("tokenize: Länge und Zeilen bleiben, Strings werden nur in der zweiten Fassung geleert", () => {
+    const src = 'a("<PieChart>") // x\n/* y\nz */ b(`t ${u} v`)';
+    const { a, b } = tokenize(src);
+    assert.equal(a.length, src.length);
+    assert.equal(b.length, src.length);
+    assert.equal(a.split("\n").length, 3);
+    assert.ok(a.includes("<PieChart>") && !b.includes("<PieChart>") && !a.includes("// x"));
+    assert.ok(b.includes("${u}"));
 });
 
 console.log(`scan: ${n} Tests ok`);
