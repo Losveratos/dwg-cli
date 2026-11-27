@@ -11,11 +11,24 @@ export interface DaxFilter {
     /** Datentyp der Spalte, wenn bekannt (aus dem TMDL); entscheidet, ob ISO-Text ein Datum ist. */
     type?: DaxColumnType;
 }
+/**
+ * Sortierung einer gruppierenden Spalte: eine Sortierspalte (`'Kalender'[MonatNr]`, wie „Nach Spalte sortieren“) oder
+ * ein Measure. `measure` ist eine gebundene Measure-Rolle (`actual`) oder ein Measure-Verweis (`[Umsatz AC]`,
+ * `'Sales'[Umsatz AC]`); `desc` sortiert absteigend (Standard: aufsteigend).
+ */
+export type DaxSort = string | {
+    measure: string;
+    desc?: boolean;
+};
 export interface DaxOptions {
     /** feste Filter und Querfilter aus der App (Auswahl in anderen Visuals) */
     filters?: DaxFilter[];
-    /** Sortierspalte je gruppierender Spalte, z. B. Monatsname → Monatsnummer (wie „Nach Spalte sortieren"). */
-    sortBy?: Record<string, string>;
+    /**
+     * Sortierung je gruppierender Spalte: Sortierspalte, z. B. Monatsname → Monatsnummer (wie „Nach Spalte sortieren"),
+     * oder `{ measure, desc }` für ORDER BY über ein Measure (nur die Abfrage der App; die Reihenfolge im Visual
+     * bestimmen dessen Optionen, z. B. `chart.sortMode`, `columns.sort`).
+     */
+    sortBy?: Record<string, DaxSort>;
     /**
      * Elemente ohne Daten behalten (ADDMISSINGITEMS), z. B. Summen- und Formelzeilen der GuV. Mit Filtern steht das
      * Ganze in CALCULATETABLE(…, Filter): ADDMISSINGITEMS füllt nur mit Elementen auf, die die Filter zulassen (sonst
