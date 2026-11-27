@@ -28,7 +28,8 @@
             "category": "'Sales Demo'[KPI]",
             "actual": "'Sales Demo'[AC]",
             "previousYear": "'Sales Demo'[PY]",
-            "plan": "'Sales Demo'[PL]"
+            "plan": "'Sales Demo'[PL]",
+            "benchmark": "'Sales Demo'[PL]"
           },
           "objects": {
             "chart": {

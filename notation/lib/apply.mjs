@@ -70,16 +70,43 @@ function deepMerge(base, over) {
     return out;
 }
 
+/** Template-Kennung der Kachel (chart.template bzw. columns.template), sonst null */
+const templateId = tile => {
+    const id = tile?.visual === "pnl" ? tile?.objects?.columns?.template : tile?.objects?.chart?.template;
+    return typeof id === "string" && id && id !== "off" ? id : null;
+};
+
 /** Template-Objekte der Kachel aus dem Katalog (chart.template bzw. columns.template), sonst {} */
 export function templateObjects(catalog, tile) {
-    const id = tile?.visual === "pnl" ? tile?.objects?.columns?.template : tile?.objects?.chart?.template;
+    const id = templateId(tile);
     if (!id || !Array.isArray(catalog?.templates)) { return {}; }
     const t = catalog.templates.find(x => x.visual === tile.visual && String(x.id).toLowerCase() === String(id).toLowerCase());
     return t ? t.objects : {};
 }
 
-/** wirksame Objekte: Template plus tile.objects (je Eigenschaft gewinnt die Kachel) */
-export const effectiveObjects = (catalog, tile) => deepMerge(templateObjects(catalog, tile), tile?.objects);
+/**
+ * Wendet das Visual das Template beim Laden erneut an? Ja, wenn template von templateApplied abweicht (fehlt
+ * templateApplied, gilt "off"): dann schreibt es alle Eigenschaften des Presets und überschreibt tile.objects
+ * (ChartKitchen syncChartTemplate, P&L syncMegaTemplate). `tile add` schreibt template und templateApplied zusammen.
+ */
+export function templatePending(catalog, tile) {
+    const id = templateId(tile);
+    if (!id || !Object.keys(templateObjects(catalog, tile)).length) { return false; }
+    const o = tile.visual === "pnl" ? tile.objects?.columns : tile.objects?.chart;
+    const applied = o?.templateApplied != null && o.templateApplied !== "" ? String(o.templateApplied) : "off";
+    return applied !== id;
+}
+
+/** Hat das noch nicht angewandte Template diese Eigenschaft im Preset? Dann wäre ein Patch darauf wirkungslos. */
+export const templateOwns = (catalog, tile, obj, prop) =>
+    templatePending(catalog, tile) && templateObjects(catalog, tile)?.[obj]?.[prop] !== undefined;
+
+/** Template und Objekte zusammenführen: bei angewandtem Template gewinnt die Kachel, sonst das Template */
+export const withTemplate = (catalog, tile, objects) => (templatePending(catalog, tile)
+    ? deepMerge(objects, templateObjects(catalog, tile)) : deepMerge(templateObjects(catalog, tile), objects));
+
+/** wirksame Objekte: Template plus tile.objects (je Eigenschaft gewinnt die Kachel; ein noch nicht angewandtes Template gewinnt) */
+export const effectiveObjects = (catalog, tile) => withTemplate(catalog, tile, tile?.objects);
 
 // ---------------------------------------------------------------- Titel
 
@@ -306,7 +333,7 @@ export function applyNotation(spec, catalog, model) {
                     }
                 }
             }
-            const eff = deepMerge(templateObjects(catalog, tile), merged);
+            const eff = withTemplate(catalog, tile, merged);
             // schon angewandt (scale da, measure weg): Schlüssel bleibt, sonst ginge eine Angabe aus measure verloren
             const keep = tile.measure === undefined && isObject(tile.scale);
             const key = keep ? clone(tile.scale) : groups.scaleGroup({

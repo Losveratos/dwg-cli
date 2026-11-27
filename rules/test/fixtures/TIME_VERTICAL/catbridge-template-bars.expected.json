@@ -4,13 +4,7 @@
     "code": "TIME_VERTICAL",
     "page": "Test",
     "tile": "bruecke",
-    "patch": [
-      {
-        "op": "add",
-        "path": "/pages/0/tiles/0/objects/chart/bridgeOrientation",
-        "value": "columns"
-      }
-    ],
+    "patch": null,
     "waived": null
   }
 ]

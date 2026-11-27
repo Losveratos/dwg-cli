@@ -1,0 +1,16 @@
+[
+  {
+    "level": "warn",
+    "code": "AXIS_TRUNCATED",
+    "page": "Test",
+    "tile": "wasserfall",
+    "patch": [
+      {
+        "op": "replace",
+        "path": "/pages/0/tiles/0/objects/chart/bridgeBreak",
+        "value": false
+      }
+    ],
+    "waived": null
+  }
+]
