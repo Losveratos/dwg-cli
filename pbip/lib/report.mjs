@@ -247,6 +247,12 @@ export function addPages(reportDir, spec) {
             // Sortierung: in Power BI eine Eigenschaft des Modells, nicht des Visuals
             for (const [col, sortCol] of Object.entries(tile.sortBy ?? {})) {
                 const c = resolveField(model, col, "Grouping");
+                if (sortCol && typeof sortCol === "object") {
+                    // Measure-Sortierung: ORDER BY gibt es nur in der App. Power BI reicht eine sortDefinition nicht an die
+                    // Visuals weiter (P&L: sorting.implicit, ChartKitchen nur default ohne Wirkung auf die Reihenfolge im Visual)
+                    warnings.push(`Kachel ${tile.id}: sortBy nach Measure (${sortCol.measure}) gilt nur in der App. In Power BI sortiert das Visual selbst: ${tile.visual === "pnl" ? "columns.sort (cat, min, delta, pct)" : "chart.sortMode und chart.sortByImpact"} in objects setzen.`);
+                    continue;
+                }
                 const want = parseRef(sortCol).name;
                 if (c.sortBy !== want) {
                     warnings.push(`Kachel ${tile.id}: '${c.table}'[${c.name}] ist im Modell ${c.sortBy ? `nach [${c.sortBy}]` : "nicht"} sortiert, die App sortiert nach [${want}]. In Power BI „Nach Spalte sortieren“ setzen.`);

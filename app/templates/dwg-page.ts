@@ -27,7 +27,8 @@ export interface DwgTileSpec {
   /** feste Filter nur dieser Kachel (wie Visual-Filter in Power BI), zusätzlich zu den Seitenfiltern */
   filters?: DaxFilter[];
   objects?: VisualObjects;
-  sortBy?: Record<string, string>;
+  /** Sortierspalte je gruppierender Spalte oder `{ measure, desc }` (ORDER BY über ein Measure) */
+  sortBy?: Record<string, string | { measure: string; desc?: boolean }>;
   showItemsWithNoData?: boolean;
   displayNames?: Record<string, string>;
   /** Formatstring je Ergebnisspalte, z. B. { "[actual]": "0.0 %" } (nur App; Power BI nimmt den Formatstring des Measures) */

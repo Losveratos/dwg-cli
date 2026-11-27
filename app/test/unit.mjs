@@ -205,6 +205,20 @@ await test("checkSpec: Kachel id, visual, bindings", () => {
     assert.equal(specMessage(two), "");
 });
 
+await test("checkSpec: sortBy je Kachel (Spalte oder Measure)", () => {
+    const ok = tileSpec(); ok.pages[0].tiles[0].sortBy = { "'T'[X]": "'T'[XNr]" };
+    assert.equal(specMessage(ok), "");
+    ok.pages[0].tiles[0].sortBy = { "'T'[X]": { measure: "actual", desc: true } };
+    assert.equal(specMessage(ok), "");
+    const bad = (v, rx) => { const s = tileSpec(); s.pages[0].tiles[0].sortBy = v; assert.match(specMessage(s), rx); };
+    bad("actual", /sortBy muss ein Objekt sein/);
+    bad({ X: "'T'[N]" }, /sortBy-Schlüssel X muss eine Spalte/);
+    bad({ "'T'[X]": "N" }, /sortBy für 'T'\[X\] muss eine Sortierspalte/);
+    bad({ "'T'[X]": { desc: true } }, /measure fehlt/);
+    bad({ "'T'[X]": { measure: "actual", desc: "ja" } }, /desc muss true oder false sein/);
+    bad({ "'T'[X]": { measure: "actual", dir: 1 } }, /„dir“ gibt es nicht/);
+});
+
 await test("checkSpec: filters auf Seite und Kachel", () => {
     const f1 = tileSpec(); f1.pages[0].filters = "nope";
     assert.match(specMessage(f1), /Seite „P“: filters muss eine Liste sein/);

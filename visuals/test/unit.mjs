@@ -78,6 +78,28 @@ test("daxQuery mit tabellenqualifizierten Measures", () => {
     assert.equal(q.bindings.category, "Calender[Month Name Short]");
 });
 
+test("daxQuery: sortBy nach Measure (Rolle, Referenz, auf- und absteigend)", () => {
+    const b = { category: "'Kalender'[Monat]", actual: "[Umsatz AC]", previousYear: "'S'[Umsatz PY]" };
+    const col = "'Kalender'[Monat]";
+    const desc = daxQuery("chartkitchen", b, { sortBy: { [col]: { measure: "actual", desc: true } } });
+    assert.match(desc.query, /ORDER BY \[actual\] DESC, 'Kalender'\[Monat\]$/);
+    assert.doesNotMatch(desc.query, /"sort1"/);
+    assert.match(daxQuery("chartkitchen", b, { sortBy: { [col]: { measure: "actual" } } }).query, /ORDER BY \[actual\], 'Kalender'\[Monat\]$/);
+    // Verweis auf ein gebundenes Measure → dessen Spalte
+    assert.match(daxQuery("chartkitchen", b, { sortBy: { [col]: { measure: "'S'[Umsatz PY]", desc: true } } }).query, /ORDER BY \[previousYear\] DESC,/);
+    // nicht gebundenes Measure → Zusatzspalte, Bindungen unverändert
+    const x = daxQuery("chartkitchen", b, { sortBy: { [col]: { measure: "[Marge]", desc: true } } });
+    assert.match(x.query, /"sort1", \[Marge\]/);
+    assert.match(x.query, /ORDER BY \[sort1\] DESC, 'Kalender'\[Monat\]$/);
+    assert.deepEqual(x.bindings, daxQuery("chartkitchen", b).bindings);
+    // heutige Form unverändert
+    assert.match(daxQuery("chartkitchen", b, { sortBy: { [col]: "'Kalender'[MonatNr]" } }).query, /ORDER BY 'Kalender'\[MonatNr\]$/);
+    // Fehler
+    assert.throws(() => daxQuery("chartkitchen", b, { sortBy: { [col]: { measure: "" } } }), /"measure" fehlt/);
+    assert.throws(() => daxQuery("chartkitchen", b, { sortBy: { [col]: { measure: "umsatz" } } }), /weder eine gebundene Measure-Rolle/);
+    assert.throws(() => daxQuery("chartkitchen", b, { sortBy: { [col]: { measure: "actual", desc: "ja" } } }), /"desc" muss true oder false sein/);
+});
+
 test("daxQuery P&L: levels als Liste, ADDMISSINGITEMS für Formelzeilen", () => {
     const q = daxQuery("pnl", {
         levels: ["'Konten'[Ebene 1]", "'Konten'[Ebene 2]"], rowType: "'Konten'[Zeilentyp]", ac: "[AC]",

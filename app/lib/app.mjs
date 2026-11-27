@@ -173,6 +173,21 @@ export function specProblems(spec) {
             if (!isObject(t.bindings)) { problems.push(`${tat}: bindings fehlt oder ist kein Objekt ({ "rolle": "'Tabelle'[Feld]" }).`); }
             problems.push(...filterProblems(t.filters, tat));
             problems.push(...optionProblems(t.options, tat));
+            if (t.sortBy != null) {
+                if (!isObject(t.sortBy)) { problems.push(`${tat}: sortBy muss ein Objekt sein ({ "'T'[Spalte]": "'T'[Sortierspalte]" }).`); }
+                else {
+                    for (const [c, v] of Object.entries(t.sortBy)) {
+                        if (!COLUMN_RX.test(c)) { problems.push(`${tat}: sortBy-Schlüssel ${c} muss eine Spalte mit Tabelle sein.`); }
+                        else if (isObject(v)) {
+                            if (typeof v.measure !== "string" || !v.measure.trim()) { problems.push(`${tat}: sortBy für ${c}: measure fehlt (Rolle wie "actual" oder Measure wie "[Umsatz AC]").`); }
+                            if (v.desc != null && typeof v.desc !== "boolean") { problems.push(`${tat}: sortBy für ${c}: desc muss true oder false sein.`); }
+                            const extra = Object.keys(v).filter(k => k !== "measure" && k !== "desc");
+                            if (extra.length) { problems.push(`${tat}: sortBy für ${c}: „${extra.join(", ")}“ gibt es nicht (measure, desc).`); }
+                        }
+                        else if (typeof v !== "string" || !COLUMN_RX.test(v)) { problems.push(`${tat}: sortBy für ${c} muss eine Sortierspalte mit Tabelle sein oder { "measure": …, "desc": true }.`); }
+                    }
+                }
+            }
             const [x, y, tw, th] = t.rect ?? [];
             if (![x, y, tw, th].every(Number.isFinite)) { problems.push(`${tat}: rect braucht [x, y, Breite, Höhe].`); continue; }
             if (layout && !inside(layout, t.rect)) {

@@ -25,11 +25,22 @@ export interface DaxFilter {
     type?: DaxColumnType;
 }
 
+/**
+ * Sortierung einer gruppierenden Spalte: eine Sortierspalte (`'Kalender'[MonatNr]`, wie „Nach Spalte sortieren“) oder
+ * ein Measure. `measure` ist eine gebundene Measure-Rolle (`actual`) oder ein Measure-Verweis (`[Umsatz AC]`,
+ * `'Sales'[Umsatz AC]`); `desc` sortiert absteigend (Standard: aufsteigend).
+ */
+export type DaxSort = string | { measure: string; desc?: boolean };
+
 export interface DaxOptions {
     /** feste Filter und Querfilter aus der App (Auswahl in anderen Visuals) */
     filters?: DaxFilter[];
-    /** Sortierspalte je gruppierender Spalte, z. B. Monatsname → Monatsnummer (wie „Nach Spalte sortieren"). */
-    sortBy?: Record<string, string>;
+    /**
+     * Sortierung je gruppierender Spalte: Sortierspalte, z. B. Monatsname → Monatsnummer (wie „Nach Spalte sortieren"),
+     * oder `{ measure, desc }` für ORDER BY über ein Measure (nur die Abfrage der App; die Reihenfolge im Visual
+     * bestimmen dessen Optionen, z. B. `chart.sortMode`, `columns.sort`).
+     */
+    sortBy?: Record<string, DaxSort>;
     /**
      * Elemente ohne Daten behalten (ADDMISSINGITEMS), z. B. Summen- und Formelzeilen der GuV. Mit Filtern steht das
      * Ganze in CALCULATETABLE(…, Filter): ADDMISSINGITEMS füllt nur mit Elementen auf, die die Filter zulassen (sonst
@@ -145,19 +156,42 @@ export function daxQuery(kind: VisualKind, bindings: Bindings, opts: DaxOptions 
     }
     if (!groups.length && !measures.length) { throw new Error("Keine Rolle gebunden."); }
 
-    // Sortierspalten gruppieren mit (1:1 zur Anzeigespalte) und ordnen das Ergebnis
+    // Sortierspalten gruppieren mit (1:1 zur Anzeigespalte) und ordnen das Ergebnis; ein Measure sortiert über seine
+    // Ergebnisspalte (gebundene Rolle) oder, wenn das Visual es nicht bindet, über eine zusätzliche Spalte
     const order: string[] = [];
+    const sortCols: string[] = [];
+    const extra: [string, string][] = [];
+    const clean = (e: string) => e.replace(/\s+/g, " ").trim();
     for (const g of groups) {
         const s = opts.sortBy?.[g] ?? opts.sortBy?.[normalizeRef(g)];
-        if (s) {
-            if (!isColumnRef(s)) { throw new Error(`Sortierspalte "${s}" ist keine Spaltenreferenz.`); }
+        if (s != null && typeof s === "object") {
+            const m = typeof s.measure === "string" ? s.measure.trim() : "";
+            if (!m) { throw new Error(`sortBy für "${g}": "measure" fehlt (Rolle wie "actual" oder Measure-Verweis wie [Umsatz AC]).`); }
+            if (s.desc != null && typeof s.desc !== "boolean") { throw new Error(`sortBy für "${g}": "desc" muss true oder false sein.`); }
+            let target: string;
+            const role = measures.find(([r]) => r === m);
+            const same = measures.find(([, e]) => clean(e) === clean(m));
+            if (role) { target = `[${role[0]}]`; }
+            else if (same) { target = `[${same[0]}]`; }
+            else if (COLUMN_REF.test(m)) {
+                const known = extra.find(([, e]) => clean(e) === clean(m));
+                const name = known ? known[0] : `sort${extra.length + 1}`;
+                if (!known) { extra.push([name, m]); }
+                target = `[${name}]`;
+            } else {
+                throw new Error(`sortBy für "${g}": "${m}" ist weder eine gebundene Measure-Rolle (${measures.map(([r]) => r).join(", ") || "keine"}) noch ein Measure-Verweis ([Name] oder 'Tabelle'[Name]).`);
+            }
+            order.push(`${target}${s.desc ? " DESC" : ""}`, g);
+        } else if (s) {
+            if (typeof s !== "string" || !isColumnRef(s)) { throw new Error(`Sortierspalte "${s}" ist keine Spaltenreferenz.`); }
             order.push(s);
+            sortCols.push(s);
         } else {
             order.push(g);
         }
     }
     const groupBy = [...groups];
-    for (const s of order) { if (!groupBy.includes(s)) { groupBy.push(s); } }
+    for (const s of sortCols) { if (!groupBy.includes(s)) { groupBy.push(s); } }
 
     const filters = (opts.filters ?? []).map(f => {
         if (!isColumnRef(f.column)) { throw new Error(`Filterspalte "${f.column}" ist keine Spaltenreferenz.`); }
@@ -169,6 +203,7 @@ export function daxQuery(kind: VisualKind, bindings: Bindings, opts: DaxOptions 
         ...groupBy,
         ...filters,
         ...measures.map(([role, expr]) => `"${role}", ${expr}`),
+        ...extra.map(([name, expr]) => `"${name}", ${expr}`),
     ];
     let table = `SUMMARIZECOLUMNS(\n${args.map(a => indent + a).join(",\n")}\n    )`;
     if (opts.showItemsWithNoData && groupBy.length) {

@@ -106,6 +106,15 @@ test("Kacheln mit denselben Rechtecken wie in der App, Lauf ist wiederholbar", (
     assert.equal(readJson(path.join(dir, "definition", "pages", "pages.json")).pageOrder.length, before);
 });
 
+test("sortBy nach Measure: nur Hinweis, keine sortDefinition (Visuals sortieren selbst)", () => {
+    const spec = structuredClone(SPEC);
+    spec.pages[0].tiles[0].sortBy = { "'Calender'[Month Name Short]": { measure: "actual", desc: true } };
+    const d = reportCopy();
+    const { created: c, warnings } = addPages(d, spec);
+    assert.ok(warnings.some(w => /Kachel monat: sortBy nach Measure \(actual\) gilt nur in der App.*chart\.sortMode/.test(w)), warnings.join(" | "));
+    for (const v of pageVisuals(d, c[0].id)) { assert.equal(v.visual.query?.sortDefinition, undefined); }
+});
+
 test("Layout-Vertrag wird auch für Power BI geprüft", () => {
     const bad = structuredClone(SPEC);
     bad.pages[0].tiles[0].rect = [100, 20, 1600, 500];
