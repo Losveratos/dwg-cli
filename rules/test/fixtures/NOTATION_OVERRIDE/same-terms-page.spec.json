@@ -1,0 +1,66 @@
+{
+  "name": "Notation Testfall",
+  "specVersion": 2,
+  "notation": {
+    "entity": "Muster AG"
+  },
+  "pages": [
+    {
+      "width": 1920,
+      "height": 1080,
+      "name": "Kosten",
+      "tiles": [
+        {
+          "id": "a",
+          "visual": "chartkitchen",
+          "rect": [
+            24,
+            24,
+            924,
+            500
+          ],
+          "bindings": {
+            "category": "'Kalender'[Monatsname]",
+            "actual": "'Fakten'[Umsatz AC]"
+          },
+          "sortBy": {
+            "'Kalender'[Monatsname]": "'Kalender'[Monat]"
+          },
+          "objects": {
+            "chart": {
+              "orientation": "columns"
+            },
+            "labels": {
+              "labelAc": "Ist"
+            }
+          }
+        },
+        {
+          "id": "b",
+          "visual": "chartkitchen",
+          "rect": [
+            972,
+            24,
+            924,
+            500
+          ],
+          "bindings": {
+            "category": "'Kalender'[Monatsname]",
+            "actual": "'Fakten'[DB AC]"
+          },
+          "sortBy": {
+            "'Kalender'[Monatsname]": "'Kalender'[Monat]"
+          },
+          "objects": {
+            "chart": {
+              "orientation": "columns"
+            },
+            "labels": {
+              "labelAc": "Ist"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

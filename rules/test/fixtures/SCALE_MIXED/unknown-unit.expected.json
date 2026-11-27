@@ -1,0 +1,16 @@
+[
+  {
+    "level": "info",
+    "code": "SCALE_MIXED",
+    "page": "Umsatz",
+    "tile": "monate",
+    "patch": null
+  },
+  {
+    "level": "info",
+    "code": "SCALE_MIXED",
+    "page": "Umsatz",
+    "tile": "dollar",
+    "patch": null
+  }
+]

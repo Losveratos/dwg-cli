@@ -1,0 +1,202 @@
+{
+  "name": "Notation Testfall",
+  "specVersion": 2,
+  "notation": {
+    "entity": "ZLATÝ LEV Brauerei",
+    "scale": "off",
+    "waive": [
+      {
+        "rule": "SCALE_MIXED",
+        "page": "Small Multiples je Kanal",
+        "reason": "Template-Vorführung, Skala je Kachel gewollt"
+      }
+    ]
+  },
+  "pages": [
+    {
+      "width": 1920,
+      "height": 1080,
+      "name": "Small Multiples je Kanal",
+      "tiles": [
+        {
+          "id": "karten",
+          "visual": "chartkitchen",
+          "rect": [
+            24,
+            24,
+            924,
+            500
+          ],
+          "bindings": {
+            "category": "'Produkt'[Sorte]",
+            "actual": "'Fakten'[Umsatz AC]",
+            "previousYear": "'Fakten'[Umsatz PY bis Ist]"
+          },
+          "sortBy": {
+            "'Produkt'[Sorte]": "'Produkt'[Sorte Sort]"
+          },
+          "measure": {
+            "unit": "EUR"
+          },
+          "objects": {
+            "chart": {
+              "orientation": "cards",
+              "comparisonMode": "py",
+              "cardSameScale": true
+            }
+          }
+        },
+        {
+          "id": "vorlage",
+          "visual": "chartkitchen",
+          "rect": [
+            972,
+            24,
+            924,
+            500
+          ],
+          "bindings": {
+            "category": "'Kalender'[Monatsname]",
+            "actual": "'Fakten'[Umsatz AC]",
+            "previousYear": "'Fakten'[Umsatz PY]",
+            "multiples": "'Kunde'[Kanal]"
+          },
+          "sortBy": {
+            "'Kalender'[Monatsname]": "'Kalender'[Monat]",
+            "'Kunde'[Kanal]": "'Kunde'[Kanal Sort]"
+          },
+          "measure": {
+            "unit": "EUR"
+          },
+          "objects": {
+            "chart": {
+              "template": "C13",
+              "templateApplied": "C13",
+              "multiplesTotal": true,
+              "multiplesSameScale": true,
+              "orientation": "columns",
+              "comparisonMode": "py"
+            }
+          }
+        },
+        {
+          "id": "gastro",
+          "visual": "chartkitchen",
+          "rect": [
+            24,
+            544,
+            924,
+            500
+          ],
+          "bindings": {
+            "category": "'Kalender'[Monatsname]",
+            "actual": "'Fakten'[Umsatz AC]"
+          },
+          "sortBy": {
+            "'Kalender'[Monatsname]": "'Kalender'[Monat]"
+          },
+          "measure": {
+            "unit": "EUR"
+          },
+          "filters": [
+            {
+              "column": "'Kunde'[Kanal]",
+              "values": [
+                "Gastronomie"
+              ]
+            }
+          ],
+          "objects": {
+            "chart": {
+              "orientation": "columns"
+            }
+          }
+        },
+        {
+          "id": "handel",
+          "visual": "chartkitchen",
+          "rect": [
+            972,
+            544,
+            924,
+            500
+          ],
+          "bindings": {
+            "category": "'Kalender'[Monatsname]",
+            "actual": "'Fakten'[Umsatz AC]"
+          },
+          "sortBy": {
+            "'Kalender'[Monatsname]": "'Kalender'[Monat]"
+          },
+          "measure": {
+            "unit": "EUR"
+          },
+          "filters": [
+            {
+              "column": "'Kunde'[Kanal]",
+              "values": [
+                "Handel"
+              ]
+            }
+          ],
+          "objects": {
+            "chart": {
+              "orientation": "columns"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "width": 1920,
+      "height": 1080,
+      "name": "Absatz",
+      "tiles": [
+        {
+          "id": "regionen",
+          "visual": "chartkitchen",
+          "rect": [
+            24,
+            24,
+            924,
+            500
+          ],
+          "bindings": {
+            "category": "'Kunde'[Region]",
+            "actual": "'Fakten'[Absatz hl AC]"
+          },
+          "measure": {
+            "unit": "hl"
+          },
+          "objects": {
+            "chart": {
+              "orientation": "bars"
+            }
+          }
+        },
+        {
+          "id": "sorten",
+          "visual": "chartkitchen",
+          "rect": [
+            972,
+            24,
+            924,
+            500
+          ],
+          "bindings": {
+            "category": "'Produkt'[Sorte]",
+            "actual": "'Fakten'[Absatz hl AC]"
+          },
+          "measure": {
+            "unit": "hl"
+          },
+          "objects": {
+            "chart": {
+              "orientation": "bars"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

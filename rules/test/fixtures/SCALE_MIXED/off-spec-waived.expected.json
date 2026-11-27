@@ -1,0 +1,30 @@
+[
+  {
+    "level": "warn",
+    "code": "SCALE_MIXED",
+    "page": "Small Multiples je Kanal",
+    "tile": null,
+    "patch": [
+      {
+        "op": "remove",
+        "path": "/notation/scale"
+      }
+    ],
+    "waived": "Template-Vorführung, Skala je Kachel gewollt"
+  },
+  {
+    "level": "warn",
+    "code": "SCALE_MIXED",
+    "page": "Absatz",
+    "tile": null,
+    "patch": [
+      {
+        "op": "add",
+        "path": "/pages/1/notation",
+        "value": {
+          "scale": "page"
+        }
+      }
+    ]
+  }
+]

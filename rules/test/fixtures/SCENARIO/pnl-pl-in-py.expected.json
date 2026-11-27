@@ -1,0 +1,15 @@
+[
+  {
+    "level": "error",
+    "code": "SCENARIO",
+    "page": "GuV",
+    "tile": "guv",
+    "patch": [
+      {
+        "op": "move",
+        "from": "/pages/0/tiles/0/bindings/py",
+        "path": "/pages/0/tiles/0/bindings/pl"
+      }
+    ]
+  }
+]
