@@ -226,7 +226,14 @@ function decide(spec, page, tile, notation, m, eff, explicit) {
         // Titel „wann“: nur aus festen Filtern (Slicer folgen in der App später dem Zustand, Paket 2.6)
         const ytd = eff.chart?.cumulative === true && (eff.chart?.cumulativeKind ?? "ytd") === "ytd";
         set("ibcsTitle", "period", periodOf(page, tile, notation, m.kind, ytd) ?? undefined);
-        set("labels", "displayUnits", notation.scaling);
+        // Berichtseinheit k/m/b nur für Größen: Quoten, Anteile (pct100) und Indizes (base100) haben keine
+        // Größenordnung, dort bleibt der Standard des Visuals (wie DIGITS sie bei "none" ausnimmt). Nach dem ersten
+        // Lauf fehlt measure, die Einheit steht dann nur noch in scale (sonst wäre der zweite Lauf nicht idempotent)
+        const applied = tile.measure === undefined && isObject(tile.scale);
+        const unitNow = applied ? tile.scale.unit : m.unit;
+        const sizeless = unitNow === "%" || unitNow === "pp" ||
+            eff.chart?.stackNormalize === "pct100" || eff.chart?.lineIndex === "base100";
+        if (!sizeless) { set("labels", "displayUnits", notation.scaling); }
         // Einheit nur dann aus den Beschriftungen nehmen, wenn sie im Titel wirklich ankommt: aus dem Formatstring
         // hängt das Visual sie selbst an, sonst muss der wirksame kpi „in <Einheit>“ tragen
         const kpi = explicit.ibcsTitle?.kpi !== undefined ? explicit.ibcsTitle.kpi : d.ibcsTitle?.kpi;

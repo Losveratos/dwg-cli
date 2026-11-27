@@ -374,6 +374,18 @@ await test("invert nur bei ausdrücklichem measure.good; Kostenname bleibt Hinwe
     assert.deepEqual(r.tiles[0].overrides, []);
 });
 
+await test("Berichtseinheit k/m/b nur für Größen: %, pct100 und base100 behalten den Standard", () => {
+    const m = { notation: { scaling: "m" } };
+    assert.equal(first(applyNotation(one({ measure: { unit: "EUR" } }, {}, m), catalog, demo)).objects.labels.displayUnits, "m");
+    for (const tile of [{ measure: { unit: "%" } }, { measure: { unit: "%", kind: "ratio" } },
+        { measure: { unit: "EUR" }, objects: { chart: { stackNormalize: "pct100" } } },
+        { measure: { unit: "EUR" }, objects: { chart: { orientation: "line", lineIndex: "base100" } } }]) {
+        const r = applyNotation(one(tile, {}, m), catalog, demo);
+        assert.equal(first(r).objects.labels?.displayUnits, undefined, JSON.stringify(tile));
+        assert.deepEqual(applyNotation(r.spec, catalog, demo).spec, r.spec);
+    }
+});
+
 await test("Titel: Katalogtitel aus tile add gilt als nicht gesetzt, Einheit nur mit erkannter Einheit hinter „in“", () => {
     const c03 = catalog.templates.find(t => t.id === "C03");
     let r = applyNotation(one({ bindings: { actual: "'Sales Demo'[Umsatz]" }, measure: { unit: "EUR" },
