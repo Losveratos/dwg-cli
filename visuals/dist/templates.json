@@ -1,6 +1,6 @@
 {
   "versions": {
-    "chartkitchen": "1.60.0.0",
+    "chartkitchen": "1.61.0.0",
     "pnl": "1.10.0.0"
   },
   "templates": [
@@ -242,6 +242,9 @@
         },
         "labels": {
           "roundedZero": "plain"
+        },
+        "scale": {
+          "capOutliers": "pins"
         }
       },
       "roles": [
@@ -422,7 +425,8 @@
           "showAbsoluteVariance": true,
           "showRelativeVariance": true,
           "dualVariance": false,
-          "panelTypeTitles": false
+          "panelTypeTitles": false,
+          "multiplesSameScale": true
         },
         "labels": {
           "roundedZero": "plain"
@@ -1267,6 +1271,9 @@
         },
         "labels": {
           "roundedZero": "plain"
+        },
+        "scale": {
+          "capOutliers": "pins"
         }
       },
       "roles": [
@@ -1353,7 +1360,8 @@
           "showAbsoluteVariance": true,
           "showRelativeVariance": true,
           "dualVariance": false,
-          "bridgeOrientation": "columns"
+          "bridgeOrientation": "columns",
+          "multiplesSameScale": true
         },
         "labels": {
           "roundedZero": "plain"
@@ -1446,7 +1454,8 @@
           "dualVariance": false,
           "pyTriangle": false,
           "groupEvery": 4,
-          "driverNote": false
+          "driverNote": false,
+          "multiplesSameScale": true
         },
         "labels": {
           "roundedZero": "plain"
@@ -2295,7 +2304,8 @@
           "comparisonMode": "auto",
           "showAbsoluteVariance": true,
           "showRelativeVariance": true,
-          "dualVariance": false
+          "dualVariance": false,
+          "multiplesSameScale": true
         },
         "labels": {
           "roundedZero": "plain"
