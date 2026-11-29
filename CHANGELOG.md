@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Showcase on ChartKitchen 1.60 and P&L 1.10 (29.11.2026).** The main tiles carry the new template switches from the
+  catalog (C02, C13, C14 to C16 `highlightTarget`, C18, C23, C24, C25; every P&L template `reportMonth`, the forecast
+  templates `minuend`; 11A `treeFill`). C14 highlights "Praha Premium 13°" with an ellipse around the variance, 11A
+  rings `ROI@2026`. `showcase-spec.mjs` checks highlight addresses (`row@period[@scenario]`, ChartKitchen categories)
+  and that P&L tiles in millions or thousands keep their own decimals. Report regenerated.
 - **Visuals: ChartKitchen 1.60.0.0 (from 1.58.0.0, includes 1.59) and P&L 1.10.0.0 (from 1.8.4.0, includes 1.9) (29.11.2026).**
   Adapter, `.pbiviz` and example reports from Kitchen 9a6248f. New in the visuals: ellipse around single numbers
   (`chart.highlightTarget`, addresses in `chart.highlight` and `columns.highlight` such as `ROI@2026`), reporting month

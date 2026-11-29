@@ -512,14 +512,38 @@ test("P&L GuV: alle 21 Konten inkl. Summen, Formeln und KPIs; AC-Templates mit P
     near(sum(table, "[plFy]"), C26["GuV PL FY"], "12G PL FY");
 });
 
-test("Hervorhebung trifft Konten des Modells, Top N lässt mindestens zwei Kategorien für die Rest-Zeile", () => {
-    const k = data.tables.Konto, i = c => k.columns.indexOf(c);
-    const names = new Set(k.rows.flatMap(r => [r[i("Konto")], r[i("KontoID")]].map(v => String(v).trim().toLowerCase())));
+test("Hervorhebung trifft Konten bzw. Kategorien des Modells, Top N lässt mindestens zwei Kategorien für die Rest-Zeile", () => {
+    // Werte einer gebundenen Spalte 'Tabelle'[Spalte] aus dem Datensatz, klein geschrieben
+    const valuesOf = ref => {
+        const [, t, c] = /^'?(.+?)'?\[(.+)\]$/.exec(ref);
+        const table = data.tables[t];
+        assert.ok(table, `Tabelle ${t} fehlt im Datensatz`);
+        const j = table.columns.indexOf(c);
+        assert.ok(j >= 0, `Spalte ${ref} fehlt im Datensatz`);
+        return new Set(table.rows.map(r => String(r[j]).trim().toLowerCase()));
+    };
     for (const { page, tile } of tiles()) {
         const hl = tile.objects?.columns?.highlight;
         if (!hl) { continue; }
-        for (const row of hl.split(",").map(x => x.trim()).filter(Boolean)) {
-            assert.ok(names.has(row.toLowerCase()), `${page.template}: highlight "${row}" ist kein Konto in 'Konto'`);
+        // Konten der gebundenen Kontentabelle (Name oder ID); P&L 1.10: Adresse Zeile@Periode[@Szenario] im Baum
+        const names = new Set([...valuesOf(tile.bindings.accountName ?? "'Konto'[Konto]"), ...valuesOf(tile.bindings.account ?? "'Konto'[KontoID]")]);
+        for (const entry of hl.split(",").map(x => x.trim()).filter(Boolean)) {
+            const [row, period, scenario, ...rest] = names.has(entry.toLowerCase()) ? [entry] : entry.split("@");
+            assert.ok(names.has(row.toLowerCase()), `${page.template}: highlight "${entry}" nennt kein Konto der Kachel`);
+            if (period == null) { continue; }
+            assert.equal(rest.length, 0, `${page.template}: highlight "${entry}" hat mehr als zwei @`);
+            assert.ok(tile.bindings.period, `${page.template}: Adresse "${entry}" braucht eine gebundene Periode`);
+            assert.ok(valuesOf(tile.bindings.period).has(period.toLowerCase()), `${page.template}: Periode "${period}" in "${entry}" gibt es nicht`);
+            if (scenario != null) { assert.match(scenario, /^(AC|PY|PL|FC)$/i, `${page.template}: Szenario in "${entry}"`); }
+        }
+    }
+    // ChartKitchen: Namen in chart.highlight sind Kategorien der Kachel (Adressen mit @, | oder Strahl: hier nicht)
+    for (const { page, tile } of tiles()) {
+        const hl = tile.visual === "chartkitchen" ? tile.objects?.chart?.highlight : null;
+        if (!hl) { continue; }
+        const cats = valuesOf(tile.bindings.category);
+        for (const entry of hl.split(",").map(x => x.trim()).filter(Boolean)) {
+            assert.ok(cats.has(entry.toLowerCase()), `${page.template}: highlight "${entry}" ist keine Kategorie von ${tile.bindings.category}`);
         }
     }
     for (const { page, tile } of tiles()) {
@@ -528,6 +552,16 @@ test("Hervorhebung trifft Konten des Modells, Top N lässt mindestens zwei Kateg
         const { table } = run(page, tile);
         const cats = new Set(table.rows.map(r => r[colIdx(table, tile.bindings.category.replace(/'/g, ""))])).size;
         assert.ok(n + 1 < cats, `${page.template}: topN ${n} bei ${cats} Kategorien ergibt keine Rest-Zeile`);
+    }
+});
+
+test("P&L in Mio./Tsd.: Dezimalen stehen in der Kachel, nicht aus der Vorlage (T01D setzt beim Anwenden decimals 0)", () => {
+    for (const { page, tile } of tiles()) {
+        const n = tile.visual === "pnl" ? tile.objects?.numbers : null;
+        if (!n || !["k", "m", "b"].includes(n.scaling)) { continue; }
+        assert.ok(Number.isInteger(n.decimals) && n.decimals >= 1, `${page.template}: numbers.decimals ${n.decimals} bei scaling ${n.scaling} (Monatswerte würden 0 oder 1)`);
+        const c = tile.objects.columns ?? {};
+        if (c.template) { assert.equal(c.templateApplied, c.template, `${page.template}: ohne templateApplied wendet das Visual die Vorlage neu an und setzt die Dezimalen zurück`); }
     }
 });
 

@@ -166,6 +166,15 @@ Ein Klick auf eine Karte filtert die Hauptkachel (Test: Querfilter je Kanal, Sum
   `.kitchen`), `dwg lint` und `dwg check` ohne neue Befunde, `showcase-e2e.mjs` für die zehn Seiten ohne Befund und im
   Bild geprüft. Bericht noch nicht neu erzeugt, nicht in Power BI Desktop geprüft.
 
+- 29.11.2026 (ChartKitchen 1.60, P&L 1.10, Kitchen 9a6248f): neue Vorlagen-Schalter aus dem Katalog in den Kacheln
+  (C02 Pfeil und Anteil, Rest-Zeile nach Rang, kursiv; C13 ΔØ an der Nulllinie; C14 bis C16 „Ellipse um“; C18, C24
+  gemeinsame Achsen; C23 Δ X in Hervorhebungsfarbe; C24 Gesamtblase vorn; C25 kursive Rest-Zahlen; alle P&L-Vorlagen
+  `reportMonth`, FC-Vorlagen `minuend`; 11A `treeFill`). C14 hebt „Praha Premium 13°“ mit Ellipse um das Δ hervor,
+  11A „ROI@2026“ mit Ring. Dezimalen der P&L-Kacheln stehen weiter in der Kachel (T01D setzt beim Anwenden 0; der
+  Test wacht darüber). `showcase-spec.mjs` 23/23 (mit `.kitchen`), `templates/test/unit.mjs` 31/31, `npm test` grün,
+  `npm run test:showcase` 48/48 ohne Befund, Bericht per `dwg pbip pages` neu, `dwg validate` 47 Seiten schemagültig.
+  Nicht in Power BI Desktop geprüft (der Desktop-Termin vom 29.11. lief auf dem Bericht von main mit getauschten Paketen).
+
 ## Befunde
 
 1. **Kostenzeilen grün bei Überschreitung (Datenkonvention, nicht das Visual), behoben.** `gen_showcase.py` setzte
