@@ -1,6 +1,7 @@
 // Prüft *.Report-Ordner gegen die offiziellen PBIR-Schemas (Spiegel auf GitHub:
 // microsoft/json-schemas) und auf Querbezüge: Seitenreihenfolge, eingetragene Custom
-// Visuals, Felder gegen das TMDL-Modell.
+// Visuals, Felder gegen das TMDL-Modell, Bericht-Measures (definition/reportExtensions.json, Schema reportExtension
+// 1.0.0 unter pbip/schemas) gegen Modell und Bindungen.
 //
 //   node pbip/test/validate.mjs ["dwg Spike.Report" …]   (Standard: dwg Spike, DWG GuV + Demo-Report als Gegenprobe)
 import Ajv from "ajv";
@@ -73,6 +74,27 @@ async function checkReport(reportDir) {
     const registered = new Set((report.resourcePackages ?? []).filter(p => p.type === "CustomVisual").map(p => p.name));
     const publicVisuals = new Set(report.publicCustomVisuals ?? []);
     const model = readModel(modelDirOf(reportDir));
+    // Bericht-Measures: Tabelle muss es im Modell geben, Name weder im Modell noch doppelt, Verweise auflösbar
+    const extFile = path.join(reportDir, "definition", "reportExtensions.json");
+    const ext = fs.existsSync(extFile) ? JSON.parse(fs.readFileSync(extFile, "utf8")) : null;
+    const extMeasures = new Map();
+    const modelMeasures = new Set([...model.tables.values()].flatMap(t => [...t.measures]));
+    if (ext && !(ext.entities ?? []).some(e => e.measures?.length)) { problems.push("reportExtensions.json ohne Measures (Power BI Desktop scheitert beim Laden, Datei löschen)"); }
+    for (const e of ext?.entities ?? []) {
+        if (!model.tables.has(e.name)) { problems.push(`reportExtensions.json: Tabelle '${e.name}' fehlt im Modell`); }
+        for (const m of e.measures ?? []) {
+            if (modelMeasures.has(m.name) || [...extMeasures.keys()].some(k => k.endsWith(`|${m.name}`))) {
+                problems.push(`reportExtensions.json: Measure „${m.name}“ ist nicht eindeutig (Modell oder Bericht)`);
+            }
+            extMeasures.set(`${e.name}|${m.name}`, m);
+        }
+    }
+    for (const [key, m] of extMeasures) {
+        for (const r of m.references?.measures ?? []) {
+            const ok = r.schema ? extMeasures.has(`${r.entity}|${r.name}`) : model.tables.get(r.entity)?.measures.has(r.name);
+            if (!ok) { problems.push(`reportExtensions.json: ${key.replace("|", "/")} verweist auf ${r.schema ? "Bericht-" : ""}Measure '${r.entity}'[${r.name}], das es nicht gibt`); }
+        }
+    }
     let visuals = 0;
     for (const f of walk(pagesDir).filter(f => f.endsWith("visual.json"))) {
         const v = JSON.parse(fs.readFileSync(f, "utf8")).visual;
@@ -91,6 +113,12 @@ async function checkReport(reportDir) {
                 if (!node) { continue; }
                 const f2 = p.field[node];
                 const entity = f2.Expression?.SourceRef?.Entity;
+                if (f2.Expression?.SourceRef?.Schema === "extension") {
+                    if (node !== "Measure" || !extMeasures.has(`${entity}|${f2.Property}`)) {
+                        problems.push(`${path.relative(reportDir, f)} (${role}): Bericht-Measure '${entity}'[${f2.Property}] fehlt in reportExtensions.json`);
+                    }
+                    continue;
+                }
                 try { resolveField(model, `'${entity}'[${f2.Property}]`, node === "Measure" ? "Measure" : "Grouping"); }
                 catch (e) { problems.push(`${path.relative(reportDir, f)} (${role}): ${e.message}`); }
             }

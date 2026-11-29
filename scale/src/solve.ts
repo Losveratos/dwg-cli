@@ -248,6 +248,10 @@ function fitOf(m: ScaleMember, opts: SolveOptions): Fit | null {
             // Δ fest: gemessener Maßstab; zählt in P&L mit (eine Skala für beide), in ChartKitchen nur ohne Basis
             sNowV = v.len / v.span;
             if (pnl || !b) { reachV = sNowV; }
+        } else if (pnl && (m.var?.path === "reduced" || (m.var?.zoom != null && m.var.zoom > 1))) {
+            // P&L zeigt das Δ mit Lupe („ΔPY ×5“): es folgt dem Wertmaßstab mal Lupe und ist keine eigene Schranke;
+            // ein fixedVarMax kostete in der schmalen Δ-Spalte Beschriftungsraum für die Phantomzahl und drückte über
+            // „die kleinere Skala gilt für beide“ den Maßstab der ganzen Gruppe (Waagrecht: s fiel auf ein Drittel)
         } else if (pnl) {
             const M1 = absMax(v1);
             const fromV = Math.max(pos(prev?.fixedVarMax), M1);
@@ -409,9 +413,12 @@ export function checkGroup(members: ScaleMember[], s: number | null | { s: numbe
                 text: `Skala nicht gleich: Panel-Pfad „${pathOf(m)}“ statt „${path}“ wie in der Gruppe` });
         }
     }
+    // Lupen ebenfalls je Visual (ChartKitchen-Lupe und P&L-Δ-Vergrößerung sind verschiedene Mechanismen)
     const withZoom = members.filter(m => m.var?.zoom != null);
-    const zoom = majority(withZoom.map(m => m.var!.zoom));
+    const zoomByVisual = new Map<string, number | null | undefined>();
+    for (const v of new Set(withZoom.map(m => m.visual))) { zoomByVisual.set(v, majority(withZoom.filter(m => m.visual === v).map(m => m.var!.zoom))); }
     for (const m of withZoom) {
+        const zoom = zoomByVisual.get(m.visual);
         if (m.var!.zoom !== zoom) {
             problems.push({ case: 6, tile: m.id, axis: "var",
                 text: `Lupe ungleich: ×${String(m.var!.zoom).replace(".", ",")} statt ×${String(zoom).replace(".", ",")} wie in der Gruppe (die Lupe folgt der Länge des Δ-Panels, nicht dem Maßstab)` });

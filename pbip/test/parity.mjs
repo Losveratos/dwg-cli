@@ -14,12 +14,13 @@
 //   node pbip/test/parity.mjs [--report <*.Report>] [--only T03A,C12] [--app]
 //   --app: dieselben Prüfungen unter App-Bedingungen (Spec statt PBIP), muss immer grün sein.
 import fs from "node:fs";
-import http from "node:http";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createEngine } from "../../app/test/minidax.mjs";
 import { readModel } from "../lib/tmdl.mjs";
-import { modelDirOf, VISUAL_KINDS } from "../lib/report.mjs";
+import { modelDirOf } from "../lib/report.mjs";
+import { reportJobs } from "../lib/jobs.mjs";
+import { openHarness, markElement } from "../lib/harness.mjs";
 import { tileFormats } from "../../app/lib/app.mjs";
 import { applyNotation } from "../../notation/lib/apply.mjs";
 import { loadCatalog } from "../../templates/lib/catalog.mjs";
@@ -36,59 +37,11 @@ const OUT = path.join(HERE, "out", APP_MODE ? "parity-app" : "parity");
 fs.rmSync(OUT, { recursive: true, force: true });
 fs.mkdirSync(OUT, { recursive: true });
 
-const { daxQuery, ROLES } = await import(pathToFileURL(path.join(DWG, "visuals", "dist", "dwg-visuals.js")).href);
+const { daxQuery, ROLES, readScale, tileAxes } = await import(pathToFileURL(path.join(DWG, "visuals", "dist", "dwg-visuals.js")).href);
 const { model: data } = await import(pathToFileURL(path.join(DWG, "app", "test", "datasets", "showcase.mjs")).href);
 const engine = createEngine(data);
 const readJson = f => JSON.parse(fs.readFileSync(f, "utf8"));
 const model = readModel(modelDirOf(REPORT));
-const kindOf = type => Object.entries(VISUAL_KINDS).find(([, prefix]) => type.startsWith(prefix))?.[0];
-const ref = f => `'${f.Expression.SourceRef.Entity.replace(/'/g, "''")}'[${f.Property}]`;
-
-/** PBIR-Literal → JS-Wert ('text' → text, 2D → 2, 5L → 5, true → true) */
-function literal(v) {
-    if (v === "null") { return null; }
-    if (v === "true" || v === "false") { return v === "true"; }
-    if (/^'.*'$/s.test(v)) { return v.slice(1, -1).replace(/''/g, "'"); }
-    const m = /^(-?\d+(?:\.\d+)?)[DLM]?$/.exec(v);
-    return m ? Number(m[1]) : v;
-}
-const exprValue = p => p?.expr?.Literal ? literal(p.expr.Literal.Value) : p?.solid?.color?.expr?.Literal ? literal(p.solid.color.expr.Literal.Value) : undefined;
-function plainObjects(objs = {}) {
-    const out = {};
-    for (const [o, arr] of Object.entries(objs)) {
-        out[o] = {};
-        for (const [k, v] of Object.entries(arr[0]?.properties ?? {})) { const x = exprValue(v); if (x !== undefined) { out[o][k] = x; } }
-    }
-    return out;
-}
-/** Kategorischer Filter (In) → { column, values } */
-function inFilter(f) {
-    const cond = f?.Where?.[0]?.Condition?.In;
-    if (!cond) { return null; }
-    const ent = Object.fromEntries((f.From ?? []).map(x => [x.Name, x.Entity]));
-    const c = cond.Expressions[0].Column;
-    return { column: `'${ent[c.Expression.SourceRef.Source]}'[${c.Property}]`, values: cond.Values.map(v => literal(v[0].Literal.Value)) };
-}
-
-// Innenabstand und Rahmen des Visual-Containers: Visual > benutzerdefiniertes Theme > Basis-Theme
-const rj = readJson(path.join(REPORT, "definition", "report.json"));
-const themeFiles = [rj.themeCollection?.baseTheme, rj.themeCollection?.customTheme].filter(Boolean).map(t => {
-    const pkg = rj.resourcePackages.find(p => p.type === t.type);
-    const item = pkg?.items.find(i => i.name === t.name || i.name === `${t.name}.json`);
-    return item ? readJson(path.join(REPORT, "StaticResources", pkg.name, item.path)) : {};
-});
-function containerBox(vco = {}) {
-    const pick = key => {
-        let v = null;
-        for (const th of themeFiles) { const x = th.visualStyles?.["*"]?.["*"]?.[key]?.[0]; if (x) { v = { ...v, ...x }; } }
-        const own = vco[key]?.[0]?.properties;
-        if (own) { v = { ...v, ...Object.fromEntries(Object.entries(own).map(([k, x]) => [k, exprValue(x)])) }; }
-        return v ?? {};
-    };
-    const pad = pick("padding"), border = pick("border");
-    const bw = border.show ? (border.width ?? 1) : 0;
-    return { l: (pad.left ?? 0) + bw, r: (pad.right ?? 0) + bw, t: (pad.top ?? 0) + bw, b: (pad.bottom ?? 0) + bw };
-}
 
 // ---------------------------------------------------------------- Kacheln einsammeln
 const jobs = [];
@@ -110,96 +63,17 @@ if (APP_MODE) {
         }
     }
 } else {
-    const pagesDir = path.join(REPORT, "definition", "pages");
-    for (const id of readJson(path.join(pagesDir, "pages.json")).pageOrder) {
-        const pj = readJson(path.join(pagesDir, id, "page.json"));
-        const template = pj.displayName.split(" ")[0];
-        if (ONLY && !ONLY.has(template)) { continue; }
-        const visuals = fs.readdirSync(path.join(pagesDir, id, "visuals")).map(v => readJson(path.join(pagesDir, id, "visuals", v, "visual.json")));
-        const pageFilters = (pj.filterConfig?.filters ?? []).map(f => inFilter(f.filter)).filter(Boolean);
-        const slicerFilters = visuals.filter(v => v.visual.visualType === "slicer")
-            .map(v => inFilter(v.visual.objects?.general?.[0]?.properties?.filter?.filter)).filter(Boolean);
-        for (const v of visuals) {
-            const kind = kindOf(v.visual.visualType);
-            if (!kind) { continue; }
-            const bindings = {}, displayNames = {}, formats = {}, sortBy = {};
-            let showAll = false;
-            for (const [role, st] of Object.entries(v.visual.query.queryState)) {
-                const act = st.projections.filter(p => p.active);
-                const used = st.projections.length > 1 && act.length ? act : st.projections;
-                showAll ||= Boolean(st.showAll);
-                const refs = [];
-                for (const p of used) {
-                    if (p.field.Measure) {
-                        const m = p.field.Measure;
-                        refs.push(ref(m));
-                        displayNames[`[${role}]`] = p.displayName ?? m.Property;
-                        const fmt = model.tables.get(m.Expression.SourceRef.Entity)?.formats.get(m.Property);
-                        if (fmt) { formats[`[${role}]`] = fmt; }
-                    } else {
-                        const c = p.field.Column;
-                        refs.push(ref(c));
-                        if (p.displayName) { displayNames[ref(c)] = p.displayName; }
-                        const sb = model.tables.get(c.Expression.SourceRef.Entity)?.columns.get(c.Property)?.sortBy;
-                        if (sb) { sortBy[ref(c)] = `'${c.Expression.SourceRef.Entity}'[${sb}]`; }
-                    }
-                }
-                bindings[role] = refs.length === 1 ? refs[0] : refs;
-            }
-            const visualFilters = (v.filterConfig?.filters ?? []).map(f => inFilter(f.filter)).filter(Boolean);
-            const q = daxQuery(kind, bindings, { filters: [...slicerFilters, ...pageFilters, ...visualFilters], sortBy, showItemsWithNoData: showAll });
-            const box = containerBox(v.visual.visualContainerObjects);
-            const levels = (v.visual.query.queryState.levels?.projections ?? []).map(p => ref(p.field.Column));
-            jobs.push({ page: template, tile: v.name, visual: kind, table: engine.query(q.query), bindings: q.bindings,
-                objects: plainObjects(v.visual.objects), displayNames: { ...q.displayNames, ...displayNames }, formats,
-                levels, roles: Object.keys(bindings),
-                width: v.position.width - box.l - box.r, height: v.position.height - box.t - box.b });
-        }
-    }
+    // Bericht-Measures der Skala (reportExtensions.json) rechnet reportJobs nach: f · R im Startkontext
+    jobs.push(...reportJobs(REPORT, { model, engine, daxQuery, only: ONLY }));
 }
 
 // ---------------------------------------------------------------- im Browser rendern
-fs.writeFileSync(path.join(OUT, "index.html"), `<!doctype html><html lang="de"><head><meta charset="utf-8">
-<style>body{margin:0;font-family:"Segoe UI",system-ui,sans-serif;background:#fff}.v{position:relative;margin:0 0 8px}</style></head>
-<body><div id="root"></div><script type="module">
-import { mountVisual } from "/visuals/dist/dwg-visuals.js";
-const jobs = await (await fetch("/pbip/test/out/${path.basename(OUT)}/jobs.json")).json();
-for (const j of jobs) {
-  const el = document.createElement("div");
-  el.className = "v"; el.dataset.key = j.page + "/" + j.tile;
-  el.style.width = j.width + "px"; el.style.height = j.height + "px";
-  document.getElementById("root").appendChild(el);
-  await new Promise(res => { mountVisual(el, { visual: j.visual, table: j.table, bindings: j.bindings, objects: j.objects,
-    displayNames: j.displayNames, formats: j.formats, onRendered: res, onError: e => { el.dataset.error = String(e); res(); } }); });
-}
-document.body.dataset.ready = "1";
-</script></body></html>`);
 fs.writeFileSync(path.join(OUT, "jobs.json"), JSON.stringify(jobs));
-
-const TYPES = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".map": "application/json" };
-const server = http.createServer((req, res) => {
-    const p = path.join(DWG, decodeURIComponent(new URL(req.url, "http://x").pathname));
-    if (!p.startsWith(DWG) || !fs.existsSync(p) || fs.statSync(p).isDirectory()) { res.writeHead(404).end(); return; }
-    res.writeHead(200, { "content-type": TYPES[path.extname(p)] ?? "application/octet-stream" });
-    fs.createReadStream(p).pipe(res);
-});
-await new Promise(r => server.listen(0, r));
-const { chromium } = await import("playwright");
-const browser = await chromium.launch();
-const page = await browser.newPage({ viewport: { width: 1920, height: 1200 } });
-const errors = [];
-page.on("pageerror", e => errors.push(e.message));
-await page.goto(`http://localhost:${server.address().port}/pbip/test/out/${path.basename(OUT)}/index.html`);
-await page.waitForSelector("body[data-ready='1']", { timeout: 180000 });
-await page.waitForTimeout(500);
-const seen = await page.$$eval("div.v", els => els.map(el => ({
-    key: el.dataset.key, error: el.dataset.error ?? null,
-    texts: [...el.querySelectorAll("text, div, span, td, th")].filter(n => !n.children.length).map(n => n.textContent.trim()).filter(Boolean),
-    scaleMag: el.querySelectorAll("[data-pnl='scale-mag']").length,
-})));
-await page.screenshot({ path: path.join(OUT, "alle.png"), fullPage: true });
-await browser.close();
-server.close();
+const harness = await openHarness();
+const seen = await harness.render(jobs);
+await harness.screenshot(path.join(OUT, "alle.png"));
+const errors = harness.errors;
+await harness.close();
 
 // ---------------------------------------------------------------- Prüfungen je Befund
 const byKey = new Map(seen.map(s => [s.key, s]));
@@ -260,6 +134,28 @@ for (const job of jobs) {
     });
     const flat = s.texts.find(t => /^[+−-]?\d{4,}([.,]\d+)?\s?%?$/.test(t) && !/^(19|20)\d\d$/.test(t) && !groupVals.has(t));
     if (flat) { fail(job, `Zahl ohne Tausendertrennzeichen „${flat}“ (Formatstring des Measures fehlt?)`); }
+}
+// Befund 5 (Paket 2.5b): Kacheln mit Bericht-Measure der Skala (scaleMax) zeichnen je Gruppe gleiche px je Einheit,
+// höchstens 1 px über die Basis-Achse, wo der Snapshot konvergiert ist (sonst stehen Fall 5/6 in der Begleitdatei)
+const scaleGroups = new Map();
+for (const job of jobs) {
+    const sm = job.scale?.scaleMax;
+    if (!sm?.note?.converged) { continue; }
+    const axis = tileAxes(readScale({ querySelectorAll: () => (byKey.get(`${job.page}/${job.tile}`)?.marks ?? []).map(markElement) })).base;
+    const key = `${sm.note.page}|${sm.note.group}`;
+    if (!scaleGroups.has(key)) { scaleGroups.set(key, []); }
+    scaleGroups.get(key).push({ job, axis, note: sm.note });
+}
+for (const list of scaleGroups.values()) {
+    const ok = list.filter(m => m.axis?.len > 0 && m.axis.max - (m.axis.min ?? 0) > 0);
+    for (const m of list.filter(x => !ok.includes(x))) { fail(m.job, `Skala ${m.note.group}: keine Skalenmarke (K3) zum Nachmessen`); }
+    if (ok.length < 2) { continue; }
+    const sOf = m => m.axis.len / (m.axis.max - (m.axis.min ?? 0));
+    const s = Math.min(...ok.map(sOf));
+    for (const m of ok) {
+        const dev = (sOf(m) - s) * (m.axis.max - (m.axis.min ?? 0));
+        if (dev > 1) { fail(m.job, `Skala ${m.note.group} (${m.note.tile}): ${dev.toFixed(1)} px über die Achse neben der Gruppe (Bericht-Measure scaleMax)`); }
+    }
 }
 fs.writeFileSync(path.join(OUT, "texts.json"), JSON.stringify(seen, null, 1));
 for (const e of errors) { failures.push(`Seitenfehler: ${e}`); }

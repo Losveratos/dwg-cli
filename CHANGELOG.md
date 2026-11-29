@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- **Shared scale per unit in Power BI (notation package 2.5b, 29.11.2026).** `dwg scale snapshot --spec <file>
+  [--report <X.Report>]` renders the tiles of every scale group in the parity harness the way Power BI hands them to
+  the visual (throwaway report from the spec, container viewport, start context from slicer defaults, page and tile
+  filters), measures them (K3) and runs the solver loop up to four measurements, injecting through the new roles
+  `scaleMax`/`scaleVarMax` (K1) like Power BI. It writes `<spec>.scale.json` with a factor per tile on the group's
+  reference value R (largest single value of the value roles in the group's queries) and the remaining findings (case
+  5/6). `dwg pbip pages` picks the file up next to a notation spec (`--scale`, `--no-scale`), writes one report measure
+  per tile and role to `definition/reportExtensions.json` (`IF ( NOT ISBLANK ( <first value measure> ), f * R )`, R via
+  `ALLSELECTED` over all category and sort columns of the group, so the scale follows slicers) and binds it with
+  `Schema: "extension"`; `fixedMin` stays a static object. Stale snapshots (tile fingerprint changed) are not bound.
+  `dwg validate` checks report measures against the vendored reportExtension 1.0.0 schema and the model. The parity
+  harness is shared (`pbip/lib/jobs.mjs`, `pbip/lib/harness.mjs`), recomputes scale report measures and checks equal px
+  per unit (finding 5). Example spec: "Negative Werte" equal after two measurements, the other groups equal on the
+  base axis but with case 6 from the visuals. The solver no longer injects `fixedVarMax` into a P&L tile whose variance
+  is magnified (path `reduced`): its phantom labels shrank the whole group to a third. Path and lens are compared per
+  visual. Not yet checked in Power BI Desktop. Tests: `pbip/test/scale.mjs`, `pbip/test/scale-run.mjs`.
 - **Page-wide scale in the app (notation package 2.5a, 29.11.2026).** Tiles of a scale group (`tiles[].scale` from
   `applyNotation`, only for notation specs) share one scale per unit at runtime: `app/templates/dwg-scale.ts`
   (`ScaleCoordinator`) collects the scale marks (K3) after each render, measurement 1 is hidden (at most 1.5 s), then

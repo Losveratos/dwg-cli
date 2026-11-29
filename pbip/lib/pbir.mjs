@@ -82,8 +82,9 @@ export function objects(spec = {}) {
     return out;
 }
 
+/** Feld im Format von queryState und Filtern; Bericht-Measures (reportExtensions.json) mit `Schema: "extension"` */
 export function fieldExpr(f) {
-    return { [f.node]: { Expression: { SourceRef: { Entity: f.table } }, Property: f.name } };
+    return { [f.node]: { Expression: { SourceRef: f.schema ? { Schema: f.schema, Entity: f.table } : { Entity: f.table } }, Property: f.name } };
 }
 
 /**

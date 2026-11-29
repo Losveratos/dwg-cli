@@ -591,22 +591,37 @@ Weitere Regeln:
   zeichnet ChartKitchen das Δ nicht im Basismaßstab, obwohl der Pfad `same` heißt (1,6 bis 5,4 px); ein sehr flaches
   Basis-Panel fällt auf den Pfad `share` zurück (Δ mit eigenem Maßstab). Beides ist für den Kitchen-Backlog notiert.
 
-**Power BI (Paket 2.5b).** Custom Visuals sehen einander nicht, also statisch:
-- `ck scale snapshot --spec <datei> --model <M> --data <export>` rendert jede Seite im Harness von
-  `pbip/test/parity.mjs` (Mini-DAX auf exportierten Daten, **Viewport wie Power BI**: Container minus 16/14/16/16 px,
-  `parity.mjs:9-10`; in der App sind es 8 px plus 1 px Rand, px je Einheit sind also nur innerhalb eines Ziels gleich)
-  und misst wie in 4.3. Ergebnis: Begleitdatei `<spec>.scale.json` (`{ stand, viewport, kontexte, tiles: { id:
-  { fixedMax, fixedVarMax } } }`); `pbip pages` liest sie und setzt die Objekte, `applyNotation` bleibt rein.
-- Kontexte: v1 verspricht die Gleichheit nur für `dir = v` und additive, nichtnegative Kennzahlen. Gemessen wird über
-  jeden Einzelwert von Slicern mit Einfachauswahl, für Slicer mit Mehrfachauswahl über „alle“ (bei additiven Kennzahlen
-  die obere Schranke jeder Teilauswahl), und über die Startauswahl; je Kachel gilt der größte nötige Wert. Mehrere
-  Einfach-Slicer ergeben das Produkt der Kontexte (Jahr × Szenario); über 50 Kontexte bricht der Snapshot mit Hinweis ab.
-- Nicht abgedeckt: Filterbereich und Kreuzfilter zwischen Visuals in Power BI, nicht additive Kennzahlen,
-  Richtung `h`. Dort Fußnote „Skala gemeinsam, ohne Gewähr bei weiteren Filtern“.
-- Fußnote je Kachel (`ibcsTitle.footer`, `titleBlock.footer`, nur wenn kein expliziter `footer` steht, sonst angehängt):
-  „Skala gemeinsam je Einheit, statisch, Stand 27.11.2026“. Gleiche Fußnotenzeilen in der Gruppe halten die Plothöhe
-  gleich.
-- `ck check --max-age 30d` warnt, wenn der Snapshot älter ist. Mit Kitchen-Punkt K1 wird der Snapshot zum Rückfall.
+**Power BI (Paket 2.5b).** Custom Visuals sehen einander nicht. Mit den Rollen `scaleMax` und `scaleVarMax`
+(Kitchen-Punkt K1, ChartKitchen 1.60, P&L 1.10) folgt die Skala trotzdem den Slicern: jede Kachel einer Gruppe bekommt
+ein Bericht-Measure `f_k · R_G`, die Faktoren f_k misst ein Snapshot.
+- `dwg scale snapshot --spec <datei> [--report <X.Report>]` erzeugt aus der Spec einen Wegwerf-Bericht (oder nimmt
+  den angegebenen) und rendert die Kacheln jeder Gruppe im Harness von `pbip/test/parity.mjs` (`pbip/lib/jobs.mjs`,
+  `pbip/lib/harness.mjs`): Mini-DAX, Viewport des Visual-Containers, Startkontext aus Slicer-Startauswahl, Seiten- und
+  Kachelfiltern. Ablauf wie in 4.3: Messung 1, solveGroup, Injektion, nachmessen, checkGroup, Nachführung bis
+  MAX_MEASURES. Injiziert wird wie in Power BI über die Rollen (eine Spalte der Abfrage, leer wo das Schutz-Measure
+  leer ist), `fixedMin` als Objekt. Auch die Kachel, die den Maßstab vorgibt, bekommt ihr Datenmaximum, damit sie in
+  Power BI wie die anderen R folgt.
+- Begleitdatei `<spec>.scale.json`: je Gruppe Zielmaßstab s, Bezugsgröße R (größter Einzelwert der Wert-Rollen in den
+  Abfragen der Gruppe im Startkontext), Zahl der Messungen und Befunde Fall 5/6; je Kachel wirksames Maximum (injiziert,
+  sonst gemessen), Faktor f = Maximum / R, ggf. Δ-Faktor, statische Objekte (`fixedMin`), Restabweichung in px und
+  ein Fingerabdruck. `pbip pages` nimmt sie, wenn sie neben einer Notations-Spec liegt (`--scale`, `--no-scale`).
+- `pbip pages` schreibt je Kachel `Skala max (<Seite>, <Kachel>)` und ggf. `Skala Δ max (…)` nach
+  `definition/reportExtensions.json` (Schema reportExtension 1.0.0, Bericht-Measures, kein Eingriff ins Modell) und
+  bindet sie mit `SourceRef { Schema: "extension" }`. DAX: `IF ( NOT ISBLANK ( <erstes Wert-Measure> ), f_k * _r )`,
+  `_r` = MAX über einen Term je Kachel der Gruppe: `CALCULATE ( MAXX ( SUMMARIZE ( <Faktentabelle>, <Spalten mit
+  Sortierspalten> ), <größtes Wert-Measure> ), ALLSELECTED ( <Spalten aller Kacheln der Gruppe> ), <Filter der
+  Kachel>, REMOVEFILTERS ( <Filterspalten anderer Kacheln> ) )`. Ändert sich eine Kachel der Gruppe (Fingerabdruck),
+  bindet `pbip pages` die Gruppe nicht und meldet einen veralteten Snapshot.
+- Gleichheit gilt exakt im Startkontext und, solange die Maxima der Kacheln mit R wandern, auch nach Slicern
+  (additive Kennzahlen gleicher Struktur). Nicht abgedeckt: Kreuzfilter zwischen Visuals, Kennzahlen, deren Maximum
+  nicht mit R wandert (Quoten, Vorzeichenwechsel), eine Rolle für das Minimum (`fixedMin` bleibt statisch).
+- Paritätstest: Bericht-Measures mit Annotation `dwg.scale` rechnet der Harness nach (f · R aus den Termen), Befund 5
+  prüft ≤ 1 px je konvergierter Gruppe. Beispiel-Spec (29.11.2026): „Negative Werte“ gleich nach zwei Messungen; die
+  übrigen Gruppen haben eine gleiche Basis, aber Fall 6 aus den Visuals (Δ-Lupe springt, schmales Δ-Panel in Balken,
+  Lupe ungleich). Auf „Waagrecht“ stauchte eine P&L-Δ-Injektion den Gruppenmaßstab auf ein Drittel: zeigt P&L das Δ mit
+  Lupe (Pfad `reduced`), injiziert `solveGroup` seither kein `fixedVarMax` und zählt die Δ-Spalte nicht als Schranke
+  (1,585 → 1,777 px je Mio. in der App). Pfad und Lupe vergleicht `checkGroup` nur innerhalb eines Visuals.
+- Noch offen: Fußnote „Skala gemeinsam je Einheit, Stand …“ (2.6) und `check --max-age`; DAX in Desktop gegenprüfen.
 
 ### 4.5 Grenzfälle
 

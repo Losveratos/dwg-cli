@@ -240,6 +240,16 @@ await test("P&L-Δ begrenzt den Maßstab: fixedVarMax hält die Δ-Spalte im Gru
     assert.ok(Number(r.log.at(-1).objects.p2.numbers.fixedVarMax) >= 10);
 });
 
+await test("P&L-Δ mit Lupe (Pfad reduced): kein fixedVarMax, die Δ-Spalte begrenzt den Maßstab nicht", () => {
+    const sol = solveGroup([
+        { id: "p", visual: "pnl", base: M("base", 0, 100, 200, { dir: "h" }), var: M("var", -4, 4, 40, { dir: "h", path: "reduced", zoom: 5 }), fixed: false },
+        { id: "q", visual: "pnl", base: M("base", 0, 50, 200, { dir: "h" }), fixed: false },
+    ]);
+    close(sol.s, 2);
+    assert.equal(sol.tiles.p.fixedVarMax, null);
+    close(sol.tiles.q.fixedMax, 100);
+});
+
 await test("feste P&L-Kachel mit Δ [-10, 50]: gemessener Maßstab, keine Symmetrie-Formel", () => {
     const fest = { id: "fest", visual: "pnl", base: M("base", 0, 100, 100), var: M("var", -10, 50, 60), fixed: true };
     const frei = { id: "frei", visual: "pnl", base: M("base", 0, 100, 200), var: M("var", -20, 20, 80), fixed: false };

@@ -4,12 +4,14 @@
 // Einstieg normalerweise über `node dwg.mjs pbip …`, direkt geht auch:
 //   node pbip/dwg-pbip.mjs new      --out "dwg Spike.Report" --name "dwg Spike" --model "<X>.SemanticModel" --template "<Y>.Report"
 //   node pbip/dwg-pbip.mjs register --report "dwg Spike.Report" --pbiviz <datei.pbiviz> [--pbiviz …]
-//   node pbip/dwg-pbip.mjs pages    --report "dwg Spike.Report" --spec specs/spike.json
+//   node pbip/dwg-pbip.mjs pages    --report "dwg Spike.Report" --spec specs/spike.json [--scale <spec>.scale.json | --no-scale]
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { readSpec } from "../templates/lib/readspec.mjs";
 import { newReport, registerVisual, addPages, modelDirOf } from "./lib/report.mjs";
+import { readScaleFile, scaleFileOf } from "./lib/scale.mjs";
+import { isNotationSpec } from "../notation/lib/source.mjs";
 
 function args(argv) {
     const out = { _: [] };
@@ -32,7 +34,9 @@ const HELP = `dwg pbip · App-Spec → Power-BI-Projekt (PBIR)
 
   new       --out <X.Report> --name <Anzeigename> --model <Y.SemanticModel> --template <Z.Report>
   register  --report <X.Report> --pbiviz <datei.pbiviz> [--pbiviz …]
-  pages     --report <X.Report> --spec <app-spec.json>
+  pages     --report <X.Report> --spec <app-spec.json> [--scale <datei> | --no-scale]
+            Liegt <spec>.scale.json neben der Spec (dwg scale snapshot), bekommt jede Kachel einer Skalengruppe ein
+            Bericht-Measure für die Rolle scaleMax (und scaleVarMax), nur bei Specs mit Notation
 `;
 
 export function main(argv) {
@@ -47,9 +51,15 @@ export function main(argv) {
             console.log(`${r.replaced ? "aktualisiert" : "eingetragen"}: ${r.displayName} ${r.version} (${r.guid})`);
         }
     } else if (cmd === "pages") {
-        const spec = readSpec(need(a, "spec"));
-        const { created, warnings } = addPages(need(a, "report"), spec);
+        const specFile = need(a, "spec");
+        const spec = readSpec(specFile);
+        if (a.scale === true) { throw new Error("--scale braucht eine Datei."); }
+        const auto = scaleFileOf(specFile);
+        const scaleFile = a["no-scale"] ? null : a.scale ?? (isNotationSpec(spec) && fs.existsSync(auto) ? auto : null);
+        const scale = scaleFile ? readScaleFile(scaleFile) : null;
+        const { created, warnings, scaleMeasures } = addPages(need(a, "report"), spec, { scale });
         for (const p of created) { console.log(`Seite „${p.name}“: ${p.tiles} Kacheln (${p.id})`); }
+        if (scale) { console.log(`Skala: ${scaleMeasures} Bericht-Measures aus ${path.basename(scaleFile)} (Stand ${scale.stand})`); }
         for (const w of warnings) { console.log(`Hinweis: ${w}`); }
     } else {
         console.log(HELP);

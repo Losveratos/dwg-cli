@@ -7,6 +7,8 @@
 //   node dwg.mjs app page --app <Rayfin-App> --spec <app-spec.json> --connector <name> [--model <Y.SemanticModel>]
 //   node dwg.mjs pbip new|register|pages …                         Power-BI-Projekt (siehe dwg pbip)
 //   node dwg.mjs validate [<X.Report> …]                           PBIR gegen die offiziellen Schemas prüfen
+//   node dwg.mjs scale snapshot --spec <app-spec.json> [--report <X.Report>] [--model <Y.SemanticModel>] [--out <datei>]
+//                                                                  gemeinsame Skala je Einheit für Power BI messen
 //   node dwg.mjs lint --spec <app-spec.json> [--json] [--strict]     Raster und Barrierefreiheit prüfen
 //   node dwg.mjs check --spec <app-spec.json> [--model <X.SemanticModel>] [--report <X.Report>] [--app <Rayfin-App>]
 //                      [--notation] [--data <pfad>] [--json] [--strict] [--fix] [--only CODE,…]   Spec ohne App und Bericht prüfen
@@ -27,6 +29,7 @@ import { importMockup } from "./mockup/lib/import.mjs";
 import { findTemplate, formatList, formatTemplate, loadCatalog } from "./templates/lib/catalog.mjs";
 import { addTile, formatResult } from "./templates/lib/tile.mjs";
 import { readSpec } from "./templates/lib/readspec.mjs";
+import { snapshot, DEFAULTS as SNAPSHOT_DEFAULTS } from "./pbip/lib/snapshot.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -42,6 +45,15 @@ const HELP = `dwg · eine App-Spec für Fabric App und Power BI
                                          mit --model auch fabscan.json (Konnektor → Modell für fabscan)
   pbip new|register|pages …              Power-BI-Projekt erzeugen (dwg pbip ohne Argumente: Hilfe)
   validate [<X.Report> …]                PBIR gegen die offiziellen Schemas prüfen
+  scale snapshot --spec <datei> [--report <X.Report>] [--model <Y.SemanticModel>] [--template <Z.Report>]
+                 [--data <datensatz.mjs>] [--out <datei>] [--json] [--strict]
+                                         Gemeinsame Skala je Einheit für Power BI: rendert die Kacheln jeder
+                                         Skalengruppe im Paritäts-Harness (Power-BI-Viewport, Startkontext), misst sie
+                                         (K3) und führt nach, bis die px je Einheit gleich sind. Schreibt
+                                         <spec>.scale.json (Faktor je Kachel, Befunde Fall 5/6); pbip pages bindet
+                                         daraus Bericht-Measures an scaleMax/scaleVarMax. Ohne --report ein
+                                         Wegwerf-Bericht aus der Spec. Exit 1 bei Aufruffehlern, mit --strict auch
+                                         bei Befunden
   lint --spec <datei> [--json] [--strict]
                                          Pixelraster (bündig, Zwischenräume) und Barrierefreiheit (Kontrast,
                                          Mindestgrößen, Titel) prüfen; Exit 1 bei Fehlern (--strict: auch Warnungen)
@@ -212,6 +224,22 @@ try {
         console.log(a.json ? JSON.stringify({ written: r.written, tile: r.tile, rows: r.rows, problems: r.problems, warnings: r.warnings, stem: r.stem }, null, 2)
             : formatResult(r, template, a.spec));
         if (r.problems.length) { process.exit(1); }
+    } else if (cmd === "scale" && sub === "snapshot") {
+        const a = args(rest);
+        const one = k => {
+            if (a[k] == null) { return undefined; }
+            if (a[k] === true || Array.isArray(a[k])) { throw new Error(`--${k} braucht genau einen Wert.`); }
+            return a[k];
+        };
+        const specFile = one("spec");
+        if (!specFile) { throw new Error("--spec fehlt."); }
+        const r = await snapshot({
+            specFile, reportDir: one("report") ?? null, modelDir: one("model") ?? SNAPSHOT_DEFAULTS.model,
+            templateDir: one("template") ?? SNAPSHOT_DEFAULTS.template, dataFile: one("data") ?? SNAPSHOT_DEFAULTS.data,
+            out: one("out"), log: a.json ? () => {} : console.log,
+        });
+        if (a.json) { console.log(JSON.stringify(r, null, 2)); }
+        if (a.strict && r.findings.length) { process.exit(1); }
     } else if (cmd === "validate") {
         node("pbip/test/validate.mjs", [sub, ...rest].filter(Boolean));
     } else {

@@ -11,6 +11,7 @@ import { slicerStack } from "../../layout/pixelgrid.mjs";
 import { isNotationSpec } from "../../notation/lib/source.mjs";
 import { applyNotation } from "../../notation/lib/apply.mjs";
 import { loadCatalog } from "../../templates/lib/catalog.mjs";
+import { scaleBindings, writeExtensions } from "./scale.mjs";
 
 /** Kurzname in der App-Spec → Präfix der Visual-GUID */
 export const VISUAL_KINDS = { chartkitchen: "chartKitchenByDatenWG", pnl: "pnlByDatenWG" };
@@ -190,8 +191,12 @@ export function valueProblems(spec, model) {
 /**
  * Erzeugt Seiten aus einer App-Spec. Eine Seite mit gleichem Anzeigenamen wird ersetzt,
  * damit der Lauf wiederholbar ist. Gibt Hinweise (warnings) zurück.
+ * `scale`: gelesene Begleitdatei `<spec>.scale.json` (Skalen-Snapshot, pbip/lib/scale.mjs): je Gruppe Bericht-Measures
+ * in definition/reportExtensions.json, gebunden an die Rollen scaleMax und scaleVarMax, dazu feste Objekte aus dem
+ * Snapshot (fixedMin). Ohne `scale` entstehen keine Bericht-Measures; alte der Skala auf den neu erzeugten Seiten
+ * fallen weg.
  */
-export function addPages(reportDir, spec) {
+export function addPages(reportDir, spec, { scale = null } = {}) {
     needReport(reportDir);
     checkSpec(spec);
     const model = readModel(modelDirOf(reportDir));
@@ -201,6 +206,15 @@ export function addPages(reportDir, spec) {
     if (typeProblems.length) { throw new Error(`Werte passen nicht zum Datentyp der Spalte:\n  ${typeProblems.join("\n  ")}`); }
     const visuals = registeredVisuals(reportDir);
     const warnings = [];
+    // Skala je Einheit (2.5b): Bericht-Measures aus der Begleitdatei, nur für Specs mit Notation (sonst keine Gruppen)
+    const capsOf = visual => visuals[Object.keys(visuals).find(g => g.startsWith(VISUAL_KINDS[visual] ?? "\u0000"))]?.roles ?? {};
+    let scaled = null;
+    if (scale && !isNotationSpec(spec)) {
+        warnings.push("Skala: Spec ohne Notation (specVersion 2 oder notation-Block), Begleitdatei nicht verwendet.");
+    } else if (scale) {
+        scaled = scaleBindings(spec, model, scale, { labelOf: pageLabel, kinds: capsOf });
+        warnings.push(...scaled.warnings);
+    }
     const slicers = spec.slicers ?? [];
     for (const s of slicers) {
         const c = resolveField(model, s.column, "Grouping");
@@ -234,6 +248,8 @@ export function addPages(reportDir, spec) {
             if (!guid) { throw new Error(`Kachel ${tile.id}: Visual "${tile.visual}" ist im Report nicht eingetragen (erst dwg-pbip register).`); }
             const caps = visuals[guid];
             const roles = {};
+            const scaleEntry = scaled?.tiles.get(`${pageLabel(page)}\u0000${tile.id}`) ?? null;
+            const tileObjects = scaleEntry?.objects ? mergeObjects(tile.objects, scaleEntry.objects) : tile.objects;
             for (const [role, refs] of Object.entries(tile.bindings)) {
                 const kind = caps.roles[role];
                 if (!kind) { throw new Error(`Kachel ${tile.id}: ${tile.visual} kennt die Rolle "${role}" nicht.`); }
@@ -275,9 +291,13 @@ export function addPages(reportDir, spec) {
                     warnings.push(`Kachel ${tile.id}: '${c.table}'[${c.name}] ist im Modell ${c.sortBy ? `nach [${c.sortBy}]` : "nicht"} sortiert, die App sortiert nach [${want}]. In Power BI „Nach Spalte sortieren“ setzen.`);
                 }
             }
-            for (const obj of Object.keys(tile.objects ?? {})) {
+            // Bericht-Measures der Skala (Schema extension), nach den Rollen der Spec
+            for (const [role, m] of Object.entries(scaleEntry?.roles ?? {})) {
+                roles[role] = { kind: "Measure", fields: [{ node: "Measure", table: m.entity, name: m.name, schema: "extension", ref: `'${m.entity}'[${m.name}]` }] };
+            }
+            for (const obj of Object.keys(tileObjects ?? {})) {
                 if (!caps.objects[obj]) { warnings.push(`Kachel ${tile.id}: Objekt "${obj}" gibt es in ${tile.visual} nicht.`); continue; }
-                for (const prop of Object.keys(tile.objects[obj])) {
+                for (const prop of Object.keys(tileObjects[obj])) {
                     if (!caps.objects[obj].includes(prop)) { warnings.push(`Kachel ${tile.id}: Eigenschaft ${obj}.${prop} gibt es in ${tile.visual} nicht.`); }
                 }
             }
@@ -289,7 +309,7 @@ export function addPages(reportDir, spec) {
                 tabOrder: i * 1000,
                 visualType: guid,
                 state: queryState(roles, { showAll: Boolean(tile.showItemsWithNoData), displayNames: tile.displayNames, drillRoles: caps.drill }),
-                objs: objects(tile.objects),
+                objs: objects(tileObjects),
                 title: tile.title,
                 subtitle: tile.subtitle,
                 sortDefinition,
@@ -311,5 +331,13 @@ export function addPages(reportDir, spec) {
         pagesJson.activePageName = pagesJson.pageOrder[0];
     }
     writeJson(path.join(pagesDir, "pages.json"), pagesJson);
-    return { created, warnings };
+    const measures = writeExtensions(reportDir, spec.pages.map(pageLabel), scaled?.measures ?? []);
+    return { created, warnings, scaleMeasures: measures };
+}
+
+/** Objekte zusammenführen (je Objekt Eigenschaften überlagern), ohne die Spec zu ändern */
+function mergeObjects(base = {}, extra = {}) {
+    const out = { ...base };
+    for (const [o, props] of Object.entries(extra)) { out[o] = { ...(base[o] ?? {}), ...props }; }
+    return out;
 }
