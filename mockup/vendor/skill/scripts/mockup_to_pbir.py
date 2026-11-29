@@ -87,6 +87,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 from datetime import datetime, timezone
@@ -94,7 +95,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from mockup_spec import (                                     # noqa: E402
-    CK_CUMULATIVE_MODES, CK_MULTIPLES_MODES, CK_ORIENTATION, CK_ROLE,
+    CK_CUMULATIVE_MODES, CK_MULTIPLES_MODES, CK_ORIENTATION, CK_PROPS, CK_ROLE,
+    CK_ROLE_BY_KIND,
     CK_ROLE_UNSUPPORTED, CK_TOPN_MODES, DRILL_ROLE_ORDER, KITCHEN_CHROME,
     MEASURE_ROLE_ORDER, NATIVE_PALETTES, NO_VARIANT_KINDS, PX_TO_PT, SCENARIO_COLORS,
     SMALL_MULTIPLES_BUCKET, SMALL_MULTIPLES_TYPES, SpecError, as_document,
@@ -1076,12 +1078,41 @@ def kpi_card_settings(v: dict, nspec: dict):
     return out, warn
 
 
+def native_palette(name, brand=None):
+    """Datenfarben der nativen Visuals: {"light": [...], "dark": [...]} oder None.
+
+    `neutral`/`kitchen` aus NATIVE_PALETTES; `brand` (Tool 0.7.2) = Firmenfarben aus
+    `design.colors.brand.palette`, fuer hell und dunkel dieselbe Liste. `pbi` und
+    Unbekanntes -> None (Power-BI-Standard, der Skill schreibt dann nichts)."""
+    if (name or "") == "brand":
+        cols = [c.upper() for c in (brand or [])
+                if isinstance(c, str) and re.match(r"^#[0-9a-fA-F]{6}$", c)]
+        return {"light": cols, "dark": cols} if cols else None
+    return NATIVE_PALETTES.get(name or "")
+
+
+def custom_visual_props(v: dict) -> dict:
+    """`visuals[].customVisualProps` (Tool 0.7.0) -> {"objekt.eigenschaft": Wert}.
+
+    Das Kitchen schreibt dort die Format-Einstellungen der P&L-Varianten
+    (pnlmega/pnlbs: columns.template + templateApplied, pnltree: columns.treeCard,
+    pnltree/pnlsankey: state.uiState). Nur Schluessel der Form objekt.eigenschaft
+    mit einfachen Werten kommen durch, alles andere faellt weg."""
+    out = {}
+    for key, val in ((v.get("customVisualProps") or {}).items()):
+        if (isinstance(key, str) and key.count(".") == 1 and all(key.split("."))
+                and isinstance(val, (str, int, float, bool))):
+            out[key] = val
+    return out
+
+
 def custom_settings(v: dict, nspec) -> tuple:
-    """(Einstellungen, Warnungen) eines Custom Visuals — heute nur ibcsKpiCard."""
+    """(Einstellungen, Warnungen) eines Custom Visuals: ibcsKpiCard aus der
+    Kitchen-Kachel, sonst die Werte aus `customVisualProps` (P&L-Varianten)."""
     name, _ = custom_visual_info(v.get("customVisual") or {})
     if name == "ibcsKpiCard" and nspec is not None:
         return kpi_card_settings(v, nspec)
-    return {}, []
+    return custom_visual_props(v), []
 
 
 def custom_visual_json(v: dict, st) -> dict:
@@ -1279,6 +1310,8 @@ class Style:
         self.dark_mode = bool(d["darkMode"])
         self.scen = SCENARIO_COLORS["dark" if self.dark_mode else "light"]
         self.native_palette = d.get("nativePalette")
+        # Tool 0.7.2: Firmenfarben (design.colors.brand.palette) fuer nativePalette "brand"
+        self.brand_palette = ((d.get("colors") or {}).get("brand") or {}).get("palette")
 
         style = (d["headerStyle"] or "dark").lower()
         self.header_style = style
@@ -2036,7 +2069,7 @@ def native_look(v: dict, item: dict, st: Style, nspec: dict):
     if classic:
         if "axis" in caps:
             props.append(("valueAxis.gridlineStyle", "dotted"))
-        pal = NATIVE_PALETTES.get(st.native_palette or "")
+        pal = native_palette(st.native_palette, getattr(st, "brand_palette", None))
         if pal and "fill" in caps and "Series" not in (item.get("fields") or {}):
             colors = pal["dark" if st.dark_mode else "light"]
             measures = [r for r in bound if measure_kind.get(r) == "measure"]
@@ -2366,8 +2399,13 @@ def ck_roles_for(v: dict):
             ref_targets.append(cand)
 
     out = {}
+    by_kind = CK_ROLE_BY_KIND.get(v.get("kind")) or {}
     for key, fields in roles.items():
         refs = [f["ref"] for f in fields]
+        if key in by_kind:
+            # ChartKitchen 1.47: KPI-Zeitfeld -> trend, Scatter -> xValue/actual/bubbleSize
+            out.setdefault(by_kind[key], []).extend(refs)
+            continue
         if key in ("ref", "goal"):
             continue
         if key in CK_ROLE_UNSUPPORTED:
@@ -2449,7 +2487,27 @@ def ck_contract_warnings(v: dict, orientation, roles: dict):
     if roles.get("fcFlag"):
         warn.append("`fcFlag` muss die **Zahl** 1/0 liefern, kein Boolean "
                     "(%s pruefen)." % ", ".join(roles["fcFlag"]))
+    if orientation == "scatter" and not (roles.get("xValue") and roles.get("actual")):
+        warn.append("Modus `scatter` braucht `xValue` (X-Achse) und `actual` (Y-Achse) — "
+                    "ohne beide zeichnet ChartKitchen keine Punktwolke (ab 1.47).")
+    if roles.get("trend") and orientation != "cards":
+        warn.append("`trend` wirkt nur bei `orientation=cards`; andere Modi aggregieren "
+                    "die Trend-Zeilen weg.")
+    if roles.get("xValue") or roles.get("bubbleSize") or roles.get("trend") or orientation == "scatter":
+        warn.append("Rollen `trend`, `xValue`, `bubbleSize` und Modus `scatter` gibt es erst ab "
+                    "ChartKitchen **1.47** — aeltere .pbiviz im Bericht vorher aktualisieren.")
     return warn
+
+
+def ck_chart_props(v: dict) -> dict:
+    """`visuals[].chartKitchenProps` (Tool 0.6.0) -> Properties fuer `chart`.
+    Unbekannte Schluessel oder Werte fallen weg (das Tool darf wachsen)."""
+    out = {}
+    for key, val in ((v.get("chartKitchenProps") or {}).items()):
+        spec = CK_PROPS.get(key)
+        if spec and val in spec["values"]:
+            out[key] = val
+    return out
 
 
 # Kitchen `analysis.displayUnits` -> ChartKitchen `labels.displayUnits`
@@ -2638,6 +2696,8 @@ def build_slots(page: dict, nspec=None, st=None):
             chart_props = {"orientation": orientation}
             if a.get("polarity") == "lower":
                 chart_props["invert"] = True
+            # Tool 0.6.0: ChartKitchen-Optionen (Trend-Karte, Bruecken-Ausrichtung, Quadranten)
+            chart_props.update(ck_chart_props(v))
             slot = dict(base)
             slot.update({"chartKitchenType": v.get("chartKitchenType"),
                          "orientation": orientation,
@@ -2654,6 +2714,11 @@ def build_slots(page: dict, nspec=None, st=None):
             if nspec is not None and orientation:
                 settings, ow = ck_objects(v, orientation, roles, nspec)
                 w += ow
+                # Tool 0.6.0: gewaehlte ChartKitchen-Optionen auch als fertige Einstellung
+                # Die im Workshop gewaehlte Option geht vor (z. B. cumline mit
+                # cumulativeKind r12 gegen das ytd aus analysis.cumulative).
+                for pk, pv in ck_chart_props(v).items():
+                    settings["chart." + pk] = pv
                 slot["ckSettings"] = settings
                 slot["objects"] = desktop_objects(settings)
             if st is not None:
@@ -3740,7 +3805,7 @@ def build_theme_fragment(nspec: dict, st: Style) -> dict:
                      "chrome-batch.json."
                      % (ts["scale"], ts["k"], ts["titlePx"], ts["titlePt"],
                         ts["subPx"], ts["subPt"], ts["chartPx"], ts["chartPt"]))
-    pal = NATIVE_PALETTES.get(d.get("nativePalette") or "")
+    pal = native_palette(d.get("nativePalette"), ((d.get("colors") or {}).get("brand") or {}).get("palette"))
     if pal:
         # Datenfarben der nativen Skizzen (design.nativePalette); `pbi` = Power-BI-
         # Standard, dafuer schreibt der Skill nichts
@@ -4189,6 +4254,9 @@ def main() -> int:
     p.add_argument("--rule", default=None,
                    help="Linienfarbe (Kopfband hell, Filterbereich, Fußleiste; "
                         "Vorgabe: design.colors.rule, sonst Kitchen #E3E1D8)")
+    p.add_argument("--kpi-card", dest="kpi_card", choices=("ck", "ibcs"), default=None,
+                   help="KPI-Kachel mit Engine ChartKitchen: ck = ChartKitchen `cards` mit Trend "
+                        "(Vorgabe, ab ChartKitchen 1.47), ibcs = Custom Visual ibcsKpiCard")
     p.add_argument("--ck-fallback", action="store_true",
                    help="ChartKitchen-Slots zusätzlich als natives Ersatzvisual in "
                         "pbir-visuals.json aufnehmen (nur wenn die Spec ein natives "
@@ -4206,6 +4274,8 @@ def main() -> int:
 
     try:
         raw = load(opt.spec)
+        if getattr(opt, "kpi_card", None):
+            os.environ["MK_KPI_CARD"] = opt.kpi_card     # mockup_spec.kpi_card_target()
         nspec = upgrade(raw, opt.page_name)
     except SpecError as e:
         print("Fehler: %s" % e, file=sys.stderr)

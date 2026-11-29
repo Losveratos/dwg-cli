@@ -7,12 +7,13 @@
 // (Kopf, Filter-Panel links, Fuß, Ränder und Zwischenraum nach dem Raster); geprüft werden Kanten neben einer Rasterlinie
 // (1 bis 3 px), Außenkanten knapp nicht bündig, Kacheln außerhalb des Inhalts. Ohne Rahmen nur fast bündige Kanten und
 // Zwischenräume. Immer: Überlappungen. Barrierefreiheit: Kontrast der App-Farben (aus DwgShell.tsx, hell und dunkel),
-// Mindestgrößen der Kacheln, Titel, Dichte, Schriftgröße je Seitenbreite, Slicer ohne Namen.
+// Mindestgrößen der Kacheln, Titel, Dichte, Schriftgröße je Seitenbreite, Slicer ohne Namen. Im Handy-Format
+// (resolution phone) mit dem Faktor der Seite (Breite / 400), wie MockupKitchen.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { PG, GC, A11Y } from "./shared.mjs";
-import { isShellSpec, layoutOf } from "../../app/lib/app.mjs";
+import { gridBase, isShellSpec, layoutOf } from "../../app/lib/app.mjs";
 import { pnlNoAcWarning } from "../../templates/lib/catalog.mjs";
 import { scalingCommaWarning } from "../../templates/lib/formats.mjs";
 
@@ -93,7 +94,8 @@ export function lintSpec(spec, { palette = shellPalette() } = {}) {
         const tiles = (page.tiles ?? []).filter(t => Array.isArray(t.rect) && t.rect.length === 4 && t.rect.every(Number.isFinite));
         for (const t of page.tiles ?? []) { if (!tiles.includes(t)) { add("error", "RECT", page.name, t.id, `Kachel ${t.id}: rect fehlt oder ist kein [x, y, Breite, Höhe].`, "rect als vier Zahlen in Seitenpixeln angeben."); } }
         const rects = tiles.map(rectOf);
-        const w = page.width ?? 1920, k = PG.kOf(w);
+        // Handy (resolution phone): Basisbreite 400, Faktor 2,7 für Raster, Mindestgrößen (432 × 243 px) und Schrift
+        const base = gridBase(spec), w = page.width ?? (base ? 1080 : 1920), k = PG.kOf(w, base);
 
         for (const o of overlaps(rects)) {
             add("error", "OVERLAP", page.name, o.a, `Kacheln ${o.a} und ${o.b} überlappen sich (${o.w} × ${o.h} px).`,
@@ -157,7 +159,7 @@ export function lintSpec(spec, { palette = shellPalette() } = {}) {
         }
 
         // ---- Barrierefreiheit je Seite (Kachelgrößen, Titel, Dichte, Schriftgröße)
-        const S = { canvas: { w }, design: {}, chrome: {}, lang: "de", pages: [{ id: "p", name: page.name, layout: { type: "leaf" } }] };
+        const S = { canvas: { w, ...(base ? { base } : {}) }, design: {}, chrome: {}, lang: "de", pages: [{ id: "p", name: page.name, layout: { type: "leaf" } }] };
         const computed = { p: { leaves: tiles.map(t => ({ node: { id: t.id, visual: { kind: t.visual, title: titleOf(t) } }, rect: rectOf(t) })) } };
         for (const f of A11Y.check(S, computed, { lang: "de", catalog: { byId: Object.fromEntries(Object.entries(LABEL).map(([id, label]) => [id, { label }])) } })) {
             if (f.page == null && f.code !== "A11Y_FONT_MIN") { continue; }          // Farben prüft der Rahmen-Teil unten

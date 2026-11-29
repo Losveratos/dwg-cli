@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+- **Phone format, tab bar, burger, saved filters, views and visual switch (29.11.2026, MockupKitchen 0.7 to 0.9).**
+  `dwg mockup import` reads `canvas.base`/`form: "phone"` and `app.shell.resolution: "phone"` (spec `resolution:
+  "phone"`, pages 1080 × 1920, rects kept as in the mockup), `app.shell` (navigation, filter panel, saved filters,
+  cross filter), `zones.chips.views`, `zones.footer.navPosition: "tabs"`, `meta.target`, views (`viewGroup`) and
+  `visuals[].alternatives`; `customVisualProps` and `chartKitchenProps` come through the skill converter. The converter
+  gets a copy without `tabs`/`burger` (its schema does not know them yet) and with the alternatives as extra tiles.
+  New spec fields: `resolution: "phone"`, `navigation` (`menu`, `tabs`), `savedFilters`, `crossFilter`,
+  `pages[].viewGroup`/`viewLabel`/`tab`, `tiles[].alternatives`/`switchLabel`. The grid uses `pixelgrid.zones(…, { base:
+  400 })` for phone pages (factor 2.7: header and tab bar 151, margin 52, gutter 32, pitch 84); saved filters add a
+  chip row of 30 base px below the header, tabs make the landscape footer 56 base px. `DwgShell` gets a phone mode
+  (page scaled to the device width, at most 540 px, vertical scroll, header with burger, page title and view switch,
+  chip row, tab bar, burger panel with all pages, saved filters and slicers), saved filter chips and tabs in
+  landscape too, a view switch in the page header and a visual switch per tile (`DwgPage`). Phone fonts:
+  ChartKitchen `labels.fontScale` × 2.7 (max 300), P&L `fontPreset` uhd with zoom 160 (capped at 2.2 by the visual) and
+  no `layout.maximize`. `dwg lint` checks minimum tile sizes with the page factor (warning below 432 × 243 on phone).
+  `dwg pbip pages` builds phone pages without slicers and says what only the app has. `pixelgrid.js` from the Kitchen
+  branch `claude/pixelgrid-base` (option `base`). New: `mockup/test/beispiel/mockup-spec-handy.json` (MockupKitchen
+  0.9.0, generator `handy-erzeugen.mjs`), `app/test/phone.mjs` in `npm test`, installer option `--skill-repo`.
 - **Shared scale per unit in Power BI (notation package 2.5b, 29.11.2026).** `dwg scale snapshot --spec <file>
   [--report <X.Report>]` renders the tiles of every scale group in the parity harness the way Power BI hands them to
   the visual (throwaway report from the spec, container viewport, start context from slicer defaults, page and tile

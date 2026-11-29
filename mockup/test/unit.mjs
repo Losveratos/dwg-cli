@@ -11,7 +11,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { verifyVendor, FILES } from "../build.mjs";
 import { lintSpec, shellPalette, formatFindings } from "../lib/lint.mjs";
-import { importMockup, daxRef } from "../lib/import.mjs";
+import { importMockup, daxRef, skillInput } from "../lib/import.mjs";
 import { PG } from "../lib/shared.mjs";
 import { hasScalingComma, scalingCommas, scalingCommaWarning } from "../../templates/lib/formats.mjs";
 import { modelFormatWarnings } from "../../app/lib/check.mjs";
@@ -35,7 +35,7 @@ test("mockup build: geholte Dateien unverändert (manifest.json), ES-Modul mit a
     assert.deepEqual(bad, []);
     assert.equal(Object.keys(manifest.files).length, FILES.length);
     const api = Object.keys(PG).filter(k => k !== "default").sort();
-    assert.deepEqual(api, ["DWG_CHROME", "MOCKUP_CHROME", "R", "SPACING", "cellOf", "clamp", "frac", "inside", "kOf", "lattice", "layout", "line",
+    assert.deepEqual(api, ["BASE", "DWG_CHROME", "MOCKUP_CHROME", "R", "SPACING", "cellOf", "clamp", "frac", "inside", "kOf", "lattice", "layout", "line",
         "lines", "pixelBlock", "place", "placeFrac", "slicerStack", "solveMargins", "spans", "transfer", "zones"]);
 });
 
@@ -183,7 +183,7 @@ if (!python) {
         assert.equal(page("GuV").tiles.length, 1);
         assert.ok(hints.some(h => /EBIT: natives Power-BI-Visual \(card\) gibt es in dwg nicht/.test(h)), hints.join("\n"));
         assert.ok(hints.some(h => /Kernaussage: Text-Kachel .*Kosten über Plan/.test(h)));
-        assert.ok(hints.some(h => /ibcsKpiCard/.test(h)));
+        assert.ok(!hints.some(h => /ibcsKpiCard/.test(h)), "KPI kommt vom Konverter als ChartKitchen-Karte");
         assert.ok(hints.some(h => /Mockup „GuV“/.test(h)), "Warnung aus dem Mockup-Export");
         assert.ok(!hints.some(h => /fehlt im Modell|kein Measure/.test(h)), "alle Felder im Modell");
     });
@@ -208,6 +208,107 @@ if (!python) {
         assert.deepEqual(created.map(c => c.name), ["Umsatz und Absatz", "GuV"]);
         const v = spawnSync(process.execPath, [path.join(DWG, "pbip", "test", "validate.mjs"), dir], { encoding: "utf8" });
         assert.equal(v.status, 0, v.stdout + v.stderr);
+    });
+    // ---------------------------------------------------------------- MockupKitchen 0.7 bis 0.9 (Handy, Shell, Ansichten)
+    const HANDY = path.join(HERE, "beispiel", "mockup-spec-handy.json");
+    const handy = importMockup({ input: HANDY, modelDir: MODEL });
+    const hpage = name => handy.spec.pages.find(p => p.name === name);
+
+    test("import Handy (MockupKitchen 0.9, Vorlage Handy · Übersicht): resolution phone, Seite 1080 × 1920", () => {
+        const m = readJson(HANDY);
+        assert.equal(m.meta.version, "0.9.0");
+        assert.equal(m.canvas.base, 400);
+        assert.equal(handy.spec.resolution, "phone");
+        assert.equal(handy.spec.navigation, undefined, "tabs ist im Handy-Format Vorgabe");
+        assert.ok(handy.spec.pages.every(p => p.width === 1080 && p.height === 1920));
+        assert.deepEqual(handy.spec.slicers.map(s => s.label), ["Jahr", "Sorte"]);
+        assert.ok(!handy.hints.some(h => /Filterbereich im Mockup/.test(h)), "Burger ist im Handy-Format richtig");
+    });
+
+    test("import Handy: Rechtecke 1:1 wie im Mockup (Raster mit Basisbreite 400, Chip-Zeile)", () => {
+        const m = readJson(HANDY);
+        for (const mp of m.pages) {
+            for (const v of mp.visuals) {
+                const t = hpage(mp.name).tiles.find(x => x.id === v.stableId);
+                assert.deepEqual(t.rect, [v.rect.x, v.rect.y, v.rect.w, v.rect.h], `${mp.name} ${v.title}`);
+            }
+        }
+        assert.deepEqual(hpage("Übersicht").tiles[0].rect, [52, 284, 472, 245]);
+    });
+
+    test("import Handy: gespeicherte Filter, Ansichten, Tab-Leiste, Visual-Wechsel", () => {
+        assert.deepEqual(handy.spec.savedFilters, [
+            { name: "Helles Lager", filters: [{ column: "'Produkt'[Sorte]", values: ["Helles Lager"] }] },
+            { name: "Lager", filters: [{ column: "'Produkt'[Sorte]", values: ["Helles Lager", "Dunkles Lager"] }] },
+        ]);
+        const views = handy.spec.pages.filter(p => p.viewGroup);
+        assert.deepEqual(views.map(p => [p.name, p.viewLabel]), [["Verlauf", "Diagramm"], ["Verlauf · Tabelle", "Tabelle"]]);
+        assert.equal(views[0].viewGroup, views[1].viewGroup);
+        assert.ok(handy.spec.pages.every(p => p.tab === undefined), "alle Seiten stehen in zones.footer.nav");
+        const top = hpage("Übersicht").tiles.find(t => t.alternatives);
+        assert.equal(top.switchLabel, "Balken");
+        assert.equal(top.objects.chart.orientation, "bars");
+        assert.equal(top.alternatives.length, 1);
+        assert.equal(top.alternatives[0].label, "Tabelle");
+        assert.equal(top.alternatives[0].visual, "chartkitchen");
+        assert.equal(top.alternatives[0].objects.chart.orientation, "table");
+        assert.deepEqual(top.alternatives[0].bindings, { category: "'Produkt'[Sorte]", actual: "'Fakten'[Umsatz AC]", plan: "'Fakten'[Umsatz PL bis Ist]" });
+        assert.deepEqual(top.alternatives[0].sortBy, { "'Produkt'[Sorte]": "'Produkt'[Sorte Sort]" });
+    });
+
+    test("import: Eingang des Konverters ohne tabs/burger, Fassungen als eigene Kacheln", () => {
+        const m = readJson(HANDY);
+        const s = skillInput(m);
+        assert.equal(s.zones.footer.navPosition, "footer");
+        assert.equal(s.zones.header.navPosition, "off");
+        const ov = s.pages[0].visuals;
+        assert.equal(ov.length, m.pages[0].visuals.length + 1);
+        const alt = ov.find(v => /__alt1$/.test(v.id));
+        assert.equal(alt.kind, "table");
+        assert.equal(alt.roles.rows[0].ref, "Produkt.Sorte");
+        assert.equal(alt.roles.rows[0].kind, "column");
+        assert.ok(ov.every(v => v.alternatives === undefined));
+        assert.equal(m.zones.footer.navPosition, "tabs", "Original bleibt");
+    });
+
+    test("import: Querformat mit gespeicherten Filtern und Tab-Leiste, customVisualProps der P&L", () => {
+        const m = readJson(MOCKUP);
+        m.zones.chips = { x: 0, y: 84, w: 1920, h: 45, views: [{ id: "a", name: "Helles Lager", filters: "Produkt.Sorte = Helles Lager", parsed: [{ field: "Produkt.Sorte", values: ["Helles Lager"] }] },
+            { id: "b", name: "", filters: "Kunde.Kanal = Handel", parsed: [{ field: "Kunde.Kanal", values: ["Handel"] }] }] };
+        m.zones.footer.navPosition = "tabs";
+        m.zones.footer.nav = ["Umsatz und Absatz"];
+        m.app = { shell: { navigation: "tabs", filterPanel: "left", savedFilters: m.zones.chips.views, crossFilter: false, resolution: "fullhd" }, notBuildable: [] };
+        const guv = m.pages[1].visuals.find(v => v.stableId === "guv");
+        guv.customVisualProps = { "columns.template": "T02A", "columns.templateApplied": "T02A" };
+        const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "dwg-mk09-")), "m.json");
+        fs.writeFileSync(file, JSON.stringify(m));
+        const { spec, hints } = importMockup({ input: file, modelDir: MODEL });
+        assert.equal(spec.resolution, "fullhd");
+        assert.equal(spec.navigation, "tabs");
+        assert.equal(spec.crossFilter, false);
+        assert.deepEqual(spec.savedFilters, [{ name: "Helles Lager", filters: [{ column: "'Produkt'[Sorte]", values: ["Helles Lager"] }] }]);
+        assert.ok(hints.some(h => /ohne Namen/.test(h)));
+        assert.equal(spec.pages.find(p => p.name === "GuV").tab, false, "nicht in zones.footer.nav");
+        assert.equal(spec.pages.find(p => p.name === "GuV").tiles[0].objects.columns.template, "T02A");
+        // Raster mit Chip-Zeile (Kopf +30 Basis) und Tab-Leiste (Fuß 56 Basis): Kacheln weiter exakt
+        const z = PG.zones({ w: 1920, h: 1080 }, { ...PG.DWG_CHROME, header: { on: true, h: 94 }, footer: { on: true, h: 56 } });
+        assert.deepEqual(spec.pages[0].tiles.find(t => t.id === "kpiU").rect, PG.place(z, 0, 4, 0, 3));
+        const r = lintSpec(spec, { palette });
+        assert.equal(r.counts.error, 0, formatFindings(r));
+    });
+
+    test("lint Handy: Mindestgrößen mit Faktor 2,7 (432 × 243 Warnung, 270 × 162 Fehler)", () => {
+        const pageOf = rects => ({ resolution: "phone", pages: [{ name: "H", width: 1080, height: 1920,
+            tiles: rects.map((rect, i) => ({ id: `t${i}`, visual: "chartkitchen", title: "T", rect, bindings: {} })) }] });
+        const small = lintSpec(pageOf([[52, 202, 472, 230]]), { palette }).findings.filter(f => f.code === "A11Y_TILE_SMALL");
+        assert.deepEqual(small.map(f => f.level), ["warn"], "472 × 230 liegt unter 432 × 243");
+        const tiny = lintSpec(pageOf([[52, 202, 260, 160]]), { palette }).findings.filter(f => f.code === "A11Y_TILE_SMALL");
+        assert.deepEqual(tiny.map(f => f.level), ["error"], "260 × 160 liegt unter 270 × 162");
+        // ohne Handy-Format rechnet dieselbe Seite mit Basis 1280 (Faktor 0,84): kein Befund
+        assert.ok(!codes(lintSpec({ ...pageOf([[327, 123, 472, 230]]), resolution: "fullhd" }, { palette })).includes("A11Y_TILE_SMALL"));
+        const ok = lintSpec(handy.spec, { palette });
+        assert.equal(ok.counts.error, 0, formatFindings(ok));
+        assert.ok(!codes(ok).some(c => /^A11Y_TILE_SMALL|A11Y_FONT/.test(c)), formatFindings(ok));
     });
 }
 

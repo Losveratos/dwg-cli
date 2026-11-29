@@ -11,6 +11,8 @@
 //           --no-browser   kein Chromium für die Browser-Tests
 //           --no-skill     Skill nicht nach ~/.claude/skills kopieren
 //           --skill-dir <pfad>   anderes Skill-Verzeichnis
+//           --skill-repo <pfad>  Repo-Pfad, den der Skill nennt (Standard: dieser Ordner), z. B. der Haupt-Checkout,
+//                                wenn aus einem Git-Worktree installiert wird
 //           --force        auch einen fremden Skill „dwg“ ersetzen
 //           --full-test    am Ende alle Tests inkl. Browser (dauert einige Minuten)
 //
@@ -130,11 +132,14 @@ const skillSrc = path.join(ROOT, "skill", "dwg");
 const skillRoot = path.resolve(val("--skill-dir") ?? path.join(os.homedir(), ".claude", "skills"));
 const skillDst = path.join(skillRoot, "dwg");
 const MARKER = ".dwg-installed.json";
+// Pfad, den der Skill nennt: Standard dieser Ordner; bei Installation aus einem Git-Worktree der Haupt-Checkout
+const SKILL_REPO = path.resolve(val("--skill-repo") ?? ROOT);
+if (!fs.existsSync(path.join(SKILL_REPO, "dwg.mjs"))) { fail(`--skill-repo ${SKILL_REPO}: dort liegt kein dwg.mjs`); finish(); }
 const localSection = () => [
     "",
     "## Lokale Installation",
     "",
-    `- dwg-cli: \`${ROOT}\``,
+    `- dwg-cli: \`${SKILL_REPO}\``,
     `- Kitchen-Repo: ${kitchen ? `\`${kitchen}\`` : "nicht eingerichtet (nur für `dwg visuals build` nötig)"}`,
     `- Eingerichtet am ${new Date().toISOString().slice(0, 10)} mit \`node install.mjs\`; aktualisieren mit`,
     "  `node install.mjs --update` im Repo, prüfen mit `node dwg.mjs doctor`.",
@@ -154,9 +159,9 @@ if (CHECK) {
     fs.rmSync(skillDst, { recursive: true, force: true });
     fs.cpSync(skillSrc, skillDst, { recursive: true });
     fs.writeFileSync(path.join(skillDst, "SKILL.md"), srcSkill + localSection());
-    fs.writeFileSync(path.join(skillDst, MARKER), JSON.stringify({ repo: ROOT, kitchen: kitchen ?? null, installed: new Date().toISOString() }, null, 2) + "\n");
-    ok(`kopiert nach ${skillDst}`);
-    console.log(`  Für Claude Desktop (Chat): ${path.join(ROOT, "skill", "dwg.zip")} unter Einstellungen → Fähigkeiten → Skills hochladen.`);
+    fs.writeFileSync(path.join(skillDst, MARKER), JSON.stringify({ repo: SKILL_REPO, kitchen: kitchen ?? null, installed: new Date().toISOString() }, null, 2) + "\n");
+    ok(`kopiert nach ${skillDst}${SKILL_REPO !== ROOT ? ` (nennt ${SKILL_REPO})` : ""}`);
+    console.log(`  Für Claude Desktop (Chat): ${path.join(SKILL_REPO, "skill", "dwg.zip")} unter Einstellungen → Fähigkeiten → Skills hochladen.`);
 }
 
 // ---------------------------------------------------------------- 7 · Selbsttest

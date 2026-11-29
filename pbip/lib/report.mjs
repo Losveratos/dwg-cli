@@ -128,7 +128,9 @@ function frameVisuals(spec, page, model, zFrom) {
     const paragraphs = [{ runs: title }];
     if (page.description) { paragraphs.push({ text: page.description, size: 10, color: "#5F6368" }); }
     add(textbox({ name: newName(), rect: [L.m0, header.y, header.w - 2 * L.m0, header.h], z: zFrom, tabOrder: zFrom, paragraphs }));
-    (spec.slicers ?? []).forEach((s, i) => {
+    // Handy-Format (resolution phone): kein Filter-Panel auf der Seite, die App zeigt die Slicer im Burger-Menü; im
+    // Bericht lägen sie über den Kacheln, daher keine Slicer (Hinweis in addPages)
+    (L.filter ? spec.slicers ?? [] : []).forEach((s, i) => {
         const col = resolveField(model, s.column, "Grouping");
         const z = zFrom + (i + 1) * 1000;
         add(slicerVisual({
@@ -217,6 +219,11 @@ export function addPages(reportDir, spec, { scale = null } = {}) {
         warnings.push(...scaled.warnings);
     }
     const slicers = spec.slicers ?? [];
+    if (spec.resolution === "phone") {
+        warnings.push(`Handy-Format: Seiten 1080 × 1920 wie in der App; ${slicers.length ? "Slicer (in der App im Burger-Menü) legt dwg im Bericht nicht an, Startauswahl dort als Seiten- oder Berichtsfilter setzen. " : ""}Tab-Leiste, gespeicherte Filter, Ansichten-Schalter und Visual-Wechsel gibt es nur in der App; Ansichten sind im Bericht eigene Seiten.`);
+    } else if ((spec.savedFilters ?? []).length || spec.navigation === "tabs" || spec.pages.some(pg => pg.tiles.some(t => t.alternatives?.length))) {
+        warnings.push("Gespeicherte Filter, Tab-Leiste und Visual-Wechsel gibt es nur in der App (in Power BI über Lesezeichen von Hand).");
+    }
     for (const s of slicers) {
         const c = resolveField(model, s.column, "Grouping");
         const want = s.sortBy ? parseRef(s.sortBy).name : null;

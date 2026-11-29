@@ -84,7 +84,10 @@ Für Apps mit vielen Seiten (z. B. `specs/showcase.json`). Die App bindet dann `
 
 | Feld | Fabric App (`DwgShell`) | Power BI (`dwg pbip pages`) |
 | --- | --- | --- |
-| `resolution` | Startmodus, in der Kopfleiste umschaltbar: `fullhd` bzw. `hd` baut die Seite in 1920 bzw. 1280 px auf und skaliert sie als Ganzes (Schrift, Abstände, Visuals im selben Verhältnis; nie kleiner als 1152 px angezeigt, dann waagerecht scrollen); `responsive` skaliert nur die Kacheln. Unter 900 px wird gestapelt | Seite 1920 × 1080 („An Breite anpassen“) |
+| `resolution` | Startmodus, in der Kopfleiste umschaltbar: `fullhd` bzw. `hd` baut die Seite in 1920 bzw. 1280 px auf und skaliert sie als Ganzes (Schrift, Abstände, Visuals im selben Verhältnis; nie kleiner als 1152 px angezeigt, dann waagerecht scrollen); `responsive` skaliert nur die Kacheln. Unter 900 px wird gestapelt. `phone`: Handy im Hochformat, siehe unten (nicht umschaltbar) | Seite 1920 × 1080 („An Breite anpassen“); `phone`: Seite 1080 × 1920 ohne Slicer |
+| `navigation` | `menu` (Standard im Querformat: ☰ und ‹ ›) oder `tabs` (Standard im Handy-Format): Tab-Leiste unten mit bis zu fünf Seiten, aktive Seite in Akzentfarbe; im Querformat zusätzlich zum Menü, die Fußleiste wird 56 Basis-px hoch | nicht genutzt |
+| `savedFilters` | Chip-Zeile unter dem Seitenkopf (auch im Querformat, im Handy zusätzlich im Burger): `[{ "name": "Lager", "filters": [{ "column": "'Produkt'[Sorte]", "values": ["Helles Lager", "Dunkles Lager"] }] }]`. Klick setzt die Slicer dieser Spalten (übrige auf Vorgabe), Spalten ohne Slicer filtern zusätzlich; erneuter Klick oder ein Slicer-Wechsel hebt ihn auf. Der Kopf wird um 30 Basis-px höher (wie MockupKitchen) | nicht genutzt (Hinweis: Lesezeichen von Hand) |
+| `crossFilter` | `false` schaltet den Querfilter per Klick ab (Standard an) | nicht genutzt |
 | Filter-Panel (Shell) | einklappbar (Knopf « oder Taste F): Kacheln über die ganze Breite, darunter eine Filterleiste mit den aktiven Slicern als Chips (× hebt den Filter auf, Auswahl „Alle“), festen Filtern ohne × und „Filter“ zum Öffnen; Zustand je Browser. Die Bühne passt sich der Fensterhöhe an (ganze Seite ohne Scrollen), P&L-Kacheln mit `layout.maximize` (nur App) | Power BI hat seinen eigenen Filterbereich; Bericht unverändert |
 | `visualHeaders` | Titelblöcke und Bedienleisten der Visuals (Standard `false`: aus, Seitentitel steht darüber); Schalter „Kopfzeilen“ in der Kopfleiste, ohne neue Abfrage | Objekte der Kachel unverändert |
 | `footer` | Fußleiste der Seite | Textfeld in der Fußzone |
@@ -100,6 +103,9 @@ Für Apps mit vielen Seiten (z. B. `specs/showcase.json`). Die App bindet dann `
 | `pages[].template` | Kennung vor dem Namen („C03 Säulen im Zeitverlauf“), Link `#c03` | Seitenname „C03 Säulen im Zeitverlauf“ |
 | `pages[].id` | optional: Link-Kennung, wenn es kein `template` gibt | nicht genutzt |
 | `pages[].description` | Erklärtext im Kopf der Seite | Kopf-Textfeld |
+| `pages[].viewGroup`, `viewLabel` | Ansichten: Seiten mit gleicher `viewGroup` sind eine Seite, die erste steht in Navigation und Tabs, im Kopf ein Umschalter mit den `viewLabel`s; Filter bleiben | eigene Seiten |
+| `pages[].tab` | `false`: nicht in der Tab-Leiste, nur im Menü | nicht genutzt |
+| `tiles[].alternatives`, `switchLabel` | Visual-Wechsel: weitere Fassungen derselben Kachel `[{ "label", "visual", "bindings", "objects", "sortBy", … }]` am selben Platz, Schalter oben rechts (`switchLabel` = Name der ersten Fassung); jede Fassung fragt beim Wechsel neu ab, Formate aus dem Modell wie bei der Kachel | nur die erste Fassung |
 
 **Layout-Vertrag (Pixelraster wie MockupKitchen, `layout/pixelgrid.mjs`):** gilt, sobald die Spec `slicers` oder
 `resolution` hat. k = clamp(Breite/1280; 0,6; 3,2), Zwischenraum g = R(12·k), Rand m0 = R(18·k), 12er-Raster
@@ -111,6 +117,16 @@ Kacheln müssen ganz im Inhalt liegen (beide Generatoren brechen sonst ab); Rech
 `span(0, 12, 0, 2)` = [327, 123, 1566, 134], Hauptkachel `span(0, 12, 2, 12)` = [327, 275, 1566, 742]. In Power BI
 liegen Kopf-Textfeld, Slicer (Einzug Rand, Abstand g, ab Inhaltsoberkante) und Fußtext in den Zonen, die Kacheln
 auf denselben Rechtecken. Slicer und Querfilter auf dieselbe Spalte ergeben die Schnittmenge.
+
+**Handy-Format (`resolution: "phone"`, MockupKitchen `canvas.base: 400`):** Seiten 1080 px breit, Höhe frei
+(Standard 1920). Das Raster rechnet mit der Basisbreite 400 statt 1280 (`pixelgrid.zones(…, { base: 400 })`, k = 2,7):
+Kopf 151, Tab-Leiste 151 unten, kein Filter-Panel (Slicer im Burger-Menü), Rand 52 (oben und unten 51), Zwischenraum
+32, Spaltenschritt 84, **Inhalt x 52 bis 1028, y 202 bis 1718**; mit gespeicherten Filtern Chip-Zeile 81 unter dem
+Kopf, Inhalt ab y 284. Karten 2 × 2 sind dann 472 × 245 (ohne Chips 472 × 261). Die App skaliert die Seite auf die
+Gerätebreite (höchstens 540 px, Faktor 0,37 bei 400 px), scrollt senkrecht, zeigt Burger (alle Seiten, gespeicherte
+Filter, Slicer) und Tab-Leiste. Schriftfaktor der Visuals: ChartKitchen `labels.fontScale` × 2,7 (höchstens 300),
+P&L `style.fontPreset: uhd`, `fontZoom: 160` (das Visual deckelt bei 2,2), ohne `layout.maximize`. `dwg lint` prüft
+Mindestgrößen mit dem Faktor der Seite (Warnung unter 432 × 243, Fehler unter 270 × 162).
 
 ## ChartKitchen byDatenWG (`chartkitchen`)
 
