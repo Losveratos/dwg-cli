@@ -8,7 +8,7 @@
   "filterConfig": {
     "filters": [
       {
-        "name": "87e9f58ea01ef5a2237f",
+        "name": "5bc4c019bb4380d2e1f9",
         "field": {
           "Column": {
             "Expression": {
@@ -49,7 +49,7 @@
                     [
                       {
                         "Literal": {
-                          "Value": "2026D"
+                          "Value": "2026L"
                         }
                       }
                     ]
@@ -62,7 +62,7 @@
         "howCreated": "User"
       },
       {
-        "name": "6747c0975aed8f11ec6b",
+        "name": "1b92d3d34d28e490e5b7",
         "field": {
           "Column": {
             "Expression": {
@@ -103,56 +103,56 @@
                     [
                       {
                         "Literal": {
-                          "Value": "1D"
+                          "Value": "1L"
                         }
                       }
                     ],
                     [
                       {
                         "Literal": {
-                          "Value": "2D"
+                          "Value": "2L"
                         }
                       }
                     ],
                     [
                       {
                         "Literal": {
-                          "Value": "3D"
+                          "Value": "3L"
                         }
                       }
                     ],
                     [
                       {
                         "Literal": {
-                          "Value": "4D"
+                          "Value": "4L"
                         }
                       }
                     ],
                     [
                       {
                         "Literal": {
-                          "Value": "5D"
+                          "Value": "5L"
                         }
                       }
                     ],
                     [
                       {
                         "Literal": {
-                          "Value": "6D"
+                          "Value": "6L"
                         }
                       }
                     ],
                     [
                       {
                         "Literal": {
-                          "Value": "7D"
+                          "Value": "7L"
                         }
                       }
                     ],
                     [
                       {
                         "Literal": {
-                          "Value": "8D"
+                          "Value": "8L"
                         }
                       }
                     ]
@@ -175,7 +175,7 @@
               "color": {
                 "expr": {
                   "Literal": {
-                    "Value": "'#F4F4F1'"
+                    "Value": "'#EDECE7'"
                   }
                 }
               }

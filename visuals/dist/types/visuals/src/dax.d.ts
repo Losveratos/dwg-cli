@@ -10,6 +10,8 @@ export interface DaxFilter {
     values: DaxValue[];
     /** Datentyp der Spalte, wenn bekannt (aus dem TMDL); entscheidet, ob ISO-Text ein Datum ist. */
     type?: DaxColumnType;
+    /** Beschriftung fester Filter (Chip in der App, Filterkarte in Power BI); Standard: Spaltenname. Ändert die Abfrage nicht. */
+    label?: string;
 }
 /**
  * Sortierung einer gruppierenden Spalte: eine Sortierspalte (`'Kalender'[MonatNr]`, wie „Nach Spalte sortieren“) oder

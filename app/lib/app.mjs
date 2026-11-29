@@ -74,7 +74,7 @@ export const VISUALS = ["chartkitchen", "pnl"];
 
 const isObject = v => v != null && typeof v === "object" && !Array.isArray(v);
 
-/** Filterliste einer Seite oder Kachel: Liste von { column: "'T'[Spalte]", values: [mindestens ein Wert] } */
+/** Filterliste einer Seite oder Kachel: Liste von { column: "'T'[Spalte]", values: [mindestens ein Wert], label?: Beschriftung } */
 export function filterProblems(filters, where) {
     if (filters == null) { return []; }
     if (!Array.isArray(filters)) { return [`${where}: filters muss eine Liste sein ([{ "column": "'T'[Spalte]", "values": [...] }]).`]; }
@@ -85,6 +85,7 @@ export function filterProblems(filters, where) {
         if (typeof f.column !== "string" || !COLUMN_RX.test(f.column)) { problems.push(`${at}: column muss eine Spalte mit Tabelle sein ('Tabelle'[Spalte]).`); }
         if (!Array.isArray(f.values)) { problems.push(`${at}: values fehlt oder ist keine Liste (mindestens ein Wert, z. B. [2026]).`); }
         else if (!f.values.length) { problems.push(`${at}: values ist leer (mindestens ein Wert, sonst ergibt sich ungültiges DAX).`); }
+        if (f.label != null && (typeof f.label !== "string" || !f.label.trim())) { problems.push(`${at}: label muss ein Text sein (Beschriftung im Filter-Chip bzw. auf der Filterkarte).`); }
     });
     return problems;
 }

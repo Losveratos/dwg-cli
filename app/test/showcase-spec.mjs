@@ -128,20 +128,23 @@ test("47 Seiten, je Template genau eine, mit Gruppe, Kennung und Beschreibung, n
     for (const p of spec.pages) {
         assert.match(p.group, /^(ChartKitchen|P&L) · \S/, `${p.template}: Gruppe`);
         assert.equal(p.group.startsWith("ChartKitchen"), p.template.startsWith("C"), `${p.template}: Gruppe passt zum Visual`);
-        const s = p.description.split(/[.?!](\s|$)/).filter(x => x.trim().length > 3).length;
+        // „vs.“ und „e.g.“ beenden keinen Satz
+        const s = p.description.replace(/\b(vs|e\.g)\./g, "$1").split(/[.?!](\s|$)/).filter(x => x.trim().length > 3).length;
         assert.ok(s >= 2 && s <= 3, `${p.template}: Beschreibung mit ${s} Sätzen`);
         assert.ok(!/[–—]/.test(p.description + p.name), `${p.template}: Gedankenstrich im Text`);
         assert.ok(!/IBCS/.test(p.description), `${p.template}: IBCS in der Beschreibung`);
         assert.ok(!p.name.startsWith(p.template), `${p.template}: Name ohne Kennung`);
     }
-    assert.ok(/an IBCS angelehnt/.test(spec.about), "about: IBCS nur angelehnt");
+    assert.ok(/based on IBCS/.test(spec.about), "about: IBCS nur als Referenz");
+    // international (27.11.2026): Bedienung englisch, Visuals in en-US (Standard aus lang)
+    assert.equal(spec.lang, "en");
     // jede Gruppe steht zusammen (die Navigation zeigt Gruppen in der Reihenfolge des ersten Auftretens)
     const groups = spec.pages.map(p => p.group).filter((g, i, a) => g !== a[i - 1]);
     assert.equal(new Set(groups).size, groups.length, `Gruppen nicht zusammen: ${groups.join(" | ")}`);
 });
 
-test("Slicer Jahr, Region, Kanal, Sorte im Format {column, label, default, multi}", () => {
-    assert.deepEqual(spec.slicers.map(s => s.label), ["Jahr", "Region", "Kanal", "Sorte"]);
+test("Slicer Year, Region, Channel, Beer type im Format {column, label, default, multi}", () => {
+    assert.deepEqual(spec.slicers.map(s => s.label), ["Year", "Region", "Channel", "Beer type"]);
     for (const s of spec.slicers) {
         assert.ok(s.column && s.label && Array.isArray(s.default) && typeof s.multi === "boolean", s.label);
     }

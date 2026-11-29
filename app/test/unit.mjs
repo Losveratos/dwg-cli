@@ -555,6 +555,15 @@ await test("feste Filter als Chips (fixedFilterChips, fixedChipText)", async () 
     assert.deepEqual(fixedChipText(chips[3]), { text: "Region: Nord, Süd, Ost +1", scope: "nur Umsatz", title: "Fester Filter aus der App-Spec ('Sales'[Region]), gilt für Umsatz" });
     assert.equal(fixedChipText(chips[0]).scope, null);
     assert.deepEqual(fixedFilterChips({ ...page, filters: [], tiles: [tile("a")] }), []);
+    // label ersetzt den Spaltennamen (englische App auf deutschem Modell); anderes label = eigener Chip
+    const labeled = fixedFilterChips({ ...page, filters: [{ column: "'Kalender'[Ist]", label: "Actual", values: [true] }],
+        tiles: [tile("a", [{ column: "'Kalender'[Ist]", label: "Actual months", values: [true] }]), tile("b")] }, "en");
+    assert.deepEqual(labeled.map(c => [c.label, c.tiles]), [["Actual", null], ["Actual months", ["a"]]]);
+    assert.equal(fixedChipText(labeled[0], "en").text, "Actual: Yes");
+    const { filterProblems } = await import("../lib/app.mjs");
+    assert.deepEqual(filterProblems([{ column: "'K'[Ist]", values: [true], label: "Actual" }], "S"), []);
+    assert.match(filterProblems([{ column: "'K'[Ist]", values: [true], label: "" }], "S")[0], /label muss ein Text sein/);
+    assert.match(filterProblems([{ column: "'K'[Ist]", values: [true], label: 3 }], "S")[0], /label muss ein Text sein/);
 });
 
 await test("Sprache, Gebietsschema und Live-Optionen (lang, locale, options): Prüfung, App-Datei, Texte", async () => {

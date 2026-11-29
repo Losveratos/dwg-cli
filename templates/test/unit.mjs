@@ -258,7 +258,10 @@ ok("Kachel: Sortierspalte und Anzeigenamen wie in der Showcase-Kachel C03", () =
     assert.deepEqual(problems, []);
     assert.deepEqual(tile.bindings, sc.bindings);
     assert.deepEqual(tile.sortBy, sc.sortBy);
-    assert.deepEqual(tile.displayNames, sc.displayNames);
+    // Die Showcase ist englisch (lang: en) mit eigenen Anzeigenamen, auch je Spalte; tile add benennt die Rollen nach
+    // dem Measure im Modell. Gleich sein müssen die Rollen, die einen Namen bekommen.
+    assert.deepEqual(Object.keys(tile.displayNames).sort(), Object.keys(sc.displayNames).filter(k => /^\[\w+\]$/.test(k)).sort());
+    assert.deepEqual(tile.displayNames["[actual]"], "Umsatz AC");
 });
 
 // 6 · Kommandozeile

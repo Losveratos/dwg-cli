@@ -107,6 +107,8 @@ npm run test:all
 | `objects` | DataView `metadata.objects` | `visual.objects` als Literale |
 | `filters` (Seite) | TREATAS in jeder Abfrage | Seitenfilter im Filterbereich |
 | `filters` (Kachel) | TREATAS nur in dieser Abfrage | Visual-Filter |
+| `filters[].label` | Beschriftung des festen Filter-Chips (Standard: Spaltenname) | Anzeigename der Filterkarte |
+| `pages[].background` | nicht genutzt: die Shell malt ihren Seitengrund #EDECE7, Kacheln weiß mit Rand #D9D6CC und Schatten | Seitenhintergrund; Kachelrahmen wie in der App (`TILE_FRAME` in `pbip/lib/pbir.mjs`) |
 | Klick in einer Kachel | TREATAS für die anderen Kacheln, Filter-Chip | Querfilter von Power BI |
 | `sortBy` | ORDER BY | nur Prüfung: „Nach Spalte sortieren" muss im Modell stehen |
 | `formats` (Kachel) | Formatstring je Measure-Rolle (`[actual]`); ohne Eintrag gilt mit `--model` der Formatstring des Measures aus dem TMDL | Formatstring des Measures im Modell |
@@ -295,7 +297,7 @@ an und prüft erneut, solange Patches greifen (höchstens zehn Runden), und schr
 dabei neue SPEC- oder FIELD-Fehler, schreibt es nichts (Exit 1). Geprüft wird ohne `--notation`:
 - *Aufbau* (`checkSpec`, Code `SPEC`): `pages` und `tiles` sind Listen, jede Seite hat einen `name`, jede Kachel eine `id` (je Seite
   eindeutig), ein `visual` aus `chartkitchen` oder `pnl` (genau so klein geschrieben) und `bindings` als Objekt;
-  `filters` auf Seite und Kachel sind Listen von `{ "column": "'T'[Spalte]", "values": [mindestens ein Wert] }`; dazu
+  `filters` auf Seite und Kachel sind Listen von `{ "column": "'T'[Spalte]", "values": [mindestens ein Wert], "label"?: Text }`; dazu
   Slicer, Auflösung, Seitenkennungen und `rect` im Inhaltsbereich.
 - *Rollen und Bindungen* je Kachel mit `daxQuery` aus dem Adapter, derselbe Aufruf wie in `dwg app page`, nur ohne zu
   schreiben: unbekannte Rollen, falsche Anzahl Felder, ungültige Spaltenreferenzen.
@@ -311,8 +313,8 @@ dabei neue SPEC- oder FIELD-Fehler, schreibt es nichts (Exit 1). Geprüft wird o
 `dwg app page` ruft denselben Aufbau-Test und zeigt bei ungültigen Specs diese Meldungen.
 
 Stand der Beispiel-Specs: ohne Fehler. Showcase: die Kartenzeile (2/12, 1566 × 134 px) liegt 1 px unter der
-Warnschwelle für die Höhe (135 px bei Full HD). Alle Apps: weiße Schrift auf dem Akzent #C25A2D hat 4,4:1 statt 4,5:1
-(aktive Seite, gewählte Slicer-Werte).
+Warnschwelle für die Höhe (135 px bei Full HD). Farben des App-Rahmens ohne Befund (Akzent #A84A22: weiße Schrift
+5,7:1, Akzent als Text auf dem Seitengrund #EDECE7 4,8:1).
 
 **`dwg mockup import`** liest `mockup-spec.json` (specVersion 3) und lässt den Konverter des Skills laufen; dwg übernimmt
 dessen Ergebnis je Kachel, statt die Zuordnung nachzubauen:

@@ -213,6 +213,21 @@ test("Datum in Slicer-Startwert und Kachelfilter: datetime'…' wie Desktop, Wer
     assert.throws(() => filterLit(2.5, "int64"), /keine ganze Zahl/);
 });
 
+test("Filter-label wird Anzeigename der Filterkarte, Kacheln mit Schatten wie in der App", () => {
+    const spec = structuredClone(SPEC);
+    spec.pages[0].tiles[0].filters = [{ column: "'fact-guv'[Datum]", label: "Date", values: ["2026-03-01"] }];
+    spec.pages[0].tiles[1].filters = [{ column: "'fact-guv'[Datum]", values: ["2026-03-01"] }];
+    const d4 = reportCopy();
+    const { created: c4 } = addPages(d4, spec);
+    const tiles = pageVisuals(d4, c4[0].id).filter(v => v.filterConfig?.filters?.some(f => f.field.Column?.Property === "Datum"));
+    assert.deepEqual(tiles.map(v => v.filterConfig.filters[0].displayName).sort(), ["Date", undefined]);
+    const shadow = tiles[0].visual.visualContainerObjects.dropShadow[0].properties;
+    assert.equal(shadow.show.expr.Literal.Value, "true");
+    assert.equal(shadow.transparency.expr.Literal.Value, `${TILE_FRAME.shadow.transparency}D`);
+    const r = spawnSync(process.execPath, [path.join(HERE, "validate.mjs"), d4], { encoding: "utf8" });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+});
+
 test("Ergebnis gilt gegen die offiziellen PBIR-Schemas", () => {
     const r = spawnSync(process.execPath, [path.join(HERE, "validate.mjs"), dir], { encoding: "utf8" });
     assert.equal(r.status, 0, r.stdout + r.stderr);

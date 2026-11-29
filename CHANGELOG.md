@@ -16,6 +16,18 @@
   `WAIVE_UNUSED`; crashed rules cannot be waived. A rule may declare `scope: ["report", "app"]`; files starting with
   `_` in the rule folder are helpers.
   Tests: `rules/test/engine.mjs` and the fixture runner `rules/test/run.mjs`, both in `npm test`.
+- **Showcase in English, calmer page background (27.11.2026).** `specs/showcase.json` gets `lang: "en"` (controls in
+  English, visuals in `en-US`), English page names, navigation groups, descriptions, chart titles, measure display
+  names and slicer labels; bound columns get English display names (`displayNames` per field, the model stays German).
+  Data values (beers, regions, channels, P&L accounts, month names) stay as in the model. New optional `label` on page
+  and tile filters: text of the fixed filter chip in the app and display name of the filter card in Power BI. Look:
+  the shell paints a warm light gray page background `#edece7` (was `#f4f4f1`), the filter panel sits on it like the
+  slicers in Power BI, tiles stay white with a stronger border `#d9d6cc` and a soft shadow; PBIP writes the same frame
+  (`TILE_FRAME` with drop shadow) and the showcase pages and theme use the same background. All apps built with the
+  shell get the new look; the example specs (GuV, Budapest, Spike) and the GuV example report use the same background.
+  Accent `#a84a22` instead of `#c25a2d` (WCAG AA: 4.8:1 as text on the page background, 5.7:1 for white on accent). The showcase report is regenerated (all pages new, English names). `showcase-e2e.mjs` reads
+  the navigation and the sort chip in the language of the spec.
+
 - **English apps, visual locale and live options per tile (27.11.2026, from the Budapest demo).** The spec gets
   `lang` (`de` default, `en`) for all controls of `DwgShell` and `DwgPage` (filter panel and bar, page menu, top bar,
   messages, `aria-label`s; one text table `uiText` in `dwg-page.ts`) and `locale` for the visuals: ChartKitchen and
