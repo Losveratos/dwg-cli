@@ -76,8 +76,8 @@ Für Apps mit vielen Seiten (z. B. `specs/showcase.json`). Die App bindet dann `
     "name": "Säulen im Zeitverlauf", "template": "C03", "group": "ChartKitchen · Zeitverlauf",
     "description": "Welche Frage die Seite beantwortet, zwei bis drei Sätze.",
     "width": 1920, "height": 1080,
-    "tiles": [{ "id": "karten", "rect": [327, 123, 1566, 134], "…": "…" },
-              { "id": "vorlage", "rect": [327, 275, 1566, 742], "…": "…" }]
+    "tiles": [{ "id": "karten", "rect": [327, 123, 1566, 172], "…": "…" },
+              { "id": "vorlage", "rect": [327, 313, 1566, 704], "…": "…" }]
   }]
 }
 ```
@@ -113,8 +113,9 @@ Für Apps mit vielen Seiten (z. B. `specs/showcase.json`). Die App bindet dann `
 R(24·k) unten, Filter-Panel R(200·k) links dazwischen, Inhalt mit Rand. Bei 1920 × 1080: Kopf 96, Filter-Panel 300,
 Fuß 36, Rand 27, Zwischenraum 18, **Inhalt x 327 bis 1893, y 123 bis 1017**, Spaltenschritt 132, Zeilenschritt 76.
 Kacheln müssen ganz im Inhalt liegen (beide Generatoren brechen sonst ab); Rechtecke am besten mit
-`pageLayout(1920, 1080).span(a, b, c, d)` (Spalten a..b, Zeilen c..d in Zwölfteln) rechnen, z. B. Karten
-`span(0, 12, 0, 2)` = [327, 123, 1566, 134], Hauptkachel `span(0, 12, 2, 12)` = [327, 275, 1566, 742]. In Power BI
+`pageLayout(1920, 1080).span(a, b, c, d)` (Spalten a..b, Zeilen c..d in Zwölfteln) bzw. `placeFrac` mit Vierundzwanzigsteln
+rechnen. Eine Kartenzeile über 2/12 wäre 134 px hoch, 1 px unter der Mindesthöhe 135 aus MockupKitchen; der Showcase
+nimmt deshalb 5/24: Karten [327, 123, 1566, 172], Hauptkachel ab 5/24 [327, 313, 1566, 704]. In Power BI
 liegen Kopf-Textfeld, Slicer (Einzug Rand, Abstand g, ab Inhaltsoberkante) und Fußtext in den Zonen, die Kacheln
 auf denselben Rechtecken. Slicer und Querfilter auf dieselbe Spalte ergeben die Schnittmenge.
 

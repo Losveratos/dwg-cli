@@ -112,7 +112,7 @@ try {
     check("Kacheln an den Rechtecken des Mockups (Karte 472 × 245 mit Chip-Zeile)", info.kpi.join() === "52,284,472,245" && info.bars.join() === "52,1313,976,403", `Karte ${info.kpi.join(", ")}`);
     check("keine Kopfleiste des Querformats, Seitentitel im Handy-Kopf", !info.topbar && info.title === "Übersicht");
     const tabs = await page.$$eval("[data-dwg-tabbar] a", els => els.map(a => ({ id: a.dataset.dwgTab, on: a.getAttribute("aria-current") === "page", color: getComputedStyle(a).color })));
-    check("Tab-Leiste mit drei Seiten, Messseite nur im Menü, aktive Seite in Akzentfarbe", tabs.map(t => t.id).join() === "ubersicht,verlauf,produkte" && tabs[0].on && tabs[0].color === "rgb(194, 90, 45)",
+    check("Tab-Leiste mit drei Seiten, Messseite nur im Menü, aktive Seite in der dunklen Akzentstufe (#A14720)", tabs.map(t => t.id).join() === "ubersicht,verlauf,produkte" && tabs[0].on && tabs[0].color === "rgb(161, 71, 32)",
         tabs.map(t => `${t.id}${t.on ? "*" : ""}`).join(" "));
     await shot("phone-400-uebersicht.png");
 

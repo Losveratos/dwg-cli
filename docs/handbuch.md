@@ -311,9 +311,12 @@ dabei neue SPEC- oder FIELD-Fehler, schreibt es nichts (Exit 1). Geprüft wird o
 
 `dwg app page` ruft denselben Aufbau-Test und zeigt bei ungültigen Specs diese Meldungen.
 
-Stand der Beispiel-Specs: ohne Fehler. Showcase: die Kartenzeile (2/12, 1566 × 134 px) liegt 1 px unter der
-Warnschwelle für die Höhe (135 px bei Full HD). Farben des App-Rahmens ohne Befund (Akzent #A84A22: weiße Schrift
-5,7:1, Akzent als Text auf dem Seitengrund #EDECE7 4,8:1).
+Stand der Beispiel-Specs: ohne Befund. Showcase: die Kartenzeile liegt seit 29.11.2026 über 5/24 (1566 × 172 px,
+Hauptkachel ab 5/24, 1566 × 704); über 2/12 waren es 134 px, 1 px unter der Mindesthöhe 135 px bei Full HD. Farben
+des App-Rahmens ohne Befund: Akzent #A84A22 (weiße Schrift 5,7:1, als Text auf dem Seitengrund #EDECE7 4,8:1);
+gefüllte Akzentflächen und Text in aktiven Zuständen (aktive Seite, gewählte Werte, Tabs) nehmen `accentStrong`
+#A14720 (weiß darauf 6,1:1, als Text auf der getönten Fläche über Kachel, Panel und Seitengrund mindestens 4,5:1).
+`dwg lint` prüft beide Paare.
 
 **`dwg mockup import`** liest `mockup-spec.json` (specVersion 3) und lässt den Konverter des Skills laufen; dwg übernimmt
 dessen Ergebnis je Kachel, statt die Zuordnung nachzubauen:

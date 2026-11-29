@@ -83,6 +83,9 @@ const TILE_SHADOW = '0 1px 6px rgba(31, 35, 40, 0.10)';
 /**
  * Ruhige Flächen, ein Akzent (Daten-WG). Hell: warmer, leicht grauer Seitengrund #edece7, weiße Kacheln mit Rand #d9d6cc
  * und Schatten, wie der Power-BI-Bericht (TILE_FRAME, Seitenhintergrund der Spec). Dunkel passend zum Visual-Hintergrund #16191d.
+ * accent für Linien, Ränder, Markierungen und freien Text; accentStrong für gefüllte Flächen mit onAccent und für Text in
+ * aktiven Zuständen auf accentSoft (hell #A14720: Farbton von #A84A22, dunkler; weiß darauf 6,1:1, als Text auf
+ * accentSoft über Kachel, Panel und Seitengrund mindestens 4,5:1; dunkel #D9774B).
  */
 function palette(isDark: boolean) {
   return isDark
@@ -95,6 +98,7 @@ function palette(isDark: boolean) {
         muted: '#9aa0a6',
         accent: '#d9774b',
         accentSoft: 'rgba(217, 119, 75, 0.16)',
+        accentStrong: '#d9774b',
         onAccent: '#14171a',
         tileShadow: 'none',
       }
@@ -107,6 +111,7 @@ function palette(isDark: boolean) {
         muted: '#5f6368',
         accent: '#a84a22',
         accentSoft: 'rgba(168, 74, 34, 0.10)',
+        accentStrong: '#a14720',
         onAccent: '#ffffff',
         tileShadow: TILE_SHADOW,
       };
@@ -178,7 +183,7 @@ function pill(c: Palette, active: boolean, k = 1): CSSProperties {
     borderRadius: 999,
     border: `${Math.max(1, Math.round(k))}px solid ${active ? c.accent : c.border}`,
     background: active ? c.accentSoft : c.surface,
-    color: active ? c.accent : c.text,
+    color: active ? c.accentStrong : c.text,
     cursor: 'pointer',
   };
 }
@@ -337,7 +342,7 @@ function smallButton(c: Palette, k: number, active: boolean): CSSProperties {
     borderRadius: 6 * k,
     border: `1px solid ${c.border}`,
     background: 'transparent',
-    color: active ? c.accent : c.muted,
+    color: active ? c.accentStrong : c.muted,
     cursor: active ? 'pointer' : 'default',
     opacity: active ? 1 : 0.6,
     whiteSpace: 'nowrap',
@@ -487,8 +492,8 @@ function FilterBar({ app, page, state, setState, defaults, c, k, isDark, height,
           ...smallButton(c, k, true),
           font: `600 ${12 * k}px/${16 * k}px ${FONT}`,
           color: c.onAccent,
-          background: c.accent,
-          borderColor: c.accent,
+          background: c.accentStrong,
+          borderColor: c.accentStrong,
         }}
       >
         <Icon d={ICON_FILTER} size={13 * k} />
@@ -730,7 +735,7 @@ function PageMenu({ groups, page, c, narrow, maxHeight, onClose, t }: MenuProps)
                   font: `700 11px/16px ${FONT}`,
                   letterSpacing: '0.06em',
                   textTransform: 'uppercase',
-                  color: here ? c.accent : c.muted,
+                  color: here ? c.accentStrong : c.muted,
                 }}
               >
                 {g.group}
@@ -753,7 +758,7 @@ function PageMenu({ groups, page, c, narrow, maxHeight, onClose, t }: MenuProps)
                           borderRadius: 6,
                           textDecoration: 'none',
                           font: `${on ? 600 : 400} 13px/18px ${FONT}`,
-                          color: on ? c.accent : c.text,
+                          color: on ? c.accentStrong : c.text,
                           background: on ? c.accentSoft : 'transparent',
                         }}
                       >
@@ -841,7 +846,7 @@ function ViewSwitch({ views, page, c, k, t, style }: { views: DwgPageSpec[]; pag
               textDecoration: 'none',
               whiteSpace: 'nowrap',
               background: on ? c.surface : 'transparent',
-              color: on ? c.accent : c.muted,
+              color: on ? c.accentStrong : c.muted,
               boxShadow: on ? `0 0 0 1px ${c.border}` : 'none',
             }}
           >
@@ -878,7 +883,7 @@ function TabBar({ pages, current, c, k, t, style }: { pages: DwgPageSpec[]; curr
               justifyContent: 'center',
               gap: 4 * k,
               textDecoration: 'none',
-              color: on ? c.accent : c.muted,
+              color: on ? c.accentStrong : c.muted,
               borderTop: `${Math.max(2, Math.round(3 * k))}px solid ${on ? c.accent : 'transparent'}`,
               font: `${on ? 700 : 500} ${12 * k}px/${16 * k}px ${FONT}`,
             }}
@@ -990,7 +995,7 @@ function BurgerPanel({
                           borderRadius: 8,
                           textDecoration: 'none',
                           font: `${on ? 600 : 400} 15px/20px ${FONT}`,
-                          color: on ? c.accent : c.text,
+                          color: on ? c.accentStrong : c.text,
                           background: on ? c.accentSoft : 'transparent',
                         }}
                       >
@@ -1281,7 +1286,7 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
     border: 0,
     borderRadius: 5,
     background: on ? c.surface : 'transparent',
-    color: on ? c.accent : c.muted,
+    color: on ? c.accentStrong : c.muted,
     boxShadow: on ? `0 0 0 1px ${c.border}` : 'none',
     cursor: 'pointer',
   });
@@ -1444,7 +1449,7 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
               borderRadius: 8,
               border: `1px solid ${menu ? c.accent : c.border}`,
               background: menu ? c.accentSoft : c.surface,
-              color: menu ? c.accent : c.text,
+              color: menu ? c.accentStrong : c.text,
               cursor: 'pointer',
             }}
           >

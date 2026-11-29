@@ -55,10 +55,12 @@ export interface DwgTileColors {
   muted: string;
   accent: string;
   accentSoft: string;
+  /** Text in aktiven Zuständen auf accentSoft (Kontrast mindestens 4,5:1) */
+  accentStrong: string;
 }
 const TILE_COLORS: Record<'light' | 'dark', DwgTileColors> = {
-  light: { surface: '#ffffff', panel: '#fbfaf7', border: '#d9d6cc', text: '#1f2328', muted: '#5f6368', accent: '#a84a22', accentSoft: 'rgba(168, 74, 34, 0.10)' },
-  dark: { surface: '#16191d', panel: '#14171a', border: '#2c3138', text: '#e8eaed', muted: '#9aa0a6', accent: '#d9774b', accentSoft: 'rgba(217, 119, 75, 0.16)' },
+  light: { surface: '#ffffff', panel: '#fbfaf7', border: '#d9d6cc', text: '#1f2328', muted: '#5f6368', accent: '#a84a22', accentSoft: 'rgba(168, 74, 34, 0.10)', accentStrong: '#a14720' },
+  dark: { surface: '#16191d', panel: '#14171a', border: '#2c3138', text: '#e8eaed', muted: '#9aa0a6', accent: '#d9774b', accentSoft: 'rgba(217, 119, 75, 0.16)', accentStrong: '#d9774b' },
 };
 
 /** Überlauf eines Visuals bis zu dieser Höhe gilt als Rundung (P&L füllt die Kachel mit layout.maximize) */
@@ -194,7 +196,7 @@ function OptionsPanel({ tile, shown, choose, open, setOpen, c, k, t }: OptionsPa
                     borderRadius: 999,
                     border: `${Math.max(1, Math.round(k))}px solid ${on ? c.accent : c.border}`,
                     background: on ? c.accentSoft : c.surface,
-                    color: on ? c.accent : c.text,
+                    color: on ? c.accentStrong : c.text,
                     cursor: 'pointer',
                   }}
                 >
@@ -565,7 +567,7 @@ function VariantSwitch({ tile, labels, index, onChange, c, k, t }: SwitchProps) 
             borderRadius: 999,
             border: 0,
             background: i === index ? c.accentSoft : 'transparent',
-            color: i === index ? c.accent : c.muted,
+            color: i === index ? c.accentStrong : c.muted,
             cursor: 'pointer',
           }}
         >

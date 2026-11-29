@@ -41,12 +41,31 @@ test("mockup build: geholte Dateien unverändert (manifest.json), ES-Modul mit a
 
 // ---------------------------------------------------------------- dwg lint
 const SHOWCASE = readJson(path.join(DWG, "specs", "showcase.json"));
-const LIGHT_OK = { bg: "#f4f4f1", surface: "#ffffff", panel: "#fbfaf7", text: "#1f2328", muted: "#5f6368", accent: "#a84a22", onAccent: "#ffffff" };
+const LIGHT_OK = { bg: "#f4f4f1", surface: "#ffffff", panel: "#fbfaf7", text: "#1f2328", muted: "#5f6368", accent: "#a84a22",
+    accentSoft: "rgba(168, 74, 34, 0.10)", accentStrong: "#a14720", onAccent: "#ffffff" };
 const palette = { light: LIGHT_OK, dark: { ...LIGHT_OK } };
 
 test("lint: Farben kommen aus DwgShell.tsx (hell und dunkel, alle Schlüssel)", () => {
     const p = shellPalette();
-    for (const mode of ["light", "dark"]) { for (const k of ["bg", "surface", "panel", "text", "muted", "accent", "onAccent"]) { assert.match(p[mode][k], /^#[0-9a-f]{6}$/i, `${mode}.${k}`); } }
+    for (const mode of ["light", "dark"]) {
+        for (const k of ["bg", "surface", "panel", "text", "muted", "accent", "accentStrong", "onAccent"]) { assert.match(p[mode][k], /^#[0-9a-f]{6}$/i, `${mode}.${k}`); }
+        assert.match(p[mode].accentSoft, /^rgba\(/, `${mode}.accentSoft`);
+    }
+    assert.equal(p.light.accent, "#a84a22", "Akzent wie auf main");
+});
+
+test("lint: Showcase mit den Farben aus DwgShell.tsx ganz ohne Befund (Kontrast, Kartenzeile)", () => {
+    const r = lintSpec(SHOWCASE);
+    assert.deepEqual(r.counts, { error: 0, warn: 0, info: 0 }, formatFindings(r));
+    assert.ok(SHOWCASE.pages.every(p => p.tiles.every(t => t.rect[3] >= 135)), "keine Kachel unter 135 px Höhe");
+    // Gegenprobe: weiß auf dem alten Akzent #C25A2D als Fläche (4,4:1) und Text darin auf der getönten Fläche fallen auf
+    const old = { ...shellPalette().light, accentStrong: "#c25a2d" };
+    const texts = lintSpec(SHOWCASE, { palette: { light: old } }).findings.filter(f => f.code === "A11Y_CONTRAST_SHELL").map(f => f.text);
+    assert.ok(texts.some(t => /gefüllten Akzentflächen.*4,4:1/.test(t)), texts.join("\n"));
+    assert.ok(texts.some(t => /Aktive Seite und gewählte Werte/.test(t)), texts.join("\n"));
+    // auch #A84A22 selbst reicht als Text auf der getönten Fläche über dem Seitengrund #EDECE7 nicht (4,2:1)
+    const plain = { ...shellPalette().light, accentStrong: shellPalette().light.accent };
+    assert.ok(lintSpec(SHOWCASE, { palette: { light: plain } }).findings.some(f => /accentSoft über bg\) hat 4,2:1/.test(f.text)));
 });
 
 test("lint: Showcase (47 Seiten im Raster) ohne Fehler und ohne Rasterbefunde", () => {

@@ -2,7 +2,7 @@
   "note": "Erzeugt von `dwg mockup build`. Quelle ist das Kitchen-Repo (PowerBI-Kitchen-), nicht von Hand ändern.",
   "kitchen": {
     "branch": "claude/pixelgrid-base",
-    "commit": "6ffba9d9024ccf89c700abc97d2016132ddef94e",
+    "commit": "a1cea54170861fe5ff75dbf9c377751bb00575ca",
     "dirty": false
   },
   "files": {

@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **Both lint findings fixed (29.11.2026, rebased on the accent #A84A22 from main).** Text in active states sits on
+  the tinted `accentSoft`, which `dwg lint` never checked: #A84A22 there over the page background #EDECE7 is only
+  4.24:1. `palette()` in `DwgShell.tsx` gets `accentStrong` (light #A14720, hue of #A84A22, darker; white on it
+  6.11:1, as text on `accentSoft` over tile, panel and page at least 4.52:1; dark mode keeps #D9774B, 4.52:1). Filled
+  accent areas with white text (the „Filter“ button) and text in active states (current page in menu and burger,
+  selected slicer values and options, tabs, view and visual switch, saved filter chips, resolution switch) use it; the
+  accent stays for lines, borders, markers and free text. `dwg lint` now checks `onAccent` on `accentStrong` and
+  `accentStrong` on `accentSoft` (composited over surface, panel and page). Showcase card row: 2/12 gave 1566 × 134
+  px, 1 px under the minimum height 135 at Full HD; all 47 pages now use 5/24 (cards 1566 × 172, main tile from 5/24,
+  1566 × 704). `ZlatyLev Showcase.Report` regenerated with `dwg pbip pages`. `dwg lint --spec specs/showcase.json`:
+  no findings.
 - **Phone format, tab bar, burger, saved filters, views and visual switch (29.11.2026, MockupKitchen 0.7 to 0.9).**
   `dwg mockup import` reads `canvas.base`/`form: "phone"` and `app.shell.resolution: "phone"` (spec `resolution:
   "phone"`, pages 1080 × 1920, rects kept as in the mockup), `app.shell` (navigation, filter panel, saved filters,

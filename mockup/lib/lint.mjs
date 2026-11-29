@@ -20,7 +20,7 @@ import { scalingCommaWarning } from "../../templates/lib/formats.mjs";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SHELL_TSX = path.resolve(HERE, "../../app/templates/DwgShell.tsx");
 const LABEL = { chartkitchen: "ChartKitchen", pnl: "P&L Statement" };
-const PALETTE_KEYS = ["bg", "surface", "panel", "text", "muted", "accent", "onAccent"];
+const PALETTE_KEYS = ["bg", "surface", "panel", "text", "muted", "accent", "accentSoft", "accentStrong", "onAccent"];
 
 /** Farben der App aus DwgShell.tsx (function palette), damit es keine zweite Farbtabelle gibt */
 export function shellPalette(file = SHELL_TSX) {
@@ -28,13 +28,23 @@ export function shellPalette(file = SHELL_TSX) {
     const at = src.indexOf("function palette(");
     const m = at < 0 ? null : /\?\s*\{([\s\S]*?)\}\s*:\s*\{([\s\S]*?)\}\s*;/.exec(src.slice(at));
     if (!m) { throw new Error(`palette() in ${path.basename(file)} nicht gefunden (Aufbau geändert?)`); }
-    const read = body => Object.fromEntries([...body.matchAll(/(\w+):\s*'(#[0-9a-fA-F]{6})'/g)].map(x => [x[1], x[2]]));
+    const read = body => Object.fromEntries([...body.matchAll(/(\w+):\s*'(#[0-9a-fA-F]{6}|rgba\([^)]*\))'/g)].map(x => [x[1], x[2]]));
     const out = { dark: read(m[1]), light: read(m[2]) };
     for (const [mode, p] of Object.entries(out)) {
         const miss = PALETTE_KEYS.filter(k => !p[k]);
         if (miss.length) { throw new Error(`palette() in ${path.basename(file)} (${mode}): ${miss.join(", ")} fehlt`); }
     }
     return out;
+}
+
+/** Farbe der Palette als #rrggbb; `accentSoft@surface` = halbdurchsichtige Farbe über der Grundfläche */
+function colorOf(p, key) {
+    const [name, base] = key.split("@");
+    const m = /^rgba\((\d+),\s*(\d+),\s*(\d+),\s*([\d.]+)\)$/.exec(p[name] ?? "");
+    if (!m) { return p[name]; }
+    const under = [1, 3, 5].map(i => parseInt((p[base] ?? "#ffffff").slice(i, i + 2), 16));
+    const a = Number(m[4]);
+    return "#" + [1, 2, 3].map((i, j) => Math.round(Number(m[i]) * a + under[j] * (1 - a)).toString(16).padStart(2, "0")).join("");
 }
 
 const rectOf = t => { const [x, y, w, h] = t.rect ?? []; return { id: t.id, x, y, w, h }; };
@@ -176,11 +186,12 @@ export function lintSpec(spec, { palette = shellPalette() } = {}) {
             add(f.level, f.code, null, null, `${mode === "dark" ? "Dunkel" : "Hell"}: ${f.text}`, f.hint);
         }
         for (const [fg, bg, min, what] of [["muted", "panel", 4.5, "Grauschrift im Filter-Panel"], ["muted", "bg", 4.5, "Grauschrift auf dem Seitengrund"],
-            ["onAccent", "accent", 4.5, "Schrift auf Akzentflächen (aktive Seite, gewählte Werte)"], ["text", "bg", 4.5, "Schrift auf dem Seitengrund"]]) {
-            const ratio = A11Y.contrastRatio(p[fg], p[bg]);
+            ["onAccent", "accentStrong", 4.5, "Schrift auf gefüllten Akzentflächen (Knopf „Filter“)"], ["text", "bg", 4.5, "Schrift auf dem Seitengrund"],
+            ...["surface", "panel", "bg"].map(base => ["accentStrong", `accentSoft@${base}`, 4.5, `Aktive Seite und gewählte Werte (accentStrong auf accentSoft über ${base})`])]) {
+            const ratio = A11Y.contrastRatio(colorOf(p, fg), colorOf(p, bg));
             if (ratio < min) {
                 add("warn", "A11Y_CONTRAST_SHELL", null, null, `${mode === "dark" ? "Dunkel" : "Hell"}: ${what} hat ${de(ratio)}:1 (Ziel ≥ ${de(min)}:1).`,
-                    `${p[fg]} auf ${p[bg]}; Farbe in app/templates/DwgShell.tsx (palette) anpassen, gilt dann für alle Apps.`);
+                    `${colorOf(p, fg)} auf ${colorOf(p, bg)}; Farbe in app/templates/DwgShell.tsx (palette) anpassen, gilt dann für alle Apps.`);
             }
         }
     }
