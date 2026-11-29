@@ -25,7 +25,11 @@
   slicer context; a click selection freezes the scale and measures again if a tile drifts. ChartKitchen pads its domain
   by 2 % per side, so the solver now works on unpadded values (`unpadded`). Problems that remain (lens jump, narrow
   variance panel) are reported per tile (`data-dwg-scale-state`, console). Tests: `app/test/scale-coord.mjs`,
-  `app/test/scale-e2e.mjs` (example spec `specs/notation.json`, real visuals).
+  `app/test/scale-e2e.mjs` (example spec `specs/notation.json`, real visuals). After the review: a remembered solution
+  whose check fails is dropped and measured again, a changed display drops all remembered solutions of the group, the
+  follow-up has a deadline, every new click selection gets its own remeasurements (then a finding), padding follows
+  `data-kind`, the P&L waterfall view counts as base, the report measure DAX checks the relationship path and uses
+  only the top level of drill roles; the browser tests pin the expected findings per page.
 - **Showcase on ChartKitchen 1.60 and P&L 1.10 (29.11.2026).** The main tiles carry the new template switches from the
   catalog (C02, C13, C14 to C16 `highlightTarget`, C18, C23, C24, C25; every P&L template `reportMonth`, the forecast
   templates `minuend`; 11A `treeFill`). C14 highlights "Praha Premium 13°" with an ellipse around the variance, 11A

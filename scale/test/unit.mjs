@@ -1,6 +1,7 @@
 // Unit-Tests für die Laufzeit-Skala (scale/src/measure.ts, scale/src/solve.ts; docs/notation.md 4.3 bis 4.5).
 // Braucht visuals/dist (gebauter Adapter). Geprüft wird gegen Modelle der Visuals, nachgebaut aus den Quellen von
-// Kitchen 536970c (ChartKitchen visual.ts panelGeom/sameScaleSplit, P&L megatable.ts Phantome und Beschriftungsraum),
+// Kitchen 536970c und 9a6248f (ChartKitchen visual.ts panelGeom/sameScaleSplit/makePanelScale mit Polster 2 % je belegter
+// Seite, P&L megatable.ts Phantome; die P&L-Marke im Modell ohne Beschriftungsraum),
 // nicht gegen die Formeln aus solve.ts.
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -23,8 +24,8 @@ const close = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) <= eps, `${a} ≠ 
 
 // ---- Modell ChartKitchen (visual.ts: fixedMax/fixedVarMax als Mindest-Maximum, panelGeom, sameScaleSplit, Lupe)
 const ZOOM = [2, 4, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000];
-// makePanelScale: Polster 2 % der Spanne je belegter Seite (Δ-Panel: beide Enden); die Marke (K3) meldet die
-// gepolsterte Domain und die ganze Plotlänge
+// makePanelScale: Polster 2 % der Spanne je belegter Seite (Säulen und Balken auch im Δ-Panel; beide Enden nur beim
+// Δ-Panel des Wasserfalls); die Marke (K3) meldet die gepolsterte Domain und die ganze Plotlänge
 const geom = ([mn, mx], pad, both = false) => {
     const lo = both || mn < 0, hi = both || mx > 0;
     const raw = mx - mn;
@@ -42,7 +43,7 @@ function ckTile(avail, dataMain, dataAbs, obj = {}, pad = 16, minPlot = 10) {
         return { base: M("base", b.lo, b.hi, plot, { px: plot / b.span }), var: null };
     }
     const abs = fv > 0 ? [Math.min(dataAbs[0], -fv), Math.max(dataAbs[1], fv)] : dataAbs;
-    const t = geom(abs, pad, true);
+    const t = geom(abs, pad);
     const free = avail - b.ov - t.ov;
     const solve = f => { const r = f * t.span / b.span; const bp = free / (1 + r); return { bp, tp: r * bp, f }; };
     let best = solve(1);
@@ -145,6 +146,12 @@ await test("Δ-Panel ChartKitchen zweiseitig: Basis und Δ im selben Verhältnis
     // Länge der Basis bleibt, Δ-Spanne zur Basisspanne bleibt
     assert.ok(Math.abs(a.base.len - a1.base.len) < 0.01, `${a.base.len} gegen ${a1.base.len}`);
     close((a.var.max - a.var.min) / (a.base.max - a.base.min), (30 * 1.04) / (80 * 1.02), 1e-4);
+    // Δ-only mit einseitigen Abweichungen (Review M1): erreichbarer Maßstab wie gezeichnet, nicht 2 % zu hoch
+    const only = solveGroup([
+        { id: "d", visual: "chartkitchen", base: null, var: M("var", 0, 51, 200, { kind: "columns" }), fixed: false },
+        { id: "e", visual: "chartkitchen", base: null, var: M("var", 0, 102, 200, { kind: "columns" }), fixed: false },
+    ]);
+    close(only.s, 200 / 102, 1e-9);
     assert.ok(Object.values(devOf(r.members, r.s)).every(d => d <= 1));
 });
 
@@ -158,7 +165,7 @@ await test("Δ-Panel ChartKitchen einseitig: kein fixedVarMax bis zur Gegenseite
     assert.deepEqual(r.problems, []);
     assert.ok(r.count <= MAX_MEASURES);
     assert.ok(devOf(r.members, r.s).a <= 1, JSON.stringify(devOf(r.members, r.s)));
-    close(r.members[0].var.min, -0.2, 1e-9);   // Δ bleibt einseitig (nur das Polster des Δ-Panels)
+    assert.equal(r.members[0].var.min, 0);   // Δ bleibt einseitig (Säulen polstern nur belegte Seiten)
     // große Streckung öffnet die Gegenseite symmetrisch, spannentreu nachgeführt
     const r2 = run([
         { id: "a", visual: "chartkitchen", render: o => ckTile(400, [0, 80], [0, 10], o) },
@@ -300,6 +307,13 @@ await test("negative Werte: fixedMin hält das Minimum (K2), Nachführung, Rundu
     close(u.lo, -20, 1e-9); close(u.hi, 100, 1e-9);
     assert.deepEqual(unpadded("chartkitchen", { lo: 0, hi: 102 }), { lo: 0, hi: 100 });
     assert.deepEqual(unpadded("pnl", { lo: -22, hi: 102 }), { lo: -22, hi: 102 });
+    // je Darstellung (Review M2): ohne Polster bei Brücken, Bestand und Fluss, Tabelle, GuV-Statement; beide Enden mit both
+    for (const kind of ["catbridge", "intwaterfall", "stockflow", "table", "pnl"]) {
+        assert.deepEqual(unpadded("chartkitchen", { lo: 0, hi: 102 }, kind), { lo: 0, hi: 102 }, kind);
+    }
+    const ub = unpadded("chartkitchen", { lo: -0.2, hi: 10.2 }, "waterfall", true);
+    close(ub.lo, 0, 1e-9); close(ub.hi, 10, 1e-9);
+    assert.deepEqual(unpadded("chartkitchen", { lo: 0, hi: 102 }, "columns"), { lo: 0, hi: 100 });
     // explizites fixedMin bleibt, feste Kachel mit negativem Minimum ohne fixedMin meldet Fall 6
     assert.deepEqual(scaleObjects("chartkitchen", null, null, { scale: { fixedMin: -50 } }, 100, -20), {});
     assert.deepEqual(scaleObjects("pnl", null, null, { numbers: { fixedMin: "50k" } }, 100, -20), {});

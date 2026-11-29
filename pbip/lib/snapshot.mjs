@@ -55,6 +55,10 @@ export async function snapshot({ specFile, reportDir = null, modelDir = DEFAULTS
     const { daxQuery, readScale, tileAxes, solveGroup, checkGroup, scaleObjects, explicitScale, groupTiles, MAX_MEASURES, VERSIONS } = dist;
     // ungepolsterte Domain aus einer Marke (ChartKitchen polstert 2 % je belegter Seite); ältere Adapter ohne: Marke
     const unpad = dist.unpadded ?? ((visual, a) => a);
+    // ohne --model/--data gelten Showcase-Modell und -Datensatz: sagen, damit eine fremde Spec nicht still falsch misst
+    if (path.resolve(dataFile) === DEFAULTS.data || path.resolve(modelDir) === DEFAULTS.model) {
+        log(`Hinweis: gemessen mit ${path.resolve(modelDir) === DEFAULTS.model ? "dem Showcase-Modell" : rel(modelDir)} und ${path.resolve(dataFile) === DEFAULTS.data ? "dem Showcase-Datensatz" : rel(dataFile)} (andere mit --model und --data).`);
+    }
     const { model: data } = await import(pathToFileURL(path.resolve(dataFile)).href);
     const engine = createEngine(data);
 
@@ -114,7 +118,7 @@ export async function snapshot({ specFile, reportDir = null, modelDir = DEFAULTS
             // auch die Kachel, die den Maßstab vorgibt: ihr Datenmaximum aus Messung 1 (ohne Polster), damit sie in
             // Power BI wie die anderen R folgt; im Startkontext ändert es nichts (Mindest-Maximum gleich den Daten)
             if (!m.explicit.fixed && t.fixedMax == null && b1?.max > 0) {
-                const u = unpad(m.visual, { lo: b1.min ?? 0, hi: b1.max });
+                const u = unpad(m.visual, { lo: b1.min ?? 0, hi: b1.max }, b1.kind);
                 if (u.hi > 0) { t.fixedMax = u.hi; t.spanMax = u.hi - Math.min(0, u.lo); }
             }
             const obj = scaleObjects(m.visual, t.fixedMax, t.fixedVarMax, m.job.objects, t.spanMax, t.fixedMin)[OBJ[m.visual]] ?? {};

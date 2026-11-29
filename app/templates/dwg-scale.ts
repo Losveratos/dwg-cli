@@ -70,6 +70,8 @@ interface Group {
   problems: ScaleProblem[];
   frozen: boolean;
   remeasured: number;
+  /** angewandte Lösung aus dem Cache: scheitert ihre Prüfung, wird neu gemessen */
+  restored: boolean;
 }
 
 export interface ScaleCoordinatorOptions {
@@ -107,7 +109,8 @@ export class ScaleCoordinator {
   private groups: Group[] = [];
   private byTile = new Map<string, Group>();
   private context: string | null = null;
-  private selection = false;
+  /** Schlüssel der aktuellen Klick-Auswahl, null ohne Auswahl */
+  private selection: string | null = null;
   /** Lösung je Grundkontext und Gruppe (Aufheben einer Auswahl, Zurückwechseln des Slicers) */
   private cache = new Map<string, Solution>();
   private listeners = new Set<() => void>();
@@ -146,6 +149,7 @@ export class ScaleCoordinator {
         problems: [],
         frozen: false,
         remeasured: 0,
+        restored: false,
       };
       this.groups.push(group);
       for (const id of group.ids) this.byTile.set(id, group);
@@ -177,27 +181,23 @@ export class ScaleCoordinator {
     this.changed();
   }
 
-  /** Klick-Auswahl an oder aus: an friert den Maßstab ein, aus nimmt die Lösung des Grundkontexts */
-  setSelection(active: boolean): void {
-    if (active === this.selection) return;
-    this.selection = active;
+  /**
+   * Klick-Auswahl: `key` beschreibt die Auswahl (null = keine). Eine Auswahl friert den Maßstab ein, jede neue Auswahl
+   * bekommt wieder MAX_REMEASURE Neumessungen; aufheben nimmt die Lösung des Grundkontexts.
+   */
+  setSelection(key: string | null): void {
+    if (key === this.selection) return;
+    const was = this.selection;
+    this.selection = key;
     for (const g of this.groups) {
-      if (active) this.freeze(g);
-      else {
+      g.remeasured = 0;
+      if (key !== null) {
+        if (was === null) this.freeze(g);
+      } else {
         g.frozen = false;
-        g.remeasured = 0;
         this.restoreOrMeasure(g);
       }
     }
-    this.changed();
-  }
-
-  /** Leser-Schalter im Visual (gespeicherter Zustand): Gruppe der Kachel neu messen */
-  invalidate(tile: string): void {
-    const g = this.byTile.get(tile);
-    if (!g || g.remeasured >= MAX_REMEASURE) return;
-    g.remeasured++;
-    this.measure(g);
     this.changed();
   }
 
@@ -245,21 +245,33 @@ export class ScaleCoordinator {
       if (this.allReported(g)) this.follow(g);
     } else if (g.frozen) {
       // eingefroren: gesprengte Domain, oder die Kachel zeichnet trotz fester Domain in anderem Maßstab (ChartKitchen
-      // teilt Basis und Δ-Panel nach den Daten auf, eine Auswahl verschiebt die Aufteilung): im Kontext neu messen
-      if (this.burst(g, tile, axes) || this.drifted(g, tile)) this.remeasure(g);
+      // teilt Basis und Δ-Panel nach den Daten auf, eine Auswahl verschiebt die Aufteilung): im Kontext neu messen;
+      // nach MAX_REMEASURE Neumessungen bleibt es ein Befund
+      if (this.burst(g, tile, axes) || this.drifted(g, tile)) {
+        if (g.remeasured < MAX_REMEASURE) this.remeasure(g, false);
+        else if (!g.problems.some((p) => p.tile === tile && p.axis === 'base')) {
+          g.problems = [...g.problems, { case: 6, tile, axis: 'base', text: 'Skala nicht gleich: nach der Klick-Auswahl nicht mehr angeglichen (Grenze der Neumessungen)' }];
+          this.onProblems(g.key, g.problems);
+          this.changed();
+        }
+      }
     } else if (g.remeasured < MAX_REMEASURE) {
       // kam zu spät für Messung 1 (Frist abgelaufen) oder die Achse hat sich seit dem Abschluss geändert
       if (!g.first[tile] || moved(g.settled[tile], axes)) this.remeasure(g);
     }
   }
 
-  /** Frist abgelaufen: rechnen mit dem, was da ist */
+  /** Frist abgelaufen: rechnen mit dem, was da ist (Messung 1 und Nachführung) */
   tick(): void {
     let any = false;
     for (const g of this.groups) {
-      if (g.phase === 'measure' && g.deadline != null && this.now() >= g.deadline) {
+      if (g.deadline == null || this.now() < g.deadline) continue;
+      if (g.phase === 'measure') {
         any = true;
         this.solveFirst(g);
+      } else if (g.phase === 'follow') {
+        any = true;
+        this.follow(g);
       }
     }
     if (any) this.changed();
@@ -270,6 +282,16 @@ export class ScaleCoordinator {
   private member(g: Group, id: string, axes: ScaleAxes | undefined): ScaleMember {
     const e = g.explicit[id];
     return { id, visual: g.visual[id], base: axes?.base ?? null, var: axes?.var ?? null, fixed: e.fixed, fixedVar: e.fixedVar, fixedMin: e.fixedMin };
+  }
+
+  /** Frist für die laufende Runde setzen; der Zeitgeber ruft tick nur, wenn die Runde dann noch läuft */
+  private arm(g: Group): void {
+    g.deadline = this.now() + this.timeoutMs;
+    const round = g.round;
+    const phase = g.phase;
+    this.schedule(() => {
+      if (g.round === round && g.phase === phase) this.tick();
+    }, this.timeoutMs + 10);
   }
 
   private allReported(g: Group): boolean {
@@ -293,8 +315,9 @@ export class ScaleCoordinator {
       g.frozen = false;
       g.reports = {};
       g.phase = 'follow';
-      g.deadline = null;
+      g.restored = true;
       g.round++;
+      this.arm(g);
       return;
     }
     this.measure(g);
@@ -308,17 +331,19 @@ export class ScaleCoordinator {
     g.s = null;
     g.count = 0;
     g.frozen = false;
+    g.restored = false;
     g.problems = [];
     g.round++;
-    g.deadline = this.now() + this.timeoutMs;
-    const round = g.round;
-    this.schedule(() => {
-      if (g.round === round && g.phase === 'measure') this.tick();
-    }, this.timeoutMs + 10);
+    this.arm(g);
   }
 
-  private remeasure(g: Group): void {
+  /**
+   * Neu messen. `stale`: die Darstellung hat sich geändert (Leser-Schalter gilt für jeden Kontext), gemerkte Lösungen der
+   * Gruppe sind dann alt. Unter einer Auswahl (gesprengt, verschoben) bleiben sie für das Aufheben stehen.
+   */
+  private remeasure(g: Group, stale = true): void {
     g.remeasured++;
+    if (stale) for (const k of [...this.cache.keys()]) if (k.endsWith(`§${g.key}`)) this.cache.delete(k);
     this.measure(g);
     this.changed();
   }
@@ -341,6 +366,7 @@ export class ScaleCoordinator {
     g.reports = {};
     g.phase = 'follow';
     g.round++;
+    this.arm(g);
     this.log({ group: g.key, round: g.round, s: g.s, injected: g.injected, problems: sol.problems });
     this.changed();
   }
@@ -350,6 +376,13 @@ export class ScaleCoordinator {
     const members = ids.map((id) => this.member(g, id, g.reports[id]));
     g.count++;
     const problems = checkGroup(members, g.s);
+    if (problems.length && g.restored) {
+      // gemerkte Lösung passt nicht mehr (Leser-Schalter, andere Kachelhöhe seit damals): verwerfen, neu messen
+      this.cache.delete(this.cacheKey(g));
+      this.measure(g);
+      this.changed();
+      return;
+    }
     if (!problems.length || g.count >= MAX_MEASURES) {
       g.problems = problems;
       this.finish(g);
@@ -363,6 +396,7 @@ export class ScaleCoordinator {
     g.injected = sol.tiles;
     g.reports = {};
     g.round++;
+    this.arm(g);
     this.log({ group: g.key, round: g.round, s: g.s, injected: g.injected, problems });
     this.changed();
   }
@@ -370,10 +404,11 @@ export class ScaleCoordinator {
   private finish(g: Group): void {
     g.phase = 'done';
     g.deadline = null;
+    g.restored = false;
     g.settled = { ...g.last };
-    if (!this.selection) this.cache.set(this.cacheKey(g), { s: g.s, injected: { ...g.injected }, last: { ...g.last } });
+    if (this.selection === null) this.cache.set(this.cacheKey(g), { s: g.s, injected: { ...g.injected }, last: { ...g.last } });
     this.onProblems(g.key, g.problems);
-    if (this.selection) this.freeze(g);
+    if (this.selection !== null) this.freeze(g);
   }
 
   /**
@@ -390,7 +425,7 @@ export class ScaleCoordinator {
       const base = g.last[id]?.base;
       if (g.visual[id] !== 'chartkitchen' || !base || base.max == null || g.explicit[id].fixed) continue;
       // die Marke ist gepolstert, fixedMax und fixedMin nicht (das Visual polstert selbst)
-      const u = unpadded(g.visual[id], { lo: base.min ?? 0, hi: base.max });
+      const u = unpadded(g.visual[id], { lo: base.min ?? 0, hi: base.max }, base.kind);
       const inj = { ...(next[id] ?? empty()) };
       if (inj.fixedMax == null && u.hi > 0) {
         inj.fixedMax = u.hi;
@@ -412,7 +447,7 @@ export class ScaleCoordinator {
 
   /** Weicht die Basis der Kachel nach dem Einfrieren mehr als 1 px über die Achse vom Gruppenmaßstab ab? */
   private drifted(g: Group, id: string): boolean {
-    if (g.s == null || g.remeasured >= MAX_REMEASURE || !g.first[id]) return false;
+    if (g.s == null || !g.first[id]) return false;
     const problems = checkGroup([this.member(g, id, g.last[id])], g.s);
     return problems.some((p) => p.axis === 'base');
   }
@@ -425,7 +460,7 @@ export class ScaleCoordinator {
   private burst(g: Group, id: string, axes: ScaleAxes): boolean {
     const inj = g.injected[id];
     const b = axes.base;
-    if (!inj || inj.fixedMax == null || !b || g.remeasured >= MAX_REMEASURE) return false;
+    if (!inj || inj.fixedMax == null || !b) return false;
     if (b.fixed != null) return !b.fixed;
     if (b.max == null) return false;
     const span = Math.max(1e-9, b.max - (b.min ?? 0));

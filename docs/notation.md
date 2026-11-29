@@ -570,16 +570,23 @@ Weitere Regeln:
   ohne neues Rendern.
 - Polster: ChartKitchen erweitert die Domain [min, max] je belegter Seite um 2 % der Spanne (`makePanelScale`), auch
   wenn `fixedMax`/`fixedMin` sie bestimmen; die Marke ist gepolstert, die Eigenschaften nicht. `solveGroup` rechnet
-  darum in ungepolsterten Werten (`unpadded`, Δ-Panel an beiden Enden). Ohne das lag jede Kachel nach Durchgang 2 um
-  2 % daneben. P&L polstert nicht (der Beschriftungsraum steckt in der Länge).
+  darum in ungepolsterten Werten (`unpadded` nach `data-kind`: Säulen, Balken, Linie, Wasserfall, Pareto, Hantel,
+  Stapel, Fläche, Serienlinien; das Δ-Panel je belegter Seite, nur beim Wasserfall an beiden Enden; ohne Polster sind
+  integrierte Brücke, Kategorie-Brücke, Bestand und Fluss, Tabelle und GuV-Statement). Ohne das lag jede Kachel nach
+  Durchgang 2 um 2 % daneben. P&L polstert nicht (der Beschriftungsraum steckt in der Länge); die klassische
+  Wasserfall-Ansicht schreibt ihre Wertachse als `bridge`, `tileAxes` nimmt sie, wenn es kein `main` gibt.
 - K2: ein negatives Minimum aus Messung 1 wird als `fixedMin` injiziert; Fall 6 „negative Werte“ bleibt nur für feste
   Kacheln ohne `fixedMin`. Seite „Negative Werte“ der Beispiel-Spec: EBIT und Umsatz ≤ 1 px.
-- Grundkontext: Slicer, Kachelbreite; je Kontext wird die Lösung gemerkt (Rückwechsel ohne neue Messung, nur Prüfung).
+- Grundkontext: Slicer, Kachelbreite; je Kontext wird die Lösung gemerkt (Rückwechsel ohne neue Messung, nur Prüfung;
+  scheitert die Prüfung, wird der Eintrag verworfen und neu gemessen). Eine Neumessung wegen geänderter Darstellung
+  (Leser-Schalter) verwirft alle gemerkten Lösungen der Gruppe, weil der Schalter in jedem Kontext gilt. Auch das
+  Nachführen hat die Frist von 1,5 s. Offen: im fließenden Modus ist jede Fensterbreite ein eigener Kontext.
   Klick-Auswahl friert ein (ChartKitchen-Kacheln ohne Injektion bekommen ihr gemessenes Maximum und Minimum fest).
   Abweichung von 4.4: weil ChartKitchen Basis und Δ-Panel nach den Daten aufteilt, verschiebt eine Auswahl die px je
   Einheit auch bei fester Domain; weicht eine Kachel danach mehr als 1 px ab (oder sprengt sie ihr Maximum, `data-fixed`
-  0), misst die Gruppe im Kontext der Auswahl neu. P&L-Kacheln werden nicht eingefroren (die Domain ihrer Marke enthält
-  den Beschriftungsraum, ein so großes Phantom verschöbe den Maßstab).
+  0), misst die Gruppe im Kontext der Auswahl neu, höchstens dreimal je Auswahl (jede neue Auswahl beginnt von vorn),
+  danach bleibt ein Befund. P&L-Kacheln werden nicht eingefroren (die Domain ihrer Marke enthält den Beschriftungsraum,
+  ein so großes Phantom verschöbe den Maßstab).
 - Leser-Schalter erkennt die Koordination an der Messung (Länge, Domain, Pfad, Lupe weichen vom Abschluss ab), nicht an
   `onPersist`: ChartKitchen speichert auch bei einem Klick, das hätte jede Auswahl als Schalter gewertet.
 - Pfadvergleich in `checkGroup` nur zwischen Kacheln mit Δ-Achse und nur innerhalb eines Visuals (ChartKitchen

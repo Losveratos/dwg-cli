@@ -2,7 +2,7 @@
 // (measure.ts, Kitchen-Punkt K3) den Zielmaßstab s(G) in px je Einheit und je Kachel die Skalen-Objekte, die ihn
 // herstellen. Ohne DOM, gebündelt im Adapter (visuals/src/index.ts).
 //
-// So soll DwgPage es in Paket 2.5a benutzen (wartet auf K3, ChartKitchen 1.60 und die nächste P&L-Runde):
+// So benutzt DwgPage es (Paket 2.5a, app/templates/dwg-scale.ts; K3 seit ChartKitchen 1.60 und P&L 1.10):
 //   1. groupTiles(page.tiles) bildet die Gruppen aus dem Feld `scale` der Seiten-Spec; Gruppen mit einer Kachel
 //      (auch Small Multiples, die immer eine eigene Gruppe sind) brauchen nichts.
 //   2. Messung 1: jede Kachel einer Gruppe rendert mit ihren expliziten Objekten, aber unsichtbar
@@ -146,16 +146,23 @@ export function symSpan(lo: number, hi: number, target: number, current = 0): nu
 
 /** Polsterung der Domain je belegter Seite (Anteil der Spanne) wie im Visual gezeichnet */
 const PAD: Record<string, number> = { chartkitchen: 0.02 };
+/**
+ * ChartKitchen-Darstellungen, deren Achse über makePanelScale entsteht (Polster 2 %). Ohne Polster: integrierte Brücke,
+ * Kategorie-Brücke, Bestand und Fluss, Tabelle, GuV-Statement (eigene linearScale bzw. Pixelband, visual.ts 9a6248f).
+ */
+const PADDED_KINDS = new Set(["columns", "bars", "line", "waterfall", "pareto", "dumbbell", "stacked", "area", "lineseries"]);
 
 /**
  * Ungepolsterte Domain aus einer Marke: ChartKitchen zeichnet [min - p·S, max + p·S] (p = 0,02, S = max - min, je
- * Seite nur, wenn sie belegt ist: min < 0 bzw. max > 0). Zurück kommen min und max ohne Polster.
+ * Seite nur, wenn sie belegt ist: min < 0 bzw. max > 0; `both`: an beiden Enden, wie das Δ-Panel des Wasserfalls).
+ * `kind` ist `data-kind` der Marke; Darstellungen ohne Polster und P&L kommen unverändert zurück, ebenso eine Marke ohne
+ * `kind` (ältere Visuals) nur bei P&L.
  */
-export function unpadded(visual: string, a: { lo: number; hi: number }): { lo: number; hi: number } {
+export function unpadded(visual: string, a: { lo: number; hi: number }, kind?: string | null, both = false): { lo: number; hi: number } {
     const p = PAD[visual] ?? 0;
-    if (!p) { return { lo: a.lo, hi: a.hi }; }
-    const kl = a.lo < 0 ? 1 : 0;
-    const kh = a.hi > 0 ? 1 : 0;
+    if (!p || (kind != null && !PADDED_KINDS.has(kind))) { return { lo: a.lo, hi: a.hi }; }
+    const kl = both || a.lo < 0 ? 1 : 0;
+    const kh = both || a.hi > 0 ? 1 : 0;
     const span = (a.hi - a.lo) / (1 + p * (kl + kh));
     return { lo: a.lo + p * span * kl, hi: a.hi - p * span * kh };
 }
@@ -203,7 +210,7 @@ function fitOf(m: ScaleMember, opts: SolveOptions): Fit | null {
         // fixedMax bzw. fixedMin sie bestimmen; die Marke (data-min/max) ist gepolstert, fixedMax und fixedMin nicht.
         // Gerechnet wird darum in ungepolsterten Werten: lo/x0 = Minimum/Maximum der Daten aus Messung 1.
         // P&L hat keine solche Polsterung (Beschriftungsraum steckt in der Länge), dort gilt die Marke.
-        const unpad = unpadded(m.visual, b1);
+        const unpad = unpadded(m.visual, b1, first?.base?.kind ?? m.base?.kind);
         const lo = unpad.lo;
         const x0 = unpad.hi;
         const from = Math.max(pos(prev?.fixedMax), x0);
@@ -263,10 +270,11 @@ function fitOf(m: ScaleMember, opts: SolveOptions): Fit | null {
             };
         } else {
             // ChartKitchen: Δ-Spanne im Verhältnis der Basis (bzw. als eigene Wertachse ohne Basis), spannentreu;
-            // das Δ-Panel ist an beiden Enden gepolstert (makePanelScale bothEnds), gerechnet wird ungepolstert
-            const p = PAD[m.visual] ?? 0;
-            const S = v1.span / (1 + 2 * p);
-            const vu = { lo: v1.lo + p * S, hi: v1.hi - p * S, span: S };
+            // gerechnet wird ungepolstert: Säulen, Balken, Linie polstern das Δ-Panel je belegter Seite, der Wasserfall
+            // an beiden Enden (makePanelScale bothEnds)
+            const vk = first?.var?.kind ?? m.var?.kind;
+            const vv = unpadded(m.visual, v1, vk, vk === "waterfall");
+            const vu = { lo: vv.lo, hi: vv.hi, span: vv.hi - vv.lo };
             const Fp = pos(prev?.fixedVarMax);
             const spanIn = Math.max(vu.hi, Fp) - Math.min(vu.lo, -Fp);
             sNowV = v.len / v.span;
@@ -447,7 +455,7 @@ const isSet = (visual: string, v: unknown): boolean =>
     visual === "pnl" ? pnlAmount(v) != null : typeof v === "number" ? v > 0 : typeof v === "string" && Number(v) > 0;
 /** fixedMin wirksam? ChartKitchen: Zahl < 0; P&L: Betrag mit oder ohne Minus (beides heißt negativ), nicht 0 */
 const isSetMin = (visual: string, v: unknown): boolean =>
-    visual === "pnl" ? pnlAmount(String(v ?? "").trim().replace(/^-/, "")) != null : typeof v === "number" ? v < 0 : typeof v === "string" && Number(v) < 0;
+    visual === "pnl" ? pnlAmount(String(v ?? "").trim().replace(/^[-\u2212]/, "")) != null : typeof v === "number" ? v < 0 : typeof v === "string" && Number(v) < 0;
 
 /**
  * Explizite Skalenwerte einer Kachel: fixed (fixedMax wirksam; ChartKitchen capOverflow kappt nur mit fixedMax > 0,

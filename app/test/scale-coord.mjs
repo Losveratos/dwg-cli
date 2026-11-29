@@ -109,7 +109,7 @@ test("Klick-Auswahl friert ein, kleinere Daten halten den Maßstab, gesprengte S
     px(c, "a", 300, [0, 100], tiles); px(c, "b", 200, [0, 120], tiles);
     px(c, "a", 300, [0, 100], tiles); px(c, "b", 200, [0, 120], tiles);
     const s = c.state("a").s;
-    c.setSelection(true);
+    c.setSelection("Jan");
     assert.equal(c.state("b").frozen, true);
     assert.equal(c.objectsFor(tiles[1]).scale.fixedMax, 120);
     const sa = px(c, "a", 300, [0, 40], tiles), sb = px(c, "b", 200, [0, 50], tiles);
@@ -118,7 +118,7 @@ test("Klick-Auswahl friert ein, kleinere Daten halten den Maßstab, gesprengte S
     px(c, "b", 200, [0, 150], tiles);
     assert.equal(c.state("b").phase, "measure");
     assert.equal(c.hidden("b"), true);
-    c.setSelection(false);
+    c.setSelection(null);
     assert.equal(c.state("a").phase, "follow");
     assert.equal(c.objectsFor(tiles[0]).scale.fixedMax, 180);
     assert.deepEqual(c.objectsFor(tiles[1]), {});
@@ -161,16 +161,69 @@ test("negatives Minimum: fixedMin aus Messung 1, Slicer-Wechsel misst neu, Rück
     assert.equal(c.objectsFor(tiles[0]).scale.fixedMin, -20);
 });
 
-test("Leser-Schalter (invalidate) misst neu, höchstens dreimal je Kontext", () => {
+test("gemerkte Lösung nach Leser-Schalter: Prüfung scheitert, Cache verworfen, neu gemessen (Review H1)", () => {
+    const k = clock();
     const tiles = [tile("a"), tile("b")];
-    const c = new ScaleCoordinator(tiles, { schedule: () => {}, onProblems: () => {} });
+    const c = new ScaleCoordinator(tiles, { now: k.now, schedule: k.schedule, onProblems: () => {} });
+    c.setContext("A");
+    px(c, "a", 300, [0, 100], tiles); px(c, "b", 200, [0, 120], tiles);
+    px(c, "a", 300, [0, 100], tiles); px(c, "b", 200, [0, 120], tiles);
+    assert.equal(c.state("a").phase, "done");
+    c.setContext("B");
+    px(c, "a", 300, [0, 100], tiles); px(c, "b", 200, [0, 120], tiles);
+    px(c, "a", 300, [0, 100], tiles); px(c, "b", 200, [0, 120], tiles);
+    // Leser schaltet b auf YTD: andere Daten, Gruppe misst neu und verwirft die gemerkten Lösungen
+    px(c, "b", 200, [0, 400], tiles);
+    assert.equal(c.state("a").phase, "measure");
+    px(c, "a", 300, [0, 100], tiles); px(c, "b", 200, [0, 400], tiles);
+    px(c, "a", 300, [0, 100], tiles); px(c, "b", 200, [0, 400], tiles);
+    assert.equal(c.state("a").phase, "done");
+    // zurück auf A: keine veraltete Lösung, sondern Messung 1
+    c.setContext("A");
+    assert.equal(c.state("a").phase, "measure");
+    px(c, "a", 300, [0, 100], tiles); px(c, "b", 200, [0, 400], tiles);
+    const sa = px(c, "a", 300, [0, 100], tiles), sb = px(c, "b", 200, [0, 400], tiles);
+    assert.ok(Math.abs(sa - sb) * 400 <= 1, `${sa} ${sb}`);
+    assert.equal(c.state("a").phase, "done");
+    // gemerkte Lösung, deren Prüfung scheitert (b inzwischen anders ohne Meldung): verwerfen, neu messen
+    c.setContext("B");
+    c.setContext("A");
+    assert.equal(c.state("a").phase, "follow");
+    px(c, "a", 300, [0, 100], tiles); px(c, "b", 200, [0, 900], tiles);
+    assert.equal(c.state("a").phase, "measure");
+});
+
+test("neue Auswahl ohne Aufheben: wieder Neumessungen, an der Grenze ein Befund (Review M5)", () => {
+    const k = clock();
+    const tiles = [tile("a"), tile("b")];
+    const seen = [];
+    const c = new ScaleCoordinator(tiles, { now: k.now, schedule: k.schedule, onProblems: (g, p) => seen.push(...p) });
     c.setContext("k1");
-    const r0 = c.round("a");
-    c.invalidate("a"); c.invalidate("a"); c.invalidate("a"); c.invalidate("a");
-    assert.equal(c.round("a"), r0 + 3);
-    c.setContext("k2");
-    c.invalidate("b");
-    assert.equal(c.round("a"), r0 + 5);
+    px(c, "a", 300, [0, 100], tiles); px(c, "b", 200, [0, 120], tiles);
+    px(c, "a", 300, [0, 100], tiles); px(c, "b", 200, [0, 120], tiles);
+    const settleGroup = data => { px(c, "a", 300, [0, 100], tiles); px(c, "b", 200, data, tiles); px(c, "a", 300, [0, 100], tiles); px(c, "b", 200, data, tiles); };
+    c.setSelection("Jan");
+    for (let i = 0; i < 3; i++) { px(c, "b", 200, [0, 200 + i * 100], tiles); assert.equal(c.state("b").phase, "measure"); settleGroup([0, 200 + i * 100]); }
+    // vierte Sprengung derselben Auswahl: keine Messung mehr, aber ein Befund
+    px(c, "b", 200, [0, 900], tiles);
+    assert.equal(c.state("b").phase, "done");
+    assert.ok(seen.some(p => p.tile === "b" && /Grenze der Neumessungen/.test(p.text)));
+    // andere Auswahl: wieder drei Neumessungen
+    c.setSelection("Feb");
+    px(c, "b", 200, [0, 1200], tiles);
+    assert.equal(c.state("b").phase, "measure");
+});
+
+test("Nachführung mit Frist: meldet eine Kachel nicht mehr, schließt die Gruppe trotzdem ab (Review N1)", () => {
+    const k = clock();
+    const tiles = [tile("a"), tile("b")];
+    const c = new ScaleCoordinator(tiles, { now: k.now, schedule: k.schedule, onProblems: () => {} });
+    c.setContext("k1");
+    px(c, "a", 300, [0, 100], tiles); px(c, "b", 200, [0, 120], tiles);
+    assert.equal(c.state("a").phase, "follow");
+    px(c, "b", 200, [0, 120], tiles);
+    k.advance(SCALE_TIMEOUT_MS + 20);
+    assert.notEqual(c.state("a").phase, "follow");
 });
 
 test("nach dem Abschluss: gleiche Messung lässt die Gruppe in Ruhe, geänderte Achse (Leser-Schalter) misst neu", () => {

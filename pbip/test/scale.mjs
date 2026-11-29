@@ -105,6 +105,11 @@ test("Term einer Kachel: Spalten mit Sortierspalte aus dem Modell, Wert-Measures
     assert.deepEqual(tp.values, ["ac", "py", "pl", "fc"]);
     assert.ok(tp.columns.includes("'Konto'[KontoID]") && tp.sortColumns.includes("'Konto'[L1 Sort]"));
     assert.equal(guardOf(pnl).role, "ac");
+    // Drill-Rolle (ChartKitchen category): Power BI fragt nur die oberste Ebene ab, der Term auch (Review M4)
+    const drillTile = { ...tileOf(P1, "umsatz"), bindings: { ...tileOf(P1, "umsatz").bindings, category: ["'Kalender'[Monatsname]", "'Kalender'[Datum]"] } };
+    const td = termOf(drillTile, model, kinds("chartkitchen"), ["category"]);
+    assert.ok(td.columns.includes("'Kalender'[Monatsname]") && !td.columns.includes("'Kalender'[Datum]"), td.columns.join(", "));
+    assert.ok(termOf(drillTile, model, kinds("chartkitchen")).columns.includes("'Kalender'[Datum]"));
 });
 
 test("DAX für R: SUMMARIZE je Kachel, ALLSELECTED über alle Spalten der Gruppe samt Sortierspalten, Kachelfilter im Term", () => {
@@ -132,6 +137,8 @@ test("DAX für R: SUMMARIZE je Kachel, ALLSELECTED über alle Spalten der Gruppe
     const d3 = referenceDax([t3], model);
     assert.match(d3, /'Kalender'\[Datum\] IN \{ DATE \( 2026, 3, 1 \) \}/);
     assert.match(d3, /'Kunde'\[Region\] IN \{ "Nord ""A""" \}/);
+    // ohne Beziehung von der Faktentabelle zur Kategorie: klare Meldung statt eines Measures, das in Power BI scheitert
+    assert.throws(() => referenceDax([t3], { ...model, relationships: [] }), /führt über keine Beziehung zu 'Kalender'\[Monatsname\]/);
 });
 
 test("Bindung aus der Begleitdatei: ein Bericht-Measure je Rolle mit Annotation, Verweisen und Objekten", () => {

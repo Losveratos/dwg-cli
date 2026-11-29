@@ -51,17 +51,19 @@ export function guardOf(tile) {
 /**
  * Term einer Kachel für R: gruppierende Rollen (kinds[role] === "Grouping") und Wert-Rollen, die Spalten mit ihren
  * Sortierspalten aus dem Modell, die Wert-Measures und die Kachelfilter. `bindings` ist der Teil der Rollen, den der
- * Paritätstest abfragt (gleiche Abfrage wie die Kachel, nur mit den Wert-Rollen).
+ * Paritätstest abfragt (gleiche Abfrage wie die Kachel, nur mit den Wert-Rollen). In Drill-Rollen (`drill`,
+ * capabilities.drilldown) fragt Power BI nur die aktive, oberste Ebene ab: dort zählt nur das erste Feld.
  */
-export function termOf(tile, model, kinds) {
+export function termOf(tile, model, kinds, drill = []) {
     const bindings = {};
     const columns = [];
     const values = [];
     const measures = [];
     for (const [role, refs] of Object.entries(tile.bindings ?? {})) {
         if (kinds[role] === "Grouping") {
-            bindings[role] = refs;
-            for (const r of asList(refs)) { if (!columns.includes(r)) { columns.push(r); } }
+            const used = drill.includes(role) ? asList(refs).slice(0, 1) : asList(refs);
+            bindings[role] = drill.includes(role) && Array.isArray(refs) ? used : refs;
+            for (const r of used) { if (!columns.includes(r)) { columns.push(r); } }
         } else if ((VALUE_ROLES[tile.visual] ?? []).includes(role)) {
             bindings[role] = refs;
             values.push(role);
@@ -141,9 +143,25 @@ function byTable(cols) {
     return out;
 }
 
+/** Tabellen, die von `fact` über Beziehungen (viele zu eins, from → to) erreichbar sind, `fact` eingeschlossen */
+function reachable(model, fact) {
+    const seen = new Set([fact]);
+    const todo = [fact];
+    while (todo.length) {
+        const t = todo.pop();
+        for (const r of model.relationships ?? []) {
+            if (r.from?.[0] === t && !seen.has(r.to?.[0])) { seen.add(r.to[0]); todo.push(r.to[0]); }
+        }
+    }
+    return seen;
+}
+
 /**
  * DAX für R_G: je Term ein CALCULATE, verschachtelt über MAX. Faktentabelle eines Terms ist die Heimattabelle seines
- * ersten Measures; sie muss Spalten haben (SUMMARIZE über eine reine Measure-Tabelle liefert nichts).
+ * ersten Measures; sie muss Spalten haben (SUMMARIZE über eine reine Measure-Tabelle liefert nichts) und über
+ * Beziehungen zu jeder gruppierenden Spalte führen (sonst scheitert SUMMARIZE im Measure). Grenze: ein Kachelfilter
+ * ersetzt im Term einen Slicer auf derselben Spalte, und REMOVEFILTERS auf Filterspalten anderer Kacheln entfernt auch
+ * Slicer auf diesen Spalten (DAX unterscheidet Visual-Filter und Slicer nicht); in Desktop gegenprüfen.
  */
 export function referenceDax(terms, model) {
     const all = [];
@@ -158,6 +176,16 @@ export function referenceDax(terms, model) {
         const fact = ms[0].table;
         if (!model.tables.get(fact)?.columns.size) {
             throw new Error(`Kachel ${t.tile}: '${fact}' hat keine Spalten (reine Measure-Tabelle), SUMMARIZE braucht die Faktentabelle.`);
+        }
+        if (model.relationships) {
+            const ok = reachable(model, fact);
+            for (const c of [...t.columns, ...t.sortColumns]) {
+                let col;
+                try { col = resolveField(model, c, "Grouping"); } catch { continue; }
+                if (!ok.has(col.table)) {
+                    throw new Error(`Kachel ${t.tile}: '${fact}' (Tabelle des Measures) führt über keine Beziehung zu ${c}, SUMMARIZE ginge ins Leere.`);
+                }
+            }
         }
         const cols = [...t.columns, ...t.sortColumns].map(c => norm(model, c));
         const value = nestMax(ms.map(m => m.dax));
@@ -226,7 +254,7 @@ export const measureName = (pageLabel, tileId, role) => `Skala ${role === SCALE_
  * "<Seitenname>\u0000<Kachel>" → { roles: { scaleMax: { entity, name } … }, objects }, warnings.
  * Eine Gruppe wird nur gebunden, wenn sie in Spec und Begleitdatei dieselben Kacheln mit gleichem Fingerabdruck hat.
  */
-export function scaleBindings(spec, model, scale, { labelOf, kinds }) {
+export function scaleBindings(spec, model, scale, { labelOf, kinds, drill = () => [] }) {
     const measures = [];
     const tiles = new Map();
     const warnings = [];
@@ -250,7 +278,7 @@ export function scaleBindings(spec, model, scale, { labelOf, kinds }) {
                 continue;
             }
             if (!(g.r > 0)) { warnings.push(`Skala: Seite „${label}“, Gruppe ${g.group}: keine Bezugsgröße R (keine positiven Werte im Startkontext), nicht gebunden.`); continue; }
-            const terms = ids.map(id => termOf(named.get(id), model, kinds(named.get(id).visual)));
+            const terms = ids.map(id => termOf(named.get(id), model, kinds(named.get(id).visual), drill(named.get(id).visual)));
             for (const id of ids) {
                 const tile = named.get(id);
                 const snap = g.tiles[id];

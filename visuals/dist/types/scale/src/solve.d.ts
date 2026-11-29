@@ -61,12 +61,14 @@ export interface SolveOptions {
 export declare function symSpan(lo: number, hi: number, target: number, current?: number): number | null;
 /**
  * Ungepolsterte Domain aus einer Marke: ChartKitchen zeichnet [min - p·S, max + p·S] (p = 0,02, S = max - min, je
- * Seite nur, wenn sie belegt ist: min < 0 bzw. max > 0). Zurück kommen min und max ohne Polster.
+ * Seite nur, wenn sie belegt ist: min < 0 bzw. max > 0; `both`: an beiden Enden, wie das Δ-Panel des Wasserfalls).
+ * `kind` ist `data-kind` der Marke; Darstellungen ohne Polster und P&L kommen unverändert zurück, ebenso eine Marke ohne
+ * `kind` (ältere Visuals) nur bei P&L.
  */
 export declare function unpadded(visual: string, a: {
     lo: number;
     hi: number;
-}): {
+}, kind?: string | null, both?: boolean): {
     lo: number;
     hi: number;
 };

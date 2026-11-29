@@ -100,8 +100,12 @@ export function readScale(root: ScaleRoot | null | undefined): ScaleMeasure[] {
     return Array.from(root.querySelectorAll(SCALE_SELECTOR) as ArrayLike<ScaleElement>, parseScale);
 }
 
-/** Panels, die für die Seitenskala zählen: Basis und Δ der ersten Basis (ChartKitchen abs, P&L delta bzw. bridge) */
-const BASE_PANELS = ["main"];
+/**
+ * Panels, die für die Seitenskala zählen. Basis: main, sonst bridge (P&L klassische Wasserfall-Ansicht schreibt ihre
+ * Wertachse als base/bridge; ChartKitchen hat bei Säulen immer main, das Brücken-Panel kommt dort nicht zum Zug).
+ * Δ der ersten Basis: ChartKitchen abs, P&L delta bzw. bridge.
+ */
+const BASE_PANELS = ["main", "bridge"];
 const VAR_PANELS = ["abs", "delta", "bridge"];
 
 /**

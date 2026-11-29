@@ -338,7 +338,7 @@ function DwgTile({ tile, page, connection, selection, extraFilters, clearToken, 
   useEffect(() => {
     seen.current = objects ?? {};
   }, [objects]);
-  const onOptionsPersist = tile.options?.length
+  const onPersist = tile.options?.length
     ? (next: VisualObjects) => {
         const before = seen.current;
         seen.current = next;
@@ -351,7 +351,6 @@ function DwgTile({ tile, page, connection, selection, extraFilters, clearToken, 
       }
     : undefined;
   // Leser-Schalter im Visual (YTD, Vergleich, Ansicht …) erkennt die Skala an der nächsten Messung (dwg-scale.ts)
-  const onPersist = onOptionsPersist;
   const pnlNeed = onNeed && tile.visual === 'pnl' ? measure : null;
   const onRendered = pnlNeed || scaleOn ? () => { pnlNeed?.(); reportScale(); } : undefined;
 
@@ -579,7 +578,7 @@ export function DwgPage({
     if (scale && w > 0) scale.setContext(scaleContext);
   }, [scale, scaleContext, w]);
   useEffect(() => {
-    scale?.setSelection(!!selection);
+    scale?.setSelection(selection ? JSON.stringify(selection) : null);
   }, [scale, selection]);
   const area = region ?? pageRegion(page);
   const label = selectionLabel(selection, lang, locale);

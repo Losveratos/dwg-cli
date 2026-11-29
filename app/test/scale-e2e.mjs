@@ -71,6 +71,11 @@ page.on("pageerror", e => errors.push(e.message));
 const warnings = [];
 page.on("console", m => { if (m.type() === "error") { errors.push(m.text()); } else if (m.type() === "warning" && m.text().startsWith("dwg Skala")) { warnings.push(m.text()); } });
 
+/** Seiten, deren Gruppen beim Laden ohne jeden Befund sein müssen; die übrigen haben bekannte Grenzen der Visuals */
+const CLEAN = ["Negative Werte"];
+/** Seiten mit bekanntem Basis-Befund (Δ-Lupe springt zwischen ×2 und ×4) */
+const BASE_KNOWN = ["Skala je Einheit"];
+const fmt = r => r.problems.map(p => `${p.tile}: ${p.text}`).join(" | ");
 let fails = 0, oks = 0;
 const stats = { groups: 0, baseEqual: 0 };
 const check = (name, ok, detail = "") => {
@@ -175,6 +180,12 @@ for (const p of applied.pages) {
     for (const [key, ts] of groups) {
         const r = groupCheck(ts, snap);
         const j = judge(r, snap);
+        // feste Erwartung (Stand ChartKitchen 1.60, P&L 1.10): CLEAN ohne jeden Befund, sonst Basis gleich außer BASE_KNOWN
+        if (CLEAN.includes(p.name)) { check(`${p.name}: ohne Befund beim Laden`, !r.problems.length, fmt(r)); }
+        if (!BASE_KNOWN.includes(p.name)) {
+            const base = r.problems.filter(x => x.axis === "base");
+            check(`${p.name}: Basis gleich beim Laden`, !base.length, base.map(x => `${x.tile}: ${x.text}`).join(" | "));
+        }
         check(`Gruppe ${key}: gleicher Maßstab (≤ 1 px, sonst von der Koordination gemeldet)`, j.ok, `${pxs(r)} px/Mio.${note(j) ? ` · ${note(j)}` : ""}`);
         stats.groups++;
         if (!r.problems.some(p => p.axis === "base")) { stats.baseEqual++; }
@@ -193,9 +204,14 @@ for (const p of applied.pages) {
             const j = judge(r, s2);
             check(`Slicer Region Prag: ${key} neu gemessen, gleich`, j.ok, `${pxs(r)}${note(j) ? ` · ${note(j)}` : ""}`);
         }
-        // zurück auf „Alle“ (Knopf ohne Wert): die nächsten Schritte und Seiten beginnen im Grundkontext
+        // zurück auf „Alle“ (Knopf ohne Wert): gemerkte Lösung oder neu gemessen, wieder gleich (Review H1)
         await page.click('[data-dwg-slicer="Region"] button:not([data-value])');
-        await settle();
+        const s4 = await settle();
+        for (const [key, ts] of groups) {
+            const r = groupCheck(ts, s4);
+            const j = judge(r, s4);
+            check(`Slicer zurück auf Alle: ${key} gleich`, j.ok, `${pxs(r)}${note(j) ? ` · ${note(j)}` : ""}`);
+        }
     }
 
     // Klick-Auswahl in einer ChartKitchen-Kachel: Maßstab eingefroren (px je Einheit bleiben), Aufheben stellt her
@@ -221,6 +237,8 @@ for (const p of applied.pages) {
     }
 }
 
+// Mindestzahl der Gruppen mit gleicher Basis beim Laden (heute 3 von 4; der Lupensprung auf „Skala je Einheit“ fehlt)
+if (!ONLY) { check("Basis gleich in mindestens 3 Gruppen beim Laden", stats.baseEqual >= 3, `${stats.baseEqual} von ${stats.groups}`); }
 await browser.close();
 server.close();
 console.log(`\nSkala e2e: ${oks} ok, ${fails} Fehler; Basis ≤ 1 px in ${stats.baseEqual} von ${stats.groups} Gruppen beim Laden (Bilder unter ${path.relative(ROOT, OUT)})`);

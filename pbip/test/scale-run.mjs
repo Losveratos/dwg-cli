@@ -61,6 +61,13 @@ await test("Snapshot: jede Seite der Spec, Gruppen ab zwei Kacheln, Faktoren und
     }
     assert.ok(groups >= 1);
     assert.ok(snap.pages.some(p => p.groups.some(g => g.converged)), "mindestens eine Gruppe konvergiert");
+    // feste Erwartung je Seite (Stand ChartKitchen 1.60, P&L 1.10): „Negative Werte“ konvergiert; überall sonst ist die
+    // Basis gleich und es bleiben nur Befunde an der Δ-Achse, an Lupe oder Pfad, außer dem bekannten Lupensprung der
+    // Umsatzkachel auf „Skala je Einheit“. Ein neuer Basis-Befund ist ein Fehler, ein verschwundener auch (dann Liste anpassen).
+    const byPage = Object.fromEntries(snap.pages.map(p => [p.page, p.groups]));
+    assert.ok(byPage["Negative Werte"]?.every(g => g.converged), "Negative Werte konvergiert");
+    const baseProblems = snap.pages.flatMap(p => p.groups.flatMap(g => g.problems.filter(x => x.axis === "base").map(x => `${p.page}/${x.tile}`)));
+    assert.deepEqual(baseProblems.sort(), ["Skala je Einheit/umsatz"], `Basis-Befunde: ${baseProblems.join(", ")}`);
     assert.equal(snap.findings.length, snap.pages.flatMap(p => p.groups.flatMap(g => g.problems)).length);
 });
 
