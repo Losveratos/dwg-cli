@@ -47,7 +47,12 @@ interface Solution {
   s: number | null;
   injected: Record<string, ScaleInjection>;
   last: Record<string, ScaleAxes>;
+  /** Befunde beim Abschluss: dieselben Befunde bei der Prüfung verwerfen die Lösung nicht */
+  problems: ScaleProblem[];
 }
+
+/** Kachel und Achse eines Befunds, als Schlüssel */
+const where = (p: ScaleProblem) => `${p.tile}|${p.axis ?? 'path'}`;
 
 interface Group {
   key: string;
@@ -255,9 +260,15 @@ export class ScaleCoordinator {
           this.changed();
         }
       }
-    } else if (g.remeasured < MAX_REMEASURE) {
-      // kam zu spät für Messung 1 (Frist abgelaufen) oder die Achse hat sich seit dem Abschluss geändert
-      if (!g.first[tile] || moved(g.settled[tile], axes)) this.remeasure(g);
+    } else if (!g.first[tile] || moved(g.settled[tile], axes)) {
+      // kam zu spät für Messung 1 (Frist abgelaufen) oder die Achse hat sich seit dem Abschluss geändert (Leser-Schalter);
+      // nach MAX_REMEASURE Neumessungen im selben Kontext bleibt es ein Befund statt eines still falschen Bilds
+      if (g.remeasured < MAX_REMEASURE) this.remeasure(g);
+      else if (!g.problems.some((p) => p.tile === tile && p.axis === 'base')) {
+        g.problems = [...g.problems, { case: 6, tile, axis: 'base', text: 'Skala nicht gleich: Darstellung geändert, nicht mehr angeglichen (Grenze der Neumessungen)' }];
+        this.onProblems(g.key, g.problems);
+        this.changed();
+      }
     }
   }
 
@@ -376,14 +387,16 @@ export class ScaleCoordinator {
     const members = ids.map((id) => this.member(g, id, g.reports[id]));
     g.count++;
     const problems = checkGroup(members, g.s);
-    if (problems.length && g.restored) {
-      // gemerkte Lösung passt nicht mehr (Leser-Schalter, andere Kachelhöhe seit damals): verwerfen, neu messen
+    const known = new Set((g.restored ? this.cache.get(this.cacheKey(g))?.problems ?? [] : []).map(where));
+    if (g.restored && problems.some((p) => !known.has(where(p)))) {
+      // gemerkte Lösung passt nicht mehr (Leser-Schalter, andere Kachelhöhe seit damals): verwerfen, neu messen;
+      // Befunde, mit denen sie schon gespeichert wurde (feste Kachel, Lupe), zählen nicht
       this.cache.delete(this.cacheKey(g));
       this.measure(g);
       this.changed();
       return;
     }
-    if (!problems.length || g.count >= MAX_MEASURES) {
+    if (!problems.length || g.count >= MAX_MEASURES || g.restored) {
       g.problems = problems;
       this.finish(g);
       this.changed();
@@ -406,7 +419,7 @@ export class ScaleCoordinator {
     g.deadline = null;
     g.restored = false;
     g.settled = { ...g.last };
-    if (this.selection === null) this.cache.set(this.cacheKey(g), { s: g.s, injected: { ...g.injected }, last: { ...g.last } });
+    if (this.selection === null) this.cache.set(this.cacheKey(g), { s: g.s, injected: { ...g.injected }, last: { ...g.last }, problems: [...g.problems] });
     this.onProblems(g.key, g.problems);
     if (this.selection !== null) this.freeze(g);
   }
@@ -448,6 +461,8 @@ export class ScaleCoordinator {
   /** Weicht die Basis der Kachel nach dem Einfrieren mehr als 1 px über die Achse vom Gruppenmaßstab ab? */
   private drifted(g: Group, id: string): boolean {
     if (g.s == null || !g.first[id]) return false;
+    // lag die Kachel schon beim Abschluss neben dem Maßstab (Lupensprung, feste Kachel), ändert eine Neumessung nichts
+    if (g.problems.some((p) => p.tile === id && p.axis === 'base')) return false;
     const problems = checkGroup([this.member(g, id, g.last[id])], g.s);
     return problems.some((p) => p.axis === 'base');
   }

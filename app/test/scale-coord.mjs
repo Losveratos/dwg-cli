@@ -239,6 +239,40 @@ test("nach dem Abschluss: gleiche Messung lässt die Gruppe in Ruhe, geänderte 
     assert.equal(c.state("a").phase, "measure");
 });
 
+test("Nachprüfung NP1 bis NP3: bleibender Befund verwirft keine gemerkte Lösung, vierter Schalter ergibt einen Befund", () => {
+    const k = clock();
+    const tiles = [tile("a", { objects: { chart: { orientation: "columns" }, scale: { fixedMax: 100 } } }), tile("b")];
+    const seen = [];
+    const c = new ScaleCoordinator(tiles, { now: k.now, schedule: k.schedule, onProblems: (g, p) => seen.push(...p) });
+    // feste Kachel a mit kleinerem Maßstab als b braucht: Fall 5 bleibt stehen
+    c.setContext("A");
+    px(c, "a", 300, [0, 100], tiles); px(c, "b", 100, [0, 120], tiles);
+    px(c, "a", 300, [0, 100], tiles); px(c, "b", 100, [0, 120], tiles);
+    assert.equal(c.state("a").phase, "done");
+    assert.ok(c.problems("a").length, "Fall 5 an der festen Kachel");
+    // NP1: Rückwechsel mit demselben Befund: Lösung bleibt, keine unsichtbare Messung
+    c.setContext("B");
+    c.setContext("A");
+    assert.equal(c.state("a").phase, "follow");
+    px(c, "a", 300, [0, 100], tiles); px(c, "b", 100, [0, 120], tiles);
+    assert.equal(c.state("a").phase, "done");
+    // NP2: Auswahl, die Kachel mit bleibendem Basis-Befund meldet wieder dasselbe: keine Neumessung
+    c.setSelection("Jan");
+    px(c, "a", 300, [0, 100], tiles);
+    assert.equal(c.state("a").phase, "done");
+    c.setSelection(null);
+    // NP3: viermal Leser-Schalter im selben Kontext, beim vierten bleibt ein Befund
+    const t2 = [tile("a"), tile("b")];
+    const d = new ScaleCoordinator(t2, { now: k.now, schedule: k.schedule, onProblems: (g, p) => seen.push(...p) });
+    d.setContext("A");
+    const settle = data => { px(d, "a", 300, [0, 100], t2); px(d, "b", 200, data, t2); px(d, "a", 300, [0, 100], t2); px(d, "b", 200, data, t2); };
+    settle([0, 120]);
+    for (const data of [[0, 400], [0, 120], [0, 400]]) { px(d, "b", 200, data, t2); assert.equal(d.state("a").phase, "measure"); settle(data); }
+    px(d, "b", 200, [0, 120], t2);
+    assert.equal(d.state("a").phase, "done");
+    assert.ok(seen.some(p => p.tile === "b" && /Darstellung geändert/.test(p.text)));
+});
+
 test("explizites fixedMax: feste Kachel bekommt nichts, die andere folgt ihr", () => {
     const tiles = [tile("a", { objects: { chart: { orientation: "columns" }, scale: { fixedMax: 300 } } }), tile("b")];
     const c = new ScaleCoordinator(tiles, { schedule: () => {}, onProblems: () => {} });
