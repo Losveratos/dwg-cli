@@ -3352,7 +3352,8 @@
               "leftBlockKind": "month",
               "pctRevenue": false,
               "reportMonth": "ac",
-              "topN": 3
+              "topN": 3,
+              "topNLabel": "Other ({0})"
             },
             "numbers": {
               "scaling": "m",
@@ -4356,7 +4357,8 @@
               "leftBlockKind": "month",
               "pctRevenue": false,
               "reportMonth": "minuend",
-              "topN": 3
+              "topN": 3,
+              "topNLabel": "Other ({0})"
             },
             "numbers": {
               "scaling": "m",
@@ -4665,7 +4667,8 @@
               "scaling": "m",
               "decimals": 2,
               "pctDecimals": 1,
-              "roundedZero": "plain"
+              "roundedZero": "plain",
+              "marginRel": true
             },
             "hierarchy": {
               "defaultLevel": 2
@@ -6377,8 +6380,7 @@
             },
             "style": {
               "fontPreset": "fullhd",
-              "density": "compact",
-              "fontZoom": 130
+              "density": "compact"
             },
             "layout": {
               "maximize": true
