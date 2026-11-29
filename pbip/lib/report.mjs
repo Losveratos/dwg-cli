@@ -5,9 +5,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { readZip } from "./zip.mjs";
 import { readModel, resolveField, parseRef } from "./tmdl.mjs";
-import { SCHEMA, newName, objects, queryState, categoricalFilter, visualContainer, pageJson, textbox, slicerVisual, valueProblem } from "./pbir.mjs";
+import { SCHEMA, newName, objects, queryState, fieldExpr, categoricalFilter, visualContainer, pageJson, textbox, slicerVisual, valueProblem } from "./pbir.mjs";
 import { checkSpec, slug, isShellSpec, layoutOf } from "../../app/lib/app.mjs";
 import { slicerStack } from "../../layout/pixelgrid.mjs";
+import { isNotationSpec } from "../../notation/lib/source.mjs";
+import { applyNotation } from "../../notation/lib/apply.mjs";
+import { loadCatalog } from "../../templates/lib/catalog.mjs";
 
 /** Kurzname in der App-Spec → Präfix der Visual-GUID */
 export const VISUAL_KINDS = { chartkitchen: "chartKitchenByDatenWG", pnl: "pnlByDatenWG" };
@@ -192,6 +195,8 @@ export function addPages(reportDir, spec) {
     needReport(reportDir);
     checkSpec(spec);
     const model = readModel(modelDirOf(reportDir));
+    // Notation (docs/notation.md, 2.5): dieselben objects wie in der App; das App-Feld scale ignoriert der Bericht
+    if (isNotationSpec(spec)) { spec = applyNotation(spec, loadCatalog(), model).spec; }
     const typeProblems = valueProblems(spec, model);
     if (typeProblems.length) { throw new Error(`Werte passen nicht zum Datentyp der Spalte:\n  ${typeProblems.join("\n  ")}`); }
     const visuals = registeredVisuals(reportDir);
@@ -245,8 +250,26 @@ export function addPages(reportDir, spec) {
                 };
             }
             // Sortierung: in Power BI eine Eigenschaft des Modells, nicht des Visuals
+            let sortDefinition;
             for (const [col, sortCol] of Object.entries(tile.sortBy ?? {})) {
                 const c = resolveField(model, col, "Grouping");
+                if (sortCol && typeof sortCol === "object") {
+                    // Measure-Sortierung: in der App ORDER BY. ChartKitchen deklariert sorting.default und nimmt bei
+                    // chart.sortMode "off" die Datenreihenfolge, Power BI liefert dann sortiert (Microsoft Learn, "Sorting
+                    // options for Power BI visuals"): für ein an eine Rolle gebundenes Measure steht die Sortierung als
+                    // query.sortDefinition im Visual. In Desktop noch nicht gegengeprüft. P&L deklariert sorting.implicit
+                    // und ordnet selbst (columns.sort), nicht gebundene Measures hat das Visual nicht in der Abfrage: Hinweis.
+                    const clean = e => String(e).replace(/\s+/g, " ").trim();
+                    const m = String(sortCol.measure ?? "").trim();
+                    const role = Object.keys(roles).find(r => roles[r].kind === "Measure" && (r === m || clean(tile.bindings[r]) === clean(m)));
+                    if (role && tile.visual === "chartkitchen") {
+                        sortDefinition = { sort: [{ field: fieldExpr(roles[role].fields[0]), direction: sortCol.desc ? "Descending" : "Ascending" }] };
+                    } else {
+                        const own = tile.visual === "pnl" ? "columns.sort (cat, min, delta, pct)" : "chart.sortMode (Brücken und Balken ohne Stapel)";
+                        warnings.push(`Kachel ${tile.id}: sortBy nach Measure (${sortCol.measure}) gilt nur in der App. In Power BI sortiert das Visual selbst: ${own} in objects setzen.`);
+                    }
+                    continue;
+                }
                 const want = parseRef(sortCol).name;
                 if (c.sortBy !== want) {
                     warnings.push(`Kachel ${tile.id}: '${c.table}'[${c.name}] ist im Modell ${c.sortBy ? `nach [${c.sortBy}]` : "nicht"} sortiert, die App sortiert nach [${want}]. In Power BI „Nach Spalte sortieren“ setzen.`);
@@ -269,6 +292,7 @@ export function addPages(reportDir, spec) {
                 objs: objects(tile.objects),
                 title: tile.title,
                 subtitle: tile.subtitle,
+                sortDefinition,
                 filters: (tile.filters ?? []).map(f => categoricalFilter(resolveField(model, f.column, "Grouping"), f.values)),
             }));
         });

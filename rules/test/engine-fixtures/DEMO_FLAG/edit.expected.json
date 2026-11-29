@@ -1,0 +1,14 @@
+[
+  {
+    "level": "error",
+    "code": "DEMO_EDIT",
+    "page": "dwg Spike",
+    "tile": "kpis",
+    "patch": [
+      {
+        "op": "remove",
+        "path": "/pages/0/tiles/0/objects/chart/demoBad"
+      }
+    ]
+  }
+]

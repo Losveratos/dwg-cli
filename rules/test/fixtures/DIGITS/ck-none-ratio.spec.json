@@ -1,0 +1,49 @@
+{
+  "name": "Regeltest",
+  "about": "Fixture für die Notationsregeln. Alle Zahlen sind Demodaten.",
+  "pages": [
+    {
+      "name": "Test",
+      "width": 1920,
+      "height": 1080,
+      "filters": [
+        {
+          "column": "'Calender'[Year]",
+          "values": [
+            2026
+          ]
+        }
+      ],
+      "tiles": [
+        {
+          "id": "quote",
+          "visual": "chartkitchen",
+          "rect": [
+            24,
+            24,
+            900,
+            500
+          ],
+          "bindings": {
+            "category": "'Calender'[Month Name Short]",
+            "actual": "'Sales Demo'[Marge %]",
+            "previousYear": "'Sales Demo'[Marge %]",
+            "plan": "'Sales Demo'[Marge %]"
+          },
+          "objects": {
+            "chart": {
+              "orientation": "columns"
+            },
+            "labels": {
+              "displayUnits": "none"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "specVersion": 2,
+  "notation": {
+    "entity": "Muster AG"
+  }
+}

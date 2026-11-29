@@ -1,0 +1,20 @@
+[
+  {
+    "level": "warn",
+    "code": "TITLE_LINES",
+    "page": "Kosten",
+    "tile": "umsatz",
+    "patch": [
+      {
+        "op": "move",
+        "from": "/pages/0/tiles/0/objects/ibcsTitle/kpi",
+        "path": "/pages/0/tiles/0/objects/ibcsTitle/message"
+      },
+      {
+        "op": "add",
+        "path": "/pages/0/tiles/0/objects/ibcsTitle/kpi",
+        "value": "Umsatz"
+      }
+    ]
+  }
+]

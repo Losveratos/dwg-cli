@@ -114,9 +114,10 @@ const result = await esbuild.build({
 const sizes = Object.entries(result.metafile.outputs)
     .filter(([f]) => f.endsWith(".js"))
     .map(([f, o]) => `${f}  ${(o.bytes / 1024).toFixed(0)} KB`);   // Pfade relativ zu absWorkingDir
-// Typdeklarationen für Apps (dist/dwg-visuals.d.ts → dist/types/index.d.ts)
+// Typdeklarationen für Apps (dist/dwg-visuals.d.ts → dist/types/visuals/src/index.d.ts). Wurzel ist das Repo, weil
+// der Adapter scale/src/groups.ts mitbringt (dist/types/scale/src/groups.d.ts).
 execSync(`node "${path.join(HERE, "..", "node_modules", "typescript", "bin", "tsc")}" -p tsconfig.types.json`, { cwd: HERE, stdio: "inherit" });
-fs.writeFileSync(path.join(HERE, "dist", "dwg-visuals.d.ts"), 'export * from "./types/index";\n');
+fs.writeFileSync(path.join(HERE, "dist", "dwg-visuals.d.ts"), 'export * from "./types/visuals/src/index";\n');
 fs.writeFileSync(path.join(HERE, "dist", "BUILD.json"), JSON.stringify({
     versions: generated.VERSIONS,
     kitchenCommit: (() => { try { return execSync("git rev-parse --short HEAD", { cwd: REPO }).toString().trim(); } catch { return null; } })(),

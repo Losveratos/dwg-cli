@@ -1,0 +1,17 @@
+[
+  {
+    "level": "info",
+    "code": "VARIANCE_SIGN",
+    "page": "Kosten",
+    "tile": "kosten",
+    "patch": [
+      {
+        "op": "add",
+        "path": "/pages/0/tiles/0/measure",
+        "value": {
+          "good": "down"
+        }
+      }
+    ]
+  }
+]

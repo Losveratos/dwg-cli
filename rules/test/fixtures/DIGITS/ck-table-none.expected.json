@@ -1,0 +1,15 @@
+[
+  {
+    "level": "warn",
+    "code": "DIGITS",
+    "page": "Test",
+    "tile": "tabelle",
+    "patch": [
+      {
+        "op": "remove",
+        "path": "/pages/0/tiles/0/objects/labels/displayUnits"
+      }
+    ],
+    "waived": null
+  }
+]

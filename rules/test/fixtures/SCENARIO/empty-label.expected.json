@@ -1,0 +1,14 @@
+[
+  {
+    "level": "warn",
+    "code": "SCENARIO",
+    "page": "Umsatz",
+    "tile": "kuerzel",
+    "patch": [
+      {
+        "op": "remove",
+        "path": "/pages/0/tiles/0/objects/labels/labelAc"
+      }
+    ]
+  }
+]

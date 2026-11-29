@@ -14,21 +14,17 @@
 // Stamm eine Bestands-Familie (Bilanz, Cashflow, Bestand) statt der GuV.
 // Ein Vorschlag wird nur übernommen, wenn er eindeutig vorn liegt (AUTO_MARGIN); sonst nennt dwg die Kandidaten.
 import { parseRef, resolveField, related } from "../../pbip/lib/tmdl.mjs";
+import { scenarioAliases, scenarioPair } from "../../notation/lib/source.mjs";
 
 /** Abstand, um den der beste Vorschlag vor dem zweiten liegen muss, damit dwg ihn ohne Rückfrage nimmt */
 export const AUTO_MARGIN = 10;
 
-const SCEN = {
-    AC: ["ac", "ist", "actual", "act"],
-    PY: ["py", "vj", "vorjahr", "ly", "prior"],
-    PL: ["pl", "plan", "budget", "bu", "soll"],
-    FC: ["fc", "forecast", "fcst", "prognose", "hochrechnung"],
-    // Benchmark ist ein eigener Vergleich (ChartKitchen-Rolle benchmark), nie Ist
-    BM: ["bm", "benchmark"],
-};
+// Szenario-Aliasse aus der Notationsquelle (notation/notation.json), eine Wahrheit für „welches Measure ist PL“.
+// Benchmark (BM) ist ein eigener Vergleich (ChartKitchen-Rolle benchmark), nie Ist.
+const SCEN = scenarioAliases();
 const TOKEN_SCEN = Object.fromEntries(Object.entries(SCEN).flatMap(([s, ts]) => ts.map(t => [t, s])));
 const FY = new Set(["fy", "gesamtjahr", "fullyear"]);
-const DELTA = new Set(["δ", "delta", "abw", "abweichung", "var", "variance", "diff"]);
+const DELTA = new Set(["δ", "delta", "abw", "abw.", "abweichung", "var", "variance", "diff"]);
 // „±“ heißt in GuV-Modellen meist „mit Vorzeichen“ (GuV ± AC), nicht Abweichung: Variante, keine Δ-Kennzahl
 const VARIANT = new Set(["ytd", "ytg", "r12", "pm", "mtd", "qtd", "rolling", "±"]);
 /** Rolle → Szenario der Kennzahl (beide Visuals) */
@@ -38,15 +34,20 @@ export const ROLE_SCEN = {
 };
 const FY_ROLES = new Set(["fcFy", "plFy"]);
 
-/** Name einer Kennzahl zerlegen: Szenario, Stamm, Gesamtjahr, Abweichung, Variante */
+/**
+ * Name einer Kennzahl zerlegen: Szenario, Stamm, Gesamtjahr, Abweichung, Variante. Mischnamen („Umsatz AC FC“) ergeben
+ * scen „MIX“; bilden ihre Szenarien ein zulässiges Paar aus notation.json (scenarioPairs), steht es in `pair`
+ * (z. B. ["AC", "FC"]), sonst ist `pair` null.
+ */
 export function parseMeasureName(name) {
     let s = ` ${name.toLowerCase()} `.replace(/\bbis\s+(ist|heute|dato)\b/g, " bisist ");
     const tokens = s.replace(/[_\-/()]+/g, " ").replace(/([a-z])(\d+)\b/g, "$1 $2").split(/\s+/).filter(Boolean);
     let scen = null, fy = false, delta = false;
     const variants = [];
     const stem = [];
+    const seen = new Set();
     for (const t of tokens) {
-        if (TOKEN_SCEN[t]) { scen = scen && scen !== TOKEN_SCEN[t] ? "MIX" : TOKEN_SCEN[t]; continue; }
+        if (TOKEN_SCEN[t]) { seen.add(TOKEN_SCEN[t]); scen = scen && scen !== TOKEN_SCEN[t] ? "MIX" : TOKEN_SCEN[t]; continue; }
         if (FY.has(t)) { fy = true; continue; }
         if (DELTA.has(t) || t.startsWith("δ")) { delta = true; continue; }
         if (t === "bisist" || VARIANT.has(t) || /^\d+$/.test(t)) { variants.push(t); continue; }
@@ -54,7 +55,7 @@ export function parseMeasureName(name) {
         if (/^[€$£#]+$/.test(t)) { continue; }        // Einheitenpräfix („€ Umsatz AC“, „# Kunden“) gehört nicht zum Stamm
         stem.push(t);
     }
-    return { scen, fy, delta, variants, stem: stem.join(" ") };
+    return { scen, fy, delta, variants, stem: stem.join(" "), pair: scen === "MIX" ? scenarioPair(seen) : null };
 }
 
 const isIdName = n => /(^|[\s_])(key|nr|no)$/i.test(n) || /id$/i.test(n);

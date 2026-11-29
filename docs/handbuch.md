@@ -277,23 +277,35 @@ node dwg.mjs mockup import --in mockup-spec.json --out specs/vertrieb.json \
   zweite Farbtabelle.
 - Gleiche Befunde auf vielen Seiten stehen einmal mit Seitenliste.
 
-**`dwg check --spec <datei> [--model <X.SemanticModel>] [--app <Rayfin-App>] [--json] [--strict]`** prüft eine App-Spec,
-ohne dass eine Rayfin-App oder ein Bericht dafür nötig ist. Je Problem eine Zeile mit Seite und Kachel, danach die
-Hinweise, am Ende „n Seiten, m Kacheln, k Probleme, h Hinweise“. Exit 1 bei Problemen, mit `--strict` auch bei Hinweisen;
-`--json` liefert `{ pages, tiles, problems, warnings }`. Geprüft wird:
-- *Aufbau* (`checkSpec`): `pages` und `tiles` sind Listen, jede Seite hat einen `name`, jede Kachel eine `id` (je Seite
+**`dwg check --spec <datei> [--model <X.SemanticModel>] [--report <X.Report>] [--app <Rayfin-App>] [--notation]
+[--data <pfad>] [--json] [--strict] [--fix] [--only CODE,…]`** prüft eine App-Spec, ohne dass eine Rayfin-App oder ein
+Bericht dafür nötig ist. Jede Meldung ist ein Befund wie bei `dwg lint` (`level`, `code`, `page`, `tile`, `text`, `hint`,
+dazu `patch`, `rule` und bei Ausnahmen `waived`, siehe `docs/notation.md` 3.1): je Befund eine Zeile „Stufe CODE: Satz“,
+am Ende „n Seiten, m Kacheln, e Fehler, w Warnungen, h Hinweise“. Exit 0 ohne Fehler (mit `--strict` auch ohne
+Warnungen), Exit 1 bei Befunden über der Schwelle, Exit 2 bei Aufruf- oder Lesefehlern (Datei fehlt, JSON kaputt, Modell
+nicht lesbar, unbekannte Option oder unbekannter Code bei `--only`). `--json` liefert
+`{ pages, tiles, findings, counts: { error, warn, info, waived }, notes }`. `--only` zeigt nur die genannten Codes
+(groß oder klein geschrieben); SPEC-Fehler bleiben stehen, wenn ihretwegen Regeln übersprungen wurden. `--notation`
+schaltet die Notationsregeln aus `rules/lib/rules/` zu (Dateien mit `_` am Anfang sind Hilfsmodule); sie prüfen nur
+Specs mit `specVersion` 2 oder `notation`-Block, Regeln für Bericht und App-Code nur mit `--report` bzw. `--app` (beides
+auch ohne `--spec`). Ausnahmen stehen in `notation.waive` (`rule`, optional `page`, `tile`, Pflicht `reason`; in
+`pages[].notation.waive` ohne `page`); der Befund bleibt mit `waived` stehen und sperrt nicht. Abbrüche von Regeln lassen
+sich nicht ausnehmen. Eine Ausnahme ohne Treffer meldet `WAIVE_UNUSED` (Hinweis). `--fix` wendet die Patches der Befunde
+an und prüft erneut, solange Patches greifen (höchstens zehn Runden), und schreibt die Spec einmal am Ende; entstehen
+dabei neue SPEC- oder FIELD-Fehler, schreibt es nichts (Exit 1). Geprüft wird ohne `--notation`:
+- *Aufbau* (`checkSpec`, Code `SPEC`): `pages` und `tiles` sind Listen, jede Seite hat einen `name`, jede Kachel eine `id` (je Seite
   eindeutig), ein `visual` aus `chartkitchen` oder `pnl` (genau so klein geschrieben) und `bindings` als Objekt;
   `filters` auf Seite und Kachel sind Listen von `{ "column": "'T'[Spalte]", "values": [mindestens ein Wert] }`; dazu
   Slicer, Auflösung, Seitenkennungen und `rect` im Inhaltsbereich.
 - *Rollen und Bindungen* je Kachel mit `daxQuery` aus dem Adapter, derselbe Aufruf wie in `dwg app page`, nur ohne zu
   schreiben: unbekannte Rollen, falsche Anzahl Felder, ungültige Spaltenreferenzen.
-- *Felder* (nur mit `--model`): Bindungen, Filter und Slicer müssen im Modell vorkommen.
-- *Hinweis feste Zeitfilter*: `pages[].filters` oder `tiles[].filters` auf Jahr, Quartal, Monat, Woche oder Datum
+- *Felder* (nur mit `--model`, Code `FIELD`): Bindungen, Filter und Slicer müssen im Modell vorkommen.
+- *Warnung feste Zeitfilter* (`TIME_FILTER`): `pages[].filters` oder `tiles[].filters` auf Jahr, Quartal, Monat, Woche oder Datum
   (nach dem Spaltennamen, mit `--model` auch `dateTime`-Spalten) stehen still in jeder Abfrage und lassen sich in der App
-  nicht ändern; dort erscheinen sie nur als Chip im Seitenkopf. Der Hinweis nennt den passenden Slicer mit Vorgabe
+  nicht ändern; dort erscheinen sie nur als Chip im Seitenkopf. Die Warnung nennt den passenden Slicer mit Vorgabe
   (`slicers[].default`). Ist die Spalte schon Slicer, gelten beide zusammen und der Slicer kommt nicht über den festen
   Wert hinaus. Flags wie `'Kalender'[Ist] = true` und Szenario-Filter gelten nicht als feste Zeitfilter.
-- *Hinweis fremde Schriften* (mit `--app`, geht auch ohne `--spec`): Verweise auf Schrift-Dienste (Google Fonts, Typekit
+- *Warnung fremde Schriften* (`FONT`, mit `--app`, geht auch ohne `--spec`): Verweise auf Schrift-Dienste (Google Fonts, Typekit
   u. a.) in `index.html` und unter `src/` der App.
 
 `dwg app page` ruft denselben Aufbau-Test und zeigt bei ungültigen Specs diese Meldungen.

@@ -191,7 +191,7 @@ clear (several measure families, a structure axis), it stops and lists candidate
 | `pbip new`, `pbip register`, `pbip pages` | create a PBIP report, register the `.pbiviz`, write the pages |
 | `validate [<X.Report>]` | validate a report against the PBIR schemas |
 | `lint --spec … [--strict] [--json]` | pixel grid and accessibility |
-| `check --spec … [--model …] [--app …] [--json] [--strict]` | check a spec without an app or a report: structure, filters, roles and bindings per tile, with `--model` also the fields; exit 1 on problems. Hints: fixed year, month or date filters (a slicer with a default is usually better), with `--app` fonts loaded from third-party servers |
+| `check --spec … [--model …] [--report …] [--app …] [--notation] [--data …] [--json] [--strict] [--fix] [--only CODE,…]` | check a spec without an app or a report: structure (`SPEC`), roles and bindings per tile, with `--model` also the fields (`FIELD`); warnings for fixed year, month or date filters (`TIME_FILTER`, a slicer with a default is usually better) and, with `--app`, fonts loaded from third-party servers (`FONT`). `--notation` adds the notation rules (specs with `specVersion` 2 or a `notation` block; `--report`/`--app` for rules on the report and the app code, also without `--spec`), `--fix` applies their patches and writes the spec once. Findings with `code`, `page`, `tile`, `patch`; exit 0 without errors (`--strict`: without warnings), 1 on findings, 2 on call or read errors |
 | `mockup build`, `mockup import --in … --out …` | MockupKitchen building blocks and import |
 
 Run `node dwg.mjs` for the full help.

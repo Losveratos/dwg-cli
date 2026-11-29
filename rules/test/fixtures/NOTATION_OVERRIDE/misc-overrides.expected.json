@@ -1,0 +1,16 @@
+[
+  {
+    "level": "info",
+    "code": "NOTATION_OVERRIDE",
+    "page": "Kosten",
+    "tile": "farben",
+    "patch": null
+  },
+  {
+    "level": "info",
+    "code": "NOTATION_OVERRIDE",
+    "page": "Kosten",
+    "tile": "guv",
+    "patch": null
+  }
+]

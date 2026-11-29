@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "scenarios": {
+    "AC": { "label": "AC", "aliases": ["ac", "ist", "actual", "act"], "fill": "solid-dark" },
+    "PY": { "label": "PY", "aliases": ["py", "vj", "vorjahr", "ly", "prior"], "fill": "solid-light" },
+    "PL": { "label": "PL", "aliases": ["pl", "plan", "budget", "bu", "soll"], "fill": "outline" },
+    "FC": { "label": "FC", "aliases": ["fc", "forecast", "fcst", "prognose", "hochrechnung"], "fill": "hatched" },
+    "BM": { "label": "BM", "aliases": ["bm", "benchmark"], "fill": "outline" }
+  },
+  "scenarioPairs": [["AC", "FC"]],
+  "colors": {
+    "AC": "#404040", "PY": "#B3B3B3", "PL": "#404040",
+    "good": "#1E8F9E", "bad": "#D64541", "neutral": "#4A78B5",
+    "presets": { "blueOrange": { "good": "#2C7BB6", "bad": "#E66101" } }
+  },
+  "numbers": {
+    "maxDigits": { "chart": 3, "table": 4 },
+    "scaling": ["k", "m", "b"],
+    "signVariances": true,
+    "ratioVarianceUnit": "pp",
+    "roundedZero": "plain"
+  },
+  "title": { "lines": ["who", "what", "when"], "evaluative": ["rekord", "stark", "schwach", "erfreulich", "enttäuschend", "!"] },
+  "time": { "ytdPrefix": "_", "stockSuffix": ".", "span": ".." },
+  "widths": { "year": 1.0, "quarter": 0.75, "month": 0.5, "note": "nur Referenz, keine Prüfung in v1" },
+  "costTokens": ["kosten", "aufwand", "cost", "costs", "expense", "material", "personal", "abschreibung"]
+}

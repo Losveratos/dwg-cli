@@ -1,0 +1,38 @@
+[
+  {
+    "level": "warn",
+    "code": "AXIS_TRUNCATED",
+    "page": "Test",
+    "tile": "bruecke",
+    "patch": [
+      {
+        "op": "replace",
+        "path": "/pages/0/tiles/0/objects/chart/bridgeBreak",
+        "value": false
+      }
+    ],
+    "waived": null
+  },
+  {
+    "level": "warn",
+    "code": "AXIS_TRUNCATED",
+    "page": "Test",
+    "tile": "wasserfall",
+    "patch": [
+      {
+        "op": "replace",
+        "path": "/pages/0/tiles/1/objects/scale/wfAxisBreak",
+        "value": "off"
+      }
+    ],
+    "waived": null
+  },
+  {
+    "level": "info",
+    "code": "AXIS_TRUNCATED",
+    "page": "Test",
+    "tile": "streu",
+    "patch": null,
+    "waived": null
+  }
+]

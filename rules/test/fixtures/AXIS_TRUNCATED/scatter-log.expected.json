@@ -1,0 +1,16 @@
+[
+  {
+    "level": "warn",
+    "code": "AXIS_TRUNCATED",
+    "page": "Test",
+    "tile": "streu",
+    "patch": [
+      {
+        "op": "replace",
+        "path": "/pages/0/tiles/0/objects/scale/yLogScale",
+        "value": false
+      }
+    ],
+    "waived": null
+  }
+]
