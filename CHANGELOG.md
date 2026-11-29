@@ -35,6 +35,14 @@
   templates `minuend`; 11A `treeFill`). C14 highlights "Praha Premium 13°" with an ellipse around the variance, 11A
   rings `ROI@2026`. `showcase-spec.mjs` checks highlight addresses (`row@period[@scenario]`, ChartKitchen categories)
   and that P&L tiles in millions or thousands keep their own decimals. Report regenerated.
+- **Visuals: ChartKitchen 1.61.0.0 (from 1.60.0.0) and P&L 1.11.0.0 (from 1.10.0.0), release candidates
+  (29.11.2026).** Adapter, `.pbiviz` and example reports from a local Kitchen integration of PR #95 (16e96e8, SHA-256
+  0f1d3ffd…95bd) and the P&L RC 6cf2f1c (SHA-256 f047f583…eae2). Template catalog: C03 and C04 write
+  `scale.capOutliers = pins`, C05, C06, C12 and C17 `chart.multiplesSameScale`; P&L templates unchanged. With the
+  showcase spec of 1.60 every visual renders pixel-identical (47 pages, app harness and Power BI harness). Showcase
+  spec, where the reference sheets ask for it: C02 sorted by total with `ibcsTitle.sortInTitle` (02A to 02E), C25
+  `sortInTitle` (02F), the 1.61 template values in C03 to C17, T01C and T02F `columns.topN = 3` (largest customers per
+  channel plus "Other (n)", like the "Other" rows of T01C and T02F). Report regenerated with `dwg pbip pages`.
 - **Visuals: ChartKitchen 1.60.0.0 (from 1.58.0.0, includes 1.59) and P&L 1.10.0.0 (from 1.8.4.0, includes 1.9) (29.11.2026).**
   Adapter, `.pbiviz` and example reports from Kitchen 9a6248f. New in the visuals: ellipse around single numbers
   (`chart.highlightTarget`, addresses in `chart.highlight` and `columns.highlight` such as `ROI@2026`), reporting month

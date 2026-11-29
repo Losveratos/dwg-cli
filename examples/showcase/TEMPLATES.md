@@ -174,6 +174,15 @@ Ein Klick auf eine Karte filtert die Hauptkachel (Test: Querfilter je Kanal, Sum
   Test wacht darüber). `showcase-spec.mjs` 23/23 (mit `.kitchen`), `templates/test/unit.mjs` 31/31, `npm test` grün,
   `npm run test:showcase` 48/48 ohne Befund, Bericht per `dwg pbip pages` neu, `dwg validate` 47 Seiten schemagültig.
   Nicht in Power BI Desktop geprüft (der Desktop-Termin vom 29.11. lief auf dem Bericht von main mit getauschten Paketen).
+- 29.11.2026 (ChartKitchen 1.61 und P&L 1.11, Release-Kandidaten): Mit der Spec von 1.60 zeichnen beide Visuals auf
+  allen 47 Seiten pixelgleich (App-Harness und Power-BI-Harness). Neu in der Spec, wo das Blatt es verlangt: C02 nach
+  Summe sortiert mit „sortiert (↓)“ im Titel (02A bis 02E), C25 Sortierung im Titel (02F), Vorlagenwerte 1.61 (C03,
+  C04 Ausreißer-Pins kappen, C05, C06, C12, C17 gleiche Skala in Small Multiples), T01C und T02F je Kanal die drei
+  größten Kunden plus „Other (n)“ wie die Other-Zeilen der Blätter. Wirkung im Bild: C04 kappt den Pin −27,0 %
+  (Praha Premium), T01C und T02F fassen je zwei Handelskunden zusammen, C02 und C25 nennen die Sortierung; C03 (kein
+  Ausreißer) und die vier Brücken (keine Kacheln) bleiben gleich. `showcase-spec.mjs` 23/23 (mit `.kitchen`),
+  `npm test` grün, `npm run test:showcase` 48/48 ohne Befund, Bericht per `dwg pbip pages` neu, `dwg validate` 47 Seiten
+  schemagültig. Nicht in Power BI Desktop geprüft.
 
 ## Befunde
 
