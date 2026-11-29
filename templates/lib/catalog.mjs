@@ -21,17 +21,17 @@ export function findTemplate(catalog, id) {
 }
 
 /**
- * P&L-Kachel ohne AC: P&L 1.8.4 zeichnet dann nichts (das Visual verlangt AC, Hinweis „AC (Ist)“). Die Forecast-Templates
- * T01D, T02E und T02F führen AC nur als Empfehlung, weil der Berichtsmonat später wählbar wird; bis dahin warnen tile add
- * und dwg lint. Gibt den Text der Warnung zurück oder null.
+ * P&L-Kachel ohne AC: P&L zeichnet dann nichts (das Visual verlangt die Rolle AC, Hinweis „AC (Ist)“; seit 1.9 darf sie
+ * leer sein, der Berichtsmonat folgt dann FC bzw. PL). Die Forecast-Templates T01D, T02E und T02F führen AC nur als
+ * Empfehlung; tile add und dwg lint warnen. Gibt den Text der Warnung zurück oder null.
  */
 export function pnlNoAcWarning(tile, catalog = null) {
     if (tile?.visual !== "pnl" || !tile.bindings || typeof tile.bindings !== "object") { return null; }
     if ([].concat(tile.bindings.ac ?? []).some(r => typeof r === "string" && r)) { return null; }
     let v = catalog?.versions?.pnl;
     if (!v) { try { v = loadCatalog().versions?.pnl; } catch { v = null; } }
-    const version = v ? String(v).replace(/\.0$/, "") : "";
-    return `P&L${version ? ` ${version}` : ""} zeichnet ohne AC nichts; AC binden, bis der Berichtsmonat wählbar ist.`;
+    const version = v ? String(v).replace(/(\.0)+$/, "") : "";
+    return `P&L${version ? ` ${version}` : ""} zeichnet ohne Rolle AC nichts; AC binden (ein leeres AC-Measure genügt, der Berichtsmonat folgt dann FC bzw. PL).`;
 }
 
 const pad = (s, n) => String(s) + " ".repeat(Math.max(1, n - [...String(s)].length));

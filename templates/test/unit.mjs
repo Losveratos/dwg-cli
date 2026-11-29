@@ -329,7 +329,7 @@ ok("tile add ohne --model: Pflichtrollen müssen angegeben sein, Ersatzrollen z�
     assert.equal(t.bindings.levels, undefined);
     assert.equal(t.bindings.account, "'Konto'[KontoID]");
 });
-const NO_AC = /P&L 1\.8\.4 zeichnet ohne AC nichts; AC binden, bis der Berichtsmonat wählbar ist/;
+const NO_AC = /P&L 1\.10 zeichnet ohne Rolle AC nichts; AC binden \(ein leeres AC-Measure genügt/;
 ok("ohne AC: T02E besteht tile add und lint mit Warnung, check und pbip pages (schemagültig), T01A bricht ab", () => {
     const f = path.join(tmp, "ohne-ac.json");
     // ohne Modell: nur Ebenen, PY und FC
@@ -373,7 +373,7 @@ ok("ohne AC: T02E besteht tile add und lint mit Warnung, check und pbip pages (s
     assert.equal(r.status, 1, r.stdout);
     assert.match(r.stdout, /Pflichtrolle ac/);
     assert.equal(fs.readFileSync(f, "utf8"), before);
-    // mit Modell bindet tile add AC bei T02F weiter (P&L 1.8.4 zeichnet ohne AC noch nichts)
+    // mit Modell bindet tile add AC bei T02F weiter (P&L verlangt die Rolle AC weiter)
     const page = () => ({ name: "x", tiles: [] });
     let t = buildTile({ spec: { resolution: "fullhd", pages: [page()] }, page: page(),
         template: findTemplate(cat, "T02F"), model, measure: "Umsatz", given: { levels: ["'Kunde'[Kanal]", "'Kunde'[Kunde]"] } });

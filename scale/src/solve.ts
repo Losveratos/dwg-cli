@@ -9,7 +9,7 @@
 //      (`visibility: hidden`), und meldet nach `onRendered` tileAxes(readScale(el)) samt explicitScale(...). Diese
 //      Messung ist die Datendomain D_k und wird als `first` aufgehoben.
 //   3. Haben alle gemeldet (höchstens 1,5 s), rechnet die Seite solveGroup(members) und gibt jeder Kachel
-//      scaleObjects(visual, fixedMax, fixedVarMax, explicit, spanMax) über `handle.update({ objects })`. Jeder
+//      scaleObjects(visual, fixedMax, fixedVarMax, explicit, spanMax, fixedMin) über `handle.update({ objects })`. Jeder
 //      Durchgang ersetzt die Skalenwerte ganz (null heißt: Eigenschaft weglassen, also automatisch); mount.ts legt
 //      das Protokoll mit rebaseObjects darüber, die App-Werte gewinnen nach dropOverridden gegen Gespeichertes.
 //   4. Neu messen, checkGroup(members, s). Bleiben Abweichungen, nachführen mit
@@ -73,11 +73,15 @@ export interface ScaleMember {
     fixed: boolean;
     /** explizites fixedVarMax: kein fixedVarMax injizieren, Δ-Maßstab fest */
     fixedVar?: boolean;
+    /** explizites fixedMin (K2): kein fixedMin injizieren */
+    fixedMin?: boolean;
 }
 
 export interface ScaleInjection {
     fixedMax: number | null;
     fixedVarMax: number | null;
+    /** Höchst-Minimum der Basis (K2, ChartKitchen 1.60 und P&L 1.10): hält ein negatives Minimum fest, null = automatisch */
+    fixedMin?: number | null;
     /** Spanne der Basis-Achse, auf die fixedMax wirkt (fixedMax - min), für die Rundung in scaleObjects */
     spanMax?: number | null;
 }
@@ -173,7 +177,7 @@ function fitOf(m: ScaleMember, opts: SolveOptions): Fit | null {
 
     // Basis: Eingabe `from` ist das wirksame Maximum, mit dem gerendert wurde (Visual: max(Daten, fixedMax))
     let reachB = Infinity;
-    let base: ((s: number) => { fixedMax: number | null; spanMax: number | null }) | null = null;
+    let base: ((s: number) => { fixedMax: number | null; spanMax: number | null; fixedMin: number | null }) | null = null;
     /** Faktor, um den die Basisspanne wächst (für die Δ-Spanne in ChartKitchen) */
     let grow: (s: number) => number = () => 1;
     let sNowB = 0;
@@ -199,14 +203,18 @@ function fitOf(m: ScaleMember, opts: SolveOptions): Fit | null {
             return Math.max(F, x0);
         };
         grow = s => (from - lo > 0 ? (maxFor(s) - lo) / (from - lo) : 1);
+        // K2: ein negatives Minimum aus Messung 1 wird als fixedMin festgehalten (beide Visuals lesen es als
+        // Höchst-Minimum). Sonst legte das Visual es nach jedem Filter selbst fest, auch bei eingefrorenem Maßstab.
+        const lo1 = b1.lo < 0 ? b1.lo : null;
+        const minIn = m.fixedMin ? null : prev?.fixedMin != null && prev.fixedMin < 0 ? prev.fixedMin : lo1;
         base = s => {
-            // rein negative Domain (hi 0): fixedMax > 0 schafft leeren Raum über der Nulllinie, anders geht es
-            // ohne fixedMin nicht; F <= 0 lesen beide Visuals als automatisch, dann bleibt nichts zu setzen
-            // die Kachel, die den Maßstab vorgibt, bekommt nichts, solange sie noch nichts hat: ein fixedMax gleich
-            // dem Datenmaximum kostet in P&L Beschriftungsraum (Phantomzahl fett) und änderte so ihren Maßstab
+            // rein negative Domain (hi 0): fixedMax > 0 schafft leeren Raum über der Nulllinie; F <= 0 lesen beide
+            // Visuals als automatisch, dann bleibt nichts zu setzen.
+            // Die Kachel, die den Maßstab vorgibt, bekommt kein fixedMax, solange sie noch keins hat: ein fixedMax
+            // gleich dem Datenmaximum kostet in P&L Beschriftungsraum (Phantomzahl fett) und änderte ihren Maßstab
             const F = maxFor(s);
             const keep = F > x0 * (1 + 1e-12) || prev?.fixedMax != null;
-            return F > 0 && keep ? { fixedMax: F, spanMax: F - lo } : { fixedMax: null, spanMax: null };
+            return F > 0 && keep ? { fixedMax: F, spanMax: F - lo, fixedMin: minIn } : { fixedMax: null, spanMax: null, fixedMin: minIn };
         };
     }
 
@@ -243,7 +251,7 @@ function fitOf(m: ScaleMember, opts: SolveOptions): Fit | null {
     return {
         m, reach, now: b ? sNowB : sNowV, span: axis.span, via: b ? "base" : "var",
         inject: s => {
-            const out: ScaleInjection = { fixedMax: null, fixedVarMax: null, spanMax: null };
+            const out: ScaleInjection = { fixedMax: null, fixedVarMax: null, spanMax: null, fixedMin: null };
             if (base) { Object.assign(out, base(s)); }
             if (delta) { out.fixedVarMax = delta(s); }
             return out;
@@ -279,11 +287,10 @@ function contradictions(members: ScaleMember[]): ScaleProblem[] {
  * mit Domain ist nichts anzugleichen, es gibt keine Injektion. Ohne `opts.s` (Messung 1) prüft solveGroup auch die
  * Gegenprobe data-px; bei der Nachführung tut das checkGroup.
  *
- * Negative Minima: ohne fixedMin (K2) bestimmt das Visual das Minimum selbst (min(0, Daten), nach eigener Rundung),
- * es wandert mit jedem Filter, auch während der Maßstab eingefroren ist (Klick-Auswahl). Gemeldet wird darum immer
- * Fall 6 „negative Werte“. Injiziert wird trotzdem fixedMax = min + L / s(G): das ist nie kleiner als das Maximum
- * (s(G) <= s_k), kappt also nichts, und trifft s(G), solange das Visual sein Minimum behält; ein Minimum setzen oder
- * kappen, was Schaden anrichten könnte, tut die Rechnung nicht.
+ * Negative Minima: ohne fixedMin bestimmt das Visual das Minimum selbst (min(0, Daten), nach eigener Rundung), es
+ * wanderte mit jedem Filter. Seit K2 (ChartKitchen 1.60, P&L 1.10) hält die Injektion das Minimum aus Messung 1 als
+ * fixedMin fest und setzt fixedMax = min + L / s(G): nie kleiner als das Maximum (s(G) <= s_k), es kappt nichts.
+ * Fall 6 „negative Werte“ bleibt nur für feste Kacheln (explizites fixedMax ohne fixedMin), deren Minimum wandern kann.
  */
 export function solveGroup(members: ScaleMember[], opts: SolveOptions = {}): ScaleSolution {
     const tol = opts.tolerancePx ?? 1;
@@ -302,9 +309,9 @@ export function solveGroup(members: ScaleMember[], opts: SolveOptions = {}): Sca
 
     for (const f of fits) {
         const b = axisOf(f.m.base);
-        if (b && b.lo < 0) {
+        if (b && b.lo < 0 && f.m.fixed && !f.m.fixedMin) {
             problems.push({ case: 6, tile: f.m.id, axis: "base",
-                text: "Skala nicht gleich (negative Werte): ohne fixedMin legt das Visual das Minimum selbst fest" });
+                text: "Skala nicht gleich (negative Werte): festes fixedMax ohne fixedMin, das Visual legt das Minimum selbst fest" });
         }
         if (f.m.fixed) {
             const dev = (f.now - s) * f.span;
@@ -400,14 +407,17 @@ function pnlAmount(v: unknown): number | null {
 /** Wirkt der Wert im Visual? ChartKitchen: Zahl > 0, P&L: lesbarer Betrag > 0; sonst automatisch */
 const isSet = (visual: string, v: unknown): boolean =>
     visual === "pnl" ? pnlAmount(v) != null : typeof v === "number" ? v > 0 : typeof v === "string" && Number(v) > 0;
+/** fixedMin wirksam? ChartKitchen: Zahl < 0; P&L: Betrag mit oder ohne Minus (beides heißt negativ), nicht 0 */
+const isSetMin = (visual: string, v: unknown): boolean =>
+    visual === "pnl" ? pnlAmount(String(v ?? "").trim().replace(/^-/, "")) != null : typeof v === "number" ? v < 0 : typeof v === "string" && Number(v) < 0;
 
 /**
  * Explizite Skalenwerte einer Kachel: fixed (fixedMax wirksam; ChartKitchen capOverflow kappt nur mit fixedMax > 0,
  * allein ändert es nichts), fixedVar (fixedVarMax wirksam).
  */
-export function explicitScale(visual: string, objects: Objects): { fixed: boolean; fixedVar: boolean } {
+export function explicitScale(visual: string, objects: Objects): { fixed: boolean; fixedVar: boolean; fixedMin: boolean } {
     const o = objects?.[SCALE_OBJECT[visual] ?? ""];
-    return { fixed: isSet(visual, o?.fixedMax), fixedVar: isSet(visual, o?.fixedVarMax) };
+    return { fixed: isSet(visual, o?.fixedMax), fixedVar: isSet(visual, o?.fixedVarMax), fixedMin: isSetMin(visual, o?.fixedMin) };
 }
 
 /** Signifikante Stellen beim Aufrunden: höchstens 1e-5 relativ, unter 0,01 px auf 1000 px */
@@ -435,12 +445,13 @@ export function roundUpAmount(v: number | null | undefined, ref?: number | null)
 }
 
 /**
- * Skalen-Objekte einer Kachel: ChartKitchen `scale.fixedMax`/`fixedVarMax` als Zahl, P&L `numbers.fixedMax`/
- * `fixedVarMax` als Text, beide aufgerundet (roundUpAmount, fixedMax mit `spanMax` aus solveGroup als Bezug). Was
- * `explicit` schon wirksam setzt, bleibt (docs/notation.md 2.6); ohne Wert ein leeres Objekt.
+ * Skalen-Objekte einer Kachel: ChartKitchen `scale.fixedMax`/`fixedVarMax`/`fixedMin` als Zahl, P&L
+ * `numbers.fixedMax`/`fixedVarMax`/`fixedMin` als Text, Maxima aufgerundet, das Minimum abgerundet (roundUpAmount auf
+ * den Betrag, mit `spanMax` aus solveGroup als Bezug). Was `explicit` schon wirksam setzt, bleibt (docs/notation.md
+ * 2.6); ohne Wert ein leeres Objekt.
  */
 export function scaleObjects(visual: string, fixedMax: number | null | undefined, fixedVarMax: number | null | undefined,
-    explicit?: Objects, spanMax?: number | null): Record<string, Record<string, unknown>> {
+    explicit?: Objects, spanMax?: number | null, fixedMin?: number | null): Record<string, Record<string, unknown>> {
     const obj = SCALE_OBJECT[visual];
     if (!obj) { return {}; }
     const own = explicit?.[obj];
@@ -450,6 +461,10 @@ export function scaleObjects(visual: string, fixedMax: number | null | undefined
         const text = roundUpAmount(value, ref);
         if (text == null) { continue; }
         props[key] = visual === "pnl" ? text : Number(text);
+    }
+    if (fixedMin != null && fixedMin < 0 && !isSetMin(visual, own?.fixedMin)) {
+        const text = roundUpAmount(-fixedMin, spanMax);
+        if (text != null) { props.fixedMin = visual === "pnl" ? `-${text}` : -Number(text); }
     }
     return Object.keys(props).length ? { [obj]: props } : {};
 }

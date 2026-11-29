@@ -37,7 +37,7 @@ Einen fremden Skill gleichen Namens ersetzt er nur mit `--force`. Für Claude De
 | Ordner | Inhalt |
 | --- | --- |
 | [`dwg.mjs`](../dwg.mjs) | einziger Einstieg: `visuals build`, `app page`, `pbip …`, `validate`, `lint`, `check`, `mockup build`, `mockup import`, `templates`, `tile add` |
-| [`visuals/`](../visuals) | Adapter `@visuals`: ChartKitchen und P&L außerhalb von Power BI, `daxQuery()`. `dist/` ist committet. Eingebunden sind derzeit ChartKitchen 1.58.0.0 und P&L Statement 1.8.4.0 (`dwg doctor` prüft den Stand) |
+| [`visuals/`](../visuals) | Adapter `@visuals`: ChartKitchen und P&L außerhalb von Power BI, `daxQuery()`. `dist/` ist committet. Eingebunden sind derzeit ChartKitchen 1.60.0.0 und P&L Statement 1.10.0.0 (`dwg doctor` prüft den Stand) |
 | [`app/`](../app) | Generator für Rayfin-Apps und Vorlagen (`DwgPage`, `DwgVisual`, `dwg-page.ts`), Browser-Test mit Mock-Konnektor |
 | [`pbip/`](../pbip) | Generator für PBIP/PBIR und Schema-Prüfung |
 | [`templates/`](../templates) | Template-Katalog lesen (`dwg templates`), Feldvorschläge aus dem Modell und `dwg tile add`; Katalog `visuals/dist/templates.json` erzeugt `visuals build` |
@@ -142,12 +142,11 @@ Schlüssel `[rolle]`), wie Power BI sie dem Visual mitgibt: `#,##0` zeigt unter 
 8978. Ein Eintrag in `formats` der Kachel geht vor, unter `[rolle]` oder unter dem Measure in jeder Schreibweise
 (`'T'[M]`, `T[M]`, `[M]`). Ohne `--model` gilt nur `formats` der Spec.
 
-**Skalierende Kommas** (`#,##0.0,` in Tausend, `#,##0,,` in Millionen) zeigt ChartKitchen 1.58 falsch: 81 statt 81,5.
-`dwg lint` warnt bei solchen Einträgen in `formats` (`FORMAT_SCALING_COMMA`), `dwg check --model` bei Formatstrings
-gebundener Measures. Ausweg: Formatstring ohne Kommas am Ende und die Einheit dem Visual überlassen (automatisch K/M,
-mit `labels.unitSuffix: false` ohne Kürzel, die Einheit dann in Titel oder Beschreibung) oder die Kennzahl im Modell
-skalieren. `formats` gilt ohnehin nur in der App, Power BI nimmt den Formatstring des Measures. `labels.displayUnits`
-hilft nur, wenn alle Kennzahlen der Kachel dieselbe Einheit haben: es gilt auch für Achsen und Prozentwerte.
+**Skalierende Kommas** (`#,##0.0,` in Tausend, `#,##0,,` in Millionen) zeigt ChartKitchen ab 1.60 richtig: 81,5 für
+81 512, mit den Dezimalen aus dem Format. Bis 1.59 zeigte es 81; mit einem solchen älteren Stand warnen `dwg lint`
+(`FORMAT_SCALING_COMMA`, Einträge in `formats`) und `dwg check --model` (Formatstrings gebundener Measures). P&L wertet
+Formatstrings nicht aus, die Einheit kommt aus `numbers.scaling`; dafür bleibt der Hinweis. `formats` gilt ohnehin nur
+in der App, Power BI nimmt den Formatstring des Measures.
 
 **Grenze:** Dynamische Formatstrings (`formatStringDefinition`, DAX je Zelle) wertet die App nicht aus, die Werte
 erscheinen dort ohne Format. `app page --model` meldet solche Measures als Hinweis. Ausweg: ein festes Format im
@@ -353,10 +352,10 @@ und EN aus den Sprachressourcen, dazu die Datenrollen als Pflicht, empfohlen ode
 Schaltern ab (Vergleich mit dem Vorjahr → PY Pflicht, zweiter Block → Periode empfohlen, GuV-Statement → Kontologik
 empfohlen); geprüft gegen die abgenommenen Showcase-Kacheln. Derselbe Katalog ist für MockupKitchen gedacht.
 AC ist überall Pflicht, außer bei den Forecast-Strukturtabellen T01D, T02E und T02F (Minuend FC): dort ist AC empfohlen.
-Sie zeigen den Forecast im Monats- und YTD-Block; ist später der Berichtsmonat wählbar, zeigt das Visual FC auch ohne
-AC. `tile add` bindet AC weiter, wenn das Modell eine Ist-Kennzahl im Stamm hat; den Stamm nimmt es aus `--measure`, aus
-AC oder ersatzweise aus der Minuend-Rolle (`--fc 'Fakten'[Umsatz FC]` → „umsatz“). P&L 1.8.4 zeichnet ohne AC noch keine
-Tabelle (Hinweis „AC (Ist)“ im Visual): fehlt AC trotzdem, warnen `tile add` und `dwg lint` (Code `PNL_NO_AC`, Warnung,
+Sie zeigen den Forecast im Monats- und YTD-Block; seit P&L 1.9 ist der Berichtsmonat wählbar (`columns.reportMonth`, die
+FC-Vorlagen schreiben `minuend`), ohne AC-Daten folgt er FC. `tile add` bindet AC weiter, wenn das Modell eine Ist-Kennzahl im Stamm hat; den Stamm nimmt es aus `--measure`, aus
+AC oder ersatzweise aus der Minuend-Rolle (`--fc 'Fakten'[Umsatz FC]` → „umsatz“). Die Rolle AC bleibt im Visual Pflicht
+(Hinweis „AC (Ist)“, ein leeres AC-Measure genügt): fehlt sie trotzdem, warnen `tile add` und `dwg lint` (Code `PNL_NO_AC`, Warnung,
 kein Fehler; mit `--strict` Exit 1). Die FC-Statements T03B, T04D und T04E behalten AC als Pflicht.
 Bei den Scatter-Templates (C10, C18, C23, C24) heißt die Rolle `series` „Serie“: sie färbt oder gruppiert die Punkte und
 stapelt nichts. C24 führt sie optional und nie mit demselben Feld wie `category` (sonst doppelte, gekürzte Namen); `tile add`

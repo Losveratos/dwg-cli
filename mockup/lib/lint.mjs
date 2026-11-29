@@ -144,7 +144,7 @@ export function lintSpec(spec, { palette = shellPalette() } = {}) {
             if (w) { add("warn", "PNL_NO_AC", page.name, t.id, `Kachel ${t.id}: ${w}`, "bindings.ac auf die Ist-Kennzahl setzen (bei tile add: --ac oder --model mit Kennzahlen-Stamm)."); }
         }
 
-        // ---- skalierende Kommas in formats (`#,##0.0,`): ChartKitchen 1.58 zeigt sie falsch, Power BI bekommt formats nicht
+        // ---- skalierende Kommas in formats (`#,##0.0,`): ChartKitchen bis 1.59 zeigt sie falsch, Power BI bekommt formats nicht
         for (const t of page.tiles ?? []) {
             if (!t?.formats || typeof t.formats !== "object") { continue; }
             for (const [key, fmt] of Object.entries(t.formats)) {

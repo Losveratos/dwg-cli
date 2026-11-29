@@ -12,10 +12,14 @@ export interface ScaleMember {
     fixed: boolean;
     /** explizites fixedVarMax: kein fixedVarMax injizieren, Δ-Maßstab fest */
     fixedVar?: boolean;
+    /** explizites fixedMin (K2): kein fixedMin injizieren */
+    fixedMin?: boolean;
 }
 export interface ScaleInjection {
     fixedMax: number | null;
     fixedVarMax: number | null;
+    /** Höchst-Minimum der Basis (K2, ChartKitchen 1.60 und P&L 1.10): hält ein negatives Minimum fest, null = automatisch */
+    fixedMin?: number | null;
     /** Spanne der Basis-Achse, auf die fixedMax wirkt (fixedMax - min), für die Rundung in scaleObjects */
     spanMax?: number | null;
 }
@@ -67,11 +71,10 @@ export declare function symSpan(lo: number, hi: number, target: number, current?
  * mit Domain ist nichts anzugleichen, es gibt keine Injektion. Ohne `opts.s` (Messung 1) prüft solveGroup auch die
  * Gegenprobe data-px; bei der Nachführung tut das checkGroup.
  *
- * Negative Minima: ohne fixedMin (K2) bestimmt das Visual das Minimum selbst (min(0, Daten), nach eigener Rundung),
- * es wandert mit jedem Filter, auch während der Maßstab eingefroren ist (Klick-Auswahl). Gemeldet wird darum immer
- * Fall 6 „negative Werte“. Injiziert wird trotzdem fixedMax = min + L / s(G): das ist nie kleiner als das Maximum
- * (s(G) <= s_k), kappt also nichts, und trifft s(G), solange das Visual sein Minimum behält; ein Minimum setzen oder
- * kappen, was Schaden anrichten könnte, tut die Rechnung nicht.
+ * Negative Minima: ohne fixedMin bestimmt das Visual das Minimum selbst (min(0, Daten), nach eigener Rundung), es
+ * wanderte mit jedem Filter. Seit K2 (ChartKitchen 1.60, P&L 1.10) hält die Injektion das Minimum aus Messung 1 als
+ * fixedMin fest und setzt fixedMax = min + L / s(G): nie kleiner als das Maximum (s(G) <= s_k), es kappt nichts.
+ * Fall 6 „negative Werte“ bleibt nur für feste Kacheln (explizites fixedMax ohne fixedMin), deren Minimum wandern kann.
  */
 export declare function solveGroup(members: ScaleMember[], opts?: SolveOptions): ScaleSolution;
 /**
@@ -91,6 +94,7 @@ type Objects = Record<string, Record<string, unknown> | undefined> | null | unde
 export declare function explicitScale(visual: string, objects: Objects): {
     fixed: boolean;
     fixedVar: boolean;
+    fixedMin: boolean;
 };
 /**
  * Wert aufgerundet, als Text ohne Tausendertrenner mit Punkt als Dezimaltrenner (P&L parseAmount liest reine
@@ -100,11 +104,12 @@ export declare function explicitScale(visual: string, objects: Objects): {
  */
 export declare function roundUpAmount(v: number | null | undefined, ref?: number | null): string | null;
 /**
- * Skalen-Objekte einer Kachel: ChartKitchen `scale.fixedMax`/`fixedVarMax` als Zahl, P&L `numbers.fixedMax`/
- * `fixedVarMax` als Text, beide aufgerundet (roundUpAmount, fixedMax mit `spanMax` aus solveGroup als Bezug). Was
- * `explicit` schon wirksam setzt, bleibt (docs/notation.md 2.6); ohne Wert ein leeres Objekt.
+ * Skalen-Objekte einer Kachel: ChartKitchen `scale.fixedMax`/`fixedVarMax`/`fixedMin` als Zahl, P&L
+ * `numbers.fixedMax`/`fixedVarMax`/`fixedMin` als Text, Maxima aufgerundet, das Minimum abgerundet (roundUpAmount auf
+ * den Betrag, mit `spanMax` aus solveGroup als Bezug). Was `explicit` schon wirksam setzt, bleibt (docs/notation.md
+ * 2.6); ohne Wert ein leeres Objekt.
  */
-export declare function scaleObjects(visual: string, fixedMax: number | null | undefined, fixedVarMax: number | null | undefined, explicit?: Objects, spanMax?: number | null): Record<string, Record<string, unknown>>;
+export declare function scaleObjects(visual: string, fixedMax: number | null | undefined, fixedVarMax: number | null | undefined, explicit?: Objects, spanMax?: number | null, fixedMin?: number | null): Record<string, Record<string, unknown>>;
 export interface ScalePageTile {
     id?: string;
     visual: string;

@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **Visuals: ChartKitchen 1.60.0.0 (from 1.58.0.0, includes 1.59) and P&L 1.10.0.0 (from 1.8.4.0, includes 1.9) (29.11.2026).**
+  Adapter, `.pbiviz` and example reports from Kitchen 9a6248f. New in the visuals: ellipse around single numbers
+  (`chart.highlightTarget`, addresses in `chart.highlight` and `columns.highlight` such as `ROI@2026`), reporting month
+  in P&L (`columns.reportMonth`), `columns.treeFill`, scale marks `<g data-icd="scale">` (K3), roles
+  `scaleMax`/`scaleVarMax` (K1) and `fixedMin` (K2) in both visuals. Follow-ups in dwg: the warning about scaling
+  commas (`FORMAT_SCALING_COMMA`, `dwg check` code `FORMAT`) only fires for ChartKitchen before 1.60 (1.60 divides
+  itself and takes the decimals from the format; P&L still ignores format strings); the P&L warning without AC no longer
+  says "until the reporting month is selectable". `tileAxes` reads `data-panel` (base = `main`, Δ = `abs` in
+  ChartKitchen, `delta`/`bridge` in P&L; marks with an axis break do not count); `solveGroup` pins a negative minimum
+  from measurement 1 as `fixedMin` instead of reporting case 6 "negative values", `scaleObjects` writes it.
 - **`dwg check` speaks findings; rule engine for the notation layer (package 2.2, `docs/notation.md` 3.1).** Every
   message of `dwg check` is a finding like in `dwg lint` (`level`, `code`, `page`, `tile`, `text`, `hint`, plus `patch`,
   `rule`, `waived`): codes `SPEC`, `FIELD`, `TIME_FILTER` and `FONT` (both warnings, so `--strict` fails on

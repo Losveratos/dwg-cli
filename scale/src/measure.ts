@@ -1,6 +1,6 @@
-// Messung des Maßstabs einer Kachel (docs/notation.md, 4.3): liest die Skalenwerte, die ChartKitchen und P&L nach
-// jedem Rendern an `data-icd="scale"` schreiben (Kitchen-Punkt K3, 4.7). Bis K3 als Visual-Release da ist, gibt es
-// diese Elemente nicht und `readScale` liefert eine leere Liste; die Rechnung in solve.ts ist trotzdem testbar.
+// Messung des Maßstabs einer Kachel (docs/notation.md, 4.3): liest die Skalenwerte, die ChartKitchen (ab 1.60) und
+// P&L (ab 1.10) nach jedem Rendern als leere `<g data-icd="scale">` ans Ende der SVG schreiben (Kitchen-Punkt K3, 4.7).
+// Ältere Visuals schreiben keine Marken, `readScale` liefert dann eine leere Liste.
 //
 // Attribute je Element (eins je Wertachse bzw. Panel, bei Small Multiples und P&L-Blöcken eins je Zelle):
 //   data-axis   base (Basis-Panel) oder var (Δ-Panel absolut; Δ% hat kein Element, es skaliert immer selbst)
@@ -14,7 +14,11 @@
 //   data-cell   Index der Zelle bzw. des Blocks, leer bei einer Skala für die ganze Kachel
 //   data-zoom   Lupenfaktor des Δ-Panels (ChartKitchen, 1 = Basismaßstab, 4 = „×4“, 0.5 = Reduktion)
 //   data-kind   Art der Darstellung (ChartKitchen, z. B. columns, waterfall), nur zur Auskunft
-//   data-cap    1, wenn capOverflow die Achse kappt, sonst 0 (ChartKitchen)
+//   data-cap    1, wenn capOverflow die Achse kappt, sonst 0
+//   data-panel  welches Panel: ChartKitchen main (Basis), abs (Δ der ersten Basis), abs2, bridge, year, year-abs,
+//               year-abs2, month, total, flow, net; P&L main (Minuend), ref (Vergleich), delta (Δ-Balken), bridge
+//               (Δ-Wasserfall). Für die Seitenskala zählt main (Basis) und abs bzw. delta (Δ)
+//   data-break  Schnittwert bei Achsenschnitt (Wasserfall, Brücken); die Marke beschreibt den linearen Teil dahinter
 //
 // Ohne DOM-Abhängigkeit: benutzt nur `querySelectorAll` und `getAttribute`, Tests laufen mit einem Fake-Element.
 
@@ -47,6 +51,8 @@ export interface ScaleMeasure {
     zoom: number | null;
     kind: string | null;
     cap: boolean | null;
+    panel: string | null;
+    break: number | null;
 }
 
 export const SCALE_SELECTOR = '[data-icd="scale"]';
@@ -83,6 +89,8 @@ export function parseScale(el: ScaleElement): ScaleMeasure {
         zoom: num(el.getAttribute("data-zoom")),
         kind: text(el.getAttribute("data-kind")),
         cap: flag(el.getAttribute("data-cap")),
+        panel: text(el.getAttribute("data-panel")),
+        break: num(el.getAttribute("data-break")),
     };
 }
 
@@ -92,12 +100,31 @@ export function readScale(root: ScaleRoot | null | undefined): ScaleMeasure[] {
     return Array.from(root.querySelectorAll(SCALE_SELECTOR) as ArrayLike<ScaleElement>, parseScale);
 }
 
+/** Panels, die für die Seitenskala zählen: Basis und Δ der ersten Basis (ChartKitchen abs, P&L delta bzw. bridge) */
+const BASE_PANELS = ["main"];
+const VAR_PANELS = ["abs", "delta", "bridge"];
+
 /**
- * Basis- und Δ-Achse einer Kachel aus readScale, je Achse das erste Element ohne Zelle, sonst das erste mit Zelle.
- * Zellen von Small Multiples teilen die Skala im Visual, und Small Multiples bilden ihre eigene Gruppe (groupTiles),
- * darum genügt eine Zelle.
+ * Basis- und Δ-Achse einer Kachel aus readScale. Mit `data-panel` (ChartKitchen 1.60, P&L 1.10): Basis = Panel main,
+ * Δ = abs (ChartKitchen) bzw. delta, sonst bridge (P&L); Jahressäule, zweite Basis, Brücken-Panel der Säulen,
+ * Vergleichskaskaden und Fluss bleiben außen vor. Ohne `data-panel` nach `data-axis`. Je Achse das erste Element ohne
+ * Zelle, sonst das erste mit Zelle: Zellen von Small Multiples teilen die Skala im Visual, und Small Multiples bilden
+ * ihre eigene Gruppe (groupTiles), darum genügt eine Zelle. Marken mit Achsenschnitt (`data-break`) zählen nicht: ihr
+ * Maßstab gilt nur jenseits des Schnitts.
  */
 export function tileAxes(list: ScaleMeasure[]): { base: ScaleMeasure | null; var: ScaleMeasure | null } {
-    const pick = (axis: ScaleAxis) => list.find(m => m.axis === axis && m.cell == null) ?? list.find(m => m.axis === axis) ?? null;
-    return { base: pick("base"), var: pick("var") };
+    const usable = list.filter(m => m.break == null);
+    const withPanel = usable.some(m => m.panel != null);
+    const first = (ok: (m: ScaleMeasure) => boolean) => usable.find(m => ok(m) && m.cell == null) ?? usable.find(ok) ?? null;
+    if (withPanel) {
+        const byPanels = (axis: ScaleAxis, panels: string[]) => {
+            for (const p of panels) {
+                const m = first(x => x.axis === axis && x.panel === p);
+                if (m) { return m; }
+            }
+            return null;
+        };
+        return { base: byPanels("base", BASE_PANELS), var: byPanels("var", VAR_PANELS) };
+    }
+    return { base: first(m => m.axis === "base"), var: first(m => m.axis === "var") };
 }

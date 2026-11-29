@@ -190,8 +190,8 @@ async function chartKitchen(dir) {
 /**
  * Rollen eines P&L-Templates (Regeln von dwg, aus den Schaltern des Templates):
  *   Ebenen (oder Konto-ID mit Eltern-ID) und AC sind Pflicht. Ausnahme: Strukturtabellen mit Minuend FC (T01D, T02E,
- *   T02F) zeigen den Forecast im Monats- und YTD-Block, dort wird AC nur empfohlen (später wird der Berichtsmonat wählbar,
- *   dann zeigt das Visual FC ohne AC; P&L 1.8.4 zeichnet ohne AC noch nichts, deshalb bleibt AC als Vorschlag gebunden).
+ *   T02F) zeigen den Forecast im Monats- und YTD-Block, dort wird AC nur empfohlen (seit P&L 1.9 folgt der Berichtsmonat
+ *   ohne AC-Daten FC; die Rolle AC verlangt das Visual weiter, ein leeres Measure genügt, deshalb bleibt AC als Vorschlag gebunden).
  *   Die FC-Statements (T03B, T04D, T04E) behalten AC als Pflicht. Der Minuend FC/PL macht FC bzw. PL zur Pflicht; jede
  *   PY- bzw. PL-Spalte oder -Abweichung macht PY bzw. PL zur Pflicht. Mit zweitem Block (Monat | YTD) wird die Periode
  *   empfohlen (ohne sie zeigt das Visual nur den Hauptblock); der FY-Ausblick (12G) braucht FC Gesamtjahr, PL Gesamtjahr wird empfohlen.

@@ -29,8 +29,9 @@ const geom = ([mn, mx], pad) => {
 };
 /** eine ChartKitchen-Säulenkachel: avail px für Basis und Δ, Daten main/abs, wirksame Objekte obj.scale */
 function ckTile(avail, dataMain, dataAbs, obj = {}, pad = 16, minPlot = 10) {
-    const fm = Number(obj.scale?.fixedMax ?? 0), fv = Number(obj.scale?.fixedVarMax ?? 0);
-    const main = [dataMain[0], fm > 0 ? Math.max(dataMain[1], fm) : dataMain[1]];
+    const fm = Number(obj.scale?.fixedMax ?? 0), fv = Number(obj.scale?.fixedVarMax ?? 0), fn = Number(obj.scale?.fixedMin ?? 0);
+    // K2: fixedMin < 0 ist ein Höchst-Minimum (kleinere Daten erweitern weiter)
+    const main = [fn < 0 ? Math.min(dataMain[0], fn) : dataMain[0], fm > 0 ? Math.max(dataMain[1], fm) : dataMain[1]];
     const b = geom(main, pad);
     if (!dataAbs) {
         const plot = avail - b.ov;
@@ -85,9 +86,10 @@ function run(defs) {
     const apply = sol => {
         for (const d of defs) {
             const t = sol.tiles[d.id];
-            objects[d.id] = { ...(d.explicit ?? {}), ...scaleObjects(d.visual, t.fixedMax, t.fixedVarMax, d.explicit, t.spanMax) };
+            objects[d.id] = { ...(d.explicit ?? {}), ...scaleObjects(d.visual, t.fixedMax, t.fixedVarMax, d.explicit, t.spanMax, t.fixedMin) };
             prev[d.id] = { fixedMax: Number(Object.values(objects[d.id])[0]?.fixedMax ?? 0) || null,
-                fixedVarMax: Number(Object.values(objects[d.id])[0]?.fixedVarMax ?? 0) || null };
+                fixedVarMax: Number(Object.values(objects[d.id])[0]?.fixedVarMax ?? 0) || null,
+                fixedMin: Number(Object.values(objects[d.id])[0]?.fixedMin ?? 0) || null };
         }
     };
     const prev = {};
@@ -264,14 +266,34 @@ await test("feste ChartKitchen-Kachel: Fall 5 wenn eine andere mehr Platz brauch
     assert.ok(Object.values(devOf(ok.members, ok.s)).every(d => d <= 1));
 });
 
-await test("negative Werte: Fall 6, Nachführung mit negativem Minimum, Rundung", () => {
+await test("negative Werte: fixedMin hält das Minimum (K2), Nachführung, Rundung", () => {
     const r = run([
         { id: "neg", visual: "chartkitchen", render: o => ckTile(400, [-20, 80], [0, 6], o) },
         { id: "pos", visual: "chartkitchen", render: o => ckTile(300, [0, 120], [-30, 30], o) },
     ]);
-    assert.ok(r.log[0].problems.some(p => p.case === 6 && p.tile === "neg" && /negative Werte/.test(p.text)));
+    assert.deepEqual(r.log[0].problems, []);
     assert.ok(devOf(r.members, r.s).neg <= 1, JSON.stringify(devOf(r.members, r.s)));
     assert.equal(r.members[0].base.min, -20);
+    assert.equal(r.log[1].objects.neg.scale.fixedMin, -20);
+    assert.equal(r.log[1].objects.pos.scale?.fixedMin, undefined);
+    // Daten fallen nach einem Filter (eingefroren): das Minimum bleibt bei fixedMin, der Maßstab auch
+    const frozen = ckTile(400, [-5, 60], [0, 6], r.log[r.log.length - 1].objects.neg);
+    assert.equal(frozen.base.min, -20);
+    // explizites fixedMin bleibt, feste Kachel mit negativem Minimum ohne fixedMin meldet Fall 6
+    assert.deepEqual(scaleObjects("chartkitchen", null, null, { scale: { fixedMin: -50 } }, 100, -20), {});
+    assert.deepEqual(scaleObjects("pnl", null, null, { numbers: { fixedMin: "50k" } }, 100, -20), {});
+    assert.deepEqual(scaleObjects("pnl", 120, null, null, 140, -20.4), { numbers: { fixedMax: "120", fixedMin: "-20.4" } });
+    assert.deepEqual(explicitScale("pnl", { numbers: { fixedMin: "-1.5m" } }), { fixed: false, fixedVar: false, fixedMin: true });
+    assert.deepEqual(explicitScale("chartkitchen", { scale: { fixedMin: 0 } }), { fixed: false, fixedVar: false, fixedMin: false });
+    const f6 = solveGroup([
+        { id: "a", visual: "chartkitchen", base: M("base", -20, 80, 300), fixed: true },
+        { id: "b", visual: "chartkitchen", base: M("base", 0, 120, 300), fixed: false },
+    ]);
+    assert.ok(f6.problems.some(p => p.case === 6 && p.tile === "a" && /negative Werte/.test(p.text)));
+    assert.ok(!solveGroup([
+        { id: "a", visual: "chartkitchen", base: M("base", -20, 80, 300), fixed: true, fixedMin: true },
+        { id: "b", visual: "chartkitchen", base: M("base", 0, 120, 300), fixed: false },
+    ]).problems.some(p => /negative Werte/.test(p.text)));
     // Rundung: Bezug ist die Spanne, nicht der Wert
     const w = solveGroup([
         { id: "a", visual: "chartkitchen", base: M("base", -999990, 10, 300), fixed: false },
@@ -368,14 +390,14 @@ await test("explizite Werte bleiben, automatisch wie in den Visuals", () => {
     assert.deepEqual(scaleObjects("chartkitchen", 100, null, { scale: { fixedMax: -5 } }), { scale: { fixedMax: 100 } });
     assert.deepEqual(scaleObjects("pnl", 100, null, { numbers: { fixedMax: " " } }), { numbers: { fixedMax: "100" } });
     assert.deepEqual(scaleObjects("pnl", 100, null, { numbers: { fixedMax: "auto" } }), { numbers: { fixedMax: "100" } });
-    assert.deepEqual(explicitScale("pnl", { numbers: { fixedMax: " " } }), { fixed: false, fixedVar: false });
-    assert.deepEqual(explicitScale("pnl", { numbers: { fixedMax: "auto" } }), { fixed: false, fixedVar: false });
-    assert.deepEqual(explicitScale("pnl", { numbers: { fixedMax: "2,5m" } }), { fixed: true, fixedVar: false });
-    assert.deepEqual(explicitScale("chartkitchen", { scale: { fixedMax: -5 } }), { fixed: false, fixedVar: false });
+    assert.deepEqual(explicitScale("pnl", { numbers: { fixedMax: " " } }), { fixed: false, fixedVar: false, fixedMin: false });
+    assert.deepEqual(explicitScale("pnl", { numbers: { fixedMax: "auto" } }), { fixed: false, fixedVar: false, fixedMin: false });
+    assert.deepEqual(explicitScale("pnl", { numbers: { fixedMax: "2,5m" } }), { fixed: true, fixedVar: false, fixedMin: false });
+    assert.deepEqual(explicitScale("chartkitchen", { scale: { fixedMax: -5 } }), { fixed: false, fixedVar: false, fixedMin: false });
     // capOverflow kappt nur mit fixedMax > 0 (visual.ts cfg.capMax), allein ändert es nichts
-    assert.deepEqual(explicitScale("chartkitchen", { scale: { capOverflow: true } }), { fixed: false, fixedVar: false });
-    assert.deepEqual(explicitScale("chartkitchen", { scale: { capOverflow: true, fixedMax: 10 } }), { fixed: true, fixedVar: false });
-    assert.deepEqual(explicitScale("chartkitchen", { scale: { fixedVarMax: 5 } }), { fixed: false, fixedVar: true });
+    assert.deepEqual(explicitScale("chartkitchen", { scale: { capOverflow: true } }), { fixed: false, fixedVar: false, fixedMin: false });
+    assert.deepEqual(explicitScale("chartkitchen", { scale: { capOverflow: true, fixedMax: 10 } }), { fixed: true, fixedVar: false, fixedMin: false });
+    assert.deepEqual(explicitScale("chartkitchen", { scale: { fixedVarMax: 5 } }), { fixed: false, fixedVar: true, fixedMin: false });
     // fixedVar: nur das Δ bleibt frei von Injektion
     const r = solveGroup([
         { id: "a", visual: "chartkitchen", base: M("base", 0, 80, 300), var: M("var", -10, 20, 90), fixed: false, fixedVar: true },
@@ -400,9 +422,9 @@ await test("readScale mit Fake-Element: mit und ohne Attribute, nur Dezimalzahle
     assert.deepEqual(seen, ['[data-icd="scale"]']);
     assert.equal(list.length, 4);
     assert.deepEqual(list[0], { axis: "base", dir: "v", min: 0, max: 45000000, len: 312.5, zero: 312.5, px: 6.9444e-6,
-        fixed: true, path: "combined", cell: null, zoom: 1, kind: "columns", cap: false });
+        fixed: true, path: "combined", cell: null, zoom: 1, kind: "columns", cap: false, panel: null, break: null });
     assert.deepEqual(list[1], { axis: "var", dir: null, min: -1500000, max: null, len: null, zero: null, px: null,
-        fixed: null, path: null, cell: 2, zoom: 4, kind: null, cap: null });
+        fixed: null, path: null, cell: 2, zoom: 4, kind: null, cap: null, panel: null, break: null });
     assert.deepEqual([list[2].min, list[2].max, list[2].len, list[2].zoom, list[2].px], [null, null, null, null, 2]);
     assert.deepEqual(Object.values(list[3]).filter(v => v !== null), []);
     assert.deepEqual(readScale(root([])), []);
@@ -411,6 +433,19 @@ await test("readScale mit Fake-Element: mit und ohne Attribute, nur Dezimalzahle
     assert.equal(axes.base.max, 9);
     assert.equal(axes.var.cell, 0);
     assert.deepEqual(tileAxes([]), { base: null, var: null });
+    // mit data-panel (ChartKitchen 1.60, P&L 1.10): Basis = main, Δ = abs bzw. delta/bridge; Jahressäule, abs2,
+    // Vergleichskaskade (ref) und Marken mit Achsenschnitt zählen nicht
+    const P = (axis, panel, max, extra = {}) => M(axis, 0, max, 100, { panel, ...extra });
+    const ck = tileAxes([P("base", "year", 99), P("base", "main", 9), P("var", "abs2", 7), P("var", "year-abs", 6), P("var", "abs", 3)]);
+    assert.deepEqual([ck.base.max, ck.var.max], [9, 3]);
+    const pnl = tileAxes([P("base", "ref", 50), P("base", "main", 40), P("var", "bridge", 8), P("var", "delta", 5)]);
+    assert.deepEqual([pnl.base.max, pnl.var.max], [40, 5]);
+    assert.equal(tileAxes([P("var", "bridge", 8)]).var.max, 8);
+    assert.deepEqual(tileAxes([P("base", "main", 9, { break: 4 }), P("base", "year", 3)]), { base: null, var: null });
+    assert.deepEqual(tileAxes([P("base", "flow", 2), P("var", "net", 1)]), { base: null, var: null });
+    const el = { getAttribute: n => ({ "data-panel": "main", "data-break": "1250.5" })[n] ?? null };
+    const parsed = readScale({ querySelectorAll: () => [el] })[0];
+    assert.deepEqual([parsed.panel, parsed.break], ["main", 1250.5]);
 });
 
 await test("checkGroup: innerhalb und außerhalb 1 px, Gegenprobe data-px", () => {

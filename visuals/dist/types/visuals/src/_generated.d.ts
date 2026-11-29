@@ -22,8 +22,10 @@ export declare const ROLES: {
             readonly rowType: "Grouping";
             readonly trend: "Grouping";
             readonly fcFlag: "Grouping";
+            readonly scaleMax: "Measure";
+            readonly scaleVarMax: "Measure";
         };
-        readonly order: readonly ["category", "multiples", "series", "rowType", "fcFlag", "colgroup", "trend", "actual", "previousYear", "plan", "forecast", "prevForecast", "benchmark", "lineMeasure", "xValue", "xPrevious", "bubbleSize", "bubbleSizePrevious", "bubbleShare", "comments", "filterInfo"];
+        readonly order: readonly ["category", "multiples", "series", "rowType", "fcFlag", "colgroup", "trend", "actual", "previousYear", "plan", "forecast", "prevForecast", "benchmark", "lineMeasure", "xValue", "xPrevious", "bubbleSize", "bubbleSizePrevious", "bubbleShare", "comments", "filterInfo", "scaleMax", "scaleVarMax"];
         readonly max: {
             readonly category: 1;
             readonly multiples: 1;
@@ -46,6 +48,8 @@ export declare const ROLES: {
             readonly comments: 1;
             readonly filterInfo: 1;
             readonly colgroup: 2;
+            readonly scaleMax: 1;
+            readonly scaleVarMax: 1;
         };
     };
     readonly pnl: {
@@ -68,10 +72,13 @@ export declare const ROLES: {
             readonly sortOrder: "Grouping";
             readonly comment: "Grouping";
             readonly filterInfo: "Measure";
+            readonly reportMonth: "Measure";
+            readonly scaleMax: "Measure";
+            readonly scaleVarMax: "Measure";
             readonly fcFy: "Measure";
             readonly plFy: "Measure";
         };
-        readonly order: readonly ["account", "accountName", "levels", "parent", "sortOrder", "rowType", "formulaDef", "signConvention", "displayInvert", "varianceInvert", "period", "comment", "colCategory", "ac", "py", "pl", "fc", "fcFy", "plFy", "filterInfo"];
+        readonly order: readonly ["account", "accountName", "levels", "parent", "sortOrder", "rowType", "formulaDef", "signConvention", "displayInvert", "varianceInvert", "period", "comment", "colCategory", "ac", "py", "pl", "fc", "fcFy", "plFy", "filterInfo", "reportMonth", "scaleMax", "scaleVarMax"];
         readonly max: {
             readonly account: 1;
             readonly accountName: 1;
@@ -93,10 +100,13 @@ export declare const ROLES: {
             readonly fcFy: 1;
             readonly plFy: 1;
             readonly filterInfo: 1;
+            readonly reportMonth: 1;
+            readonly scaleMax: 1;
+            readonly scaleVarMax: 1;
         };
     };
 };
 export declare const VERSIONS: {
-    readonly chartkitchen: "1.58.0.0";
-    readonly pnl: "1.8.4.0";
+    readonly chartkitchen: "1.60.0.0";
+    readonly pnl: "1.10.0.0";
 };
