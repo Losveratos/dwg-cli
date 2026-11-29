@@ -5,13 +5,14 @@
 // alle Kacheln. Mit `fixedWidth` liegt die Seite in Bühnenpixeln (DwgShell skaliert sie als Ganzes),
 // sonst skaliert sie auf die gemessene Breite. Kacheln mit `options` bekommen rechts ein einklappbares Panel mit
 // Live-Optionen (Formatbereich, ohne neue Abfrage). Sprache der Bedienelemente `lang` (Standard de), Gebietsschema der
-// Visuals `locale` (Standard aus lang). Von `dwg app page` geschrieben, wird bei jedem Lauf ersetzt.
+// Visuals `locale` (Standard aus lang). Kacheln mit Skalengruppe (Notation, Feld `scale`) bekommen einen gemeinsamen
+// Maßstab je Einheit (dwg-scale.ts, docs/notation.md 4.4). Von `dwg app page` geschrieben, wird bei jedem Lauf ersetzt.
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useReducer, useRef, useState, type CSSProperties } from 'react';
 
 import { useSemanticModelQuery } from '@/hooks/use-semantic-model-query';
 
-import { daxQuery, type DaxFilter, type SelectionKey, type VisualObjects } from '../vendor/dwg-visuals/dwg-visuals.js';
+import { daxQuery, readScale, tileAxes, type DaxFilter, type SelectionKey, type VisualObjects } from '../vendor/dwg-visuals/dwg-visuals.js';
 import {
   applyOptions,
   defaultChoices,
@@ -35,6 +36,7 @@ import {
   type DwgTileSpec,
   type DwgUiText,
 } from './dwg-page';
+import { ScaleCoordinator, type ScaleAxes } from './dwg-scale';
 import { DwgVisual } from './DwgVisual';
 
 const FONT = "'Geist', 'Segoe UI', system-ui, sans-serif";
@@ -218,10 +220,36 @@ interface TileProps {
   k: number;
   t: DwgUiText;
   locale: string;
+  /** seitenweite Skala (nur Kacheln mit Skalengruppe): Koordination der Seite */
+  scale?: ScaleCoordinator | null;
 }
 
-function DwgTile({ tile, page, connection, selection, extraFilters, clearToken, isDark, hideHeaders, fit, onSelect, onNeed, c, k, t, locale }: TileProps) {
+/** Zustand der Skala als Text am DOM (Tests, Fehlersuche): Phase, Messungen, Runde, Befunde */
+function scaleStateText(scale: ScaleCoordinator, tile: string): string {
+  const st = scale.state(tile);
+  const axes = [...new Set(scale.problems(tile).map((p) => p.axis ?? 'path'))];
+  return st ? `${st.phase} ${st.count}/${st.round}${st.frozen ? ' frozen' : ''}${axes.length ? ` problems:${axes.join(',')}` : ''}` : '';
+}
+
+/** Skalen-Objekte über die Objekte der Kachel legen (je Objekt die Eigenschaften der Skala ersetzen) */
+function withScale(objects: VisualObjects | undefined, patch: VisualObjects): VisualObjects | undefined {
+  const keys = Object.keys(patch);
+  if (!keys.length) return objects;
+  const out: VisualObjects = { ...(objects ?? {}) };
+  for (const k of keys) out[k] = { ...(out[k] ?? {}), ...patch[k] };
+  return out;
+}
+
+function DwgTile({ tile, page, connection, selection, extraFilters, clearToken, isDark, hideHeaders, fit, onSelect, onNeed, c, k, t, locale, scale }: TileProps) {
   const wrap = useRef<HTMLDivElement>(null);
+  // Skala: Runde der Injektion, mit der das Visual gerade rendert, und die Skalen-Objekte (als Text verglichen, damit
+  // ein Neuzeichnen der Seite ohne neue Werte das Visual nicht neu rendert)
+  const scaleRound = useRef(0);
+  const scaleOn = !!scale && scale.active;
+  scaleRound.current = scaleOn ? scale!.round(tile.id) : 0;
+  const scalePatch = scaleOn ? scale!.objectsFor(tile) : {};
+  const scaleKey = JSON.stringify(scalePatch);
+  const scaleHidden = scaleOn && scale!.hidden(tile.id);
   // Höhe, die das Visual meldet: Läuft die P&L-Tabelle über ihre Kachel (Bildlauf im Visual), braucht die Kachel
   // ihre Höhe plus den Überlauf (Layoutpixel, also Seitenpixel auch auf der skalierten Bühne)
   const measure = () =>
@@ -233,6 +261,22 @@ function DwgTile({ tile, page, connection, selection, extraFilters, clearToken, 
       // bis NEED_TOLERANCE px sind Rundung beim Füllen (layout.maximize), kein fehlender Inhalt
       if (over > NEED_TOLERANCE) onNeed(tile.id, section.offsetHeight + over + NEED_TOLERANCE);
     });
+  // nach dem Rendern: Skalenmarken lesen (zwei Frames später, P&L zeichnet Tabellenkörper nach) und melden. Nur mit
+  // Daten der aktuellen Abfrage: während einer neuen Abfrage zeigt das Visual noch die alten (stale)
+  const scaleStale = useRef(true);
+  /** hat das Visual mit den aktuellen Daten schon gerendert? (sonst gibt es nichts zu messen) */
+  const scaleRendered = useRef(false);
+  const reportScale = () => {
+    if (!scaleOn || scaleStale.current) return;
+    scaleRendered.current = true;
+    const round = scaleRound.current;
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        const axes: ScaleAxes = tileAxes(readScale(wrap.current));
+        scale!.report(tile.id, round, axes);
+      })
+    );
+  };
   const filters = useMemo(
     () => tileFilters(page, tile.id, selection, extraFilters),
     [page, tile.id, selection, extraFilters]
@@ -248,6 +292,15 @@ function DwgTile({ tile, page, connection, selection, extraFilters, clearToken, 
   );
   const { data, isLoading, error, refetch } = useSemanticModelQuery({ connection, query: q.query });
   const table = data?.status === 'success' ? data.table : undefined;
+  scaleStale.current = isLoading || !table;
+  if (scaleStale.current) scaleRendered.current = false;
+  // neue Runde der Skala ohne neue Objekte für diese Kachel (z. B. die Kachel, die den Maßstab vorgibt): das Visual
+  // rendert nicht neu, die Kachel meldet ihre Marken trotzdem für die neue Runde
+  const roundNow = scaleOn ? scale!.round(tile.id) : 0;
+  useEffect(() => {
+    if (scaleRendered.current) reportScale();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [roundNow]);
   // Fehler beim Rendern (z. B. Ergebnis passt nicht zu den Rollen), je Abfrage
   const [renderError, setRenderError] = useState<{ query: string; message: string } | null>(null);
   const message = error
@@ -271,8 +324,9 @@ function DwgTile({ tile, page, connection, selection, extraFilters, clearToken, 
   const objects = useMemo(() => {
     const withOptions = tile.options?.length ? applyOptions(tile.objects, tile.options, choices.applied) : tile.objects;
     const o = hideHeaders ? withoutHeaders(tile.visual, withOptions) : withOptions;
-    return fit ? fitToTile(tile.visual, o) : o;
-  }, [hideHeaders, fit, tile.visual, tile.objects, tile.options, choices.applied]);
+    const fitted = fit ? fitToTile(tile.visual, o) : o;
+    return withScale(fitted, JSON.parse(scaleKey) as VisualObjects);
+  }, [hideHeaders, fit, tile.visual, tile.objects, tile.options, choices.applied, scaleKey]);
   const choose = (option: number, choice: number) =>
     setChoices((prev) => ({
       applied: prev.applied.map((x, n) => (n === option ? choice : x)),
@@ -284,7 +338,7 @@ function DwgTile({ tile, page, connection, selection, extraFilters, clearToken, 
   useEffect(() => {
     seen.current = objects ?? {};
   }, [objects]);
-  const onPersist = tile.options?.length
+  const onOptionsPersist = tile.options?.length
     ? (next: VisualObjects) => {
         const before = seen.current;
         seen.current = next;
@@ -296,10 +350,18 @@ function DwgTile({ tile, page, connection, selection, extraFilters, clearToken, 
         });
       }
     : undefined;
+  // Leser-Schalter im Visual (YTD, Vergleich, Ansicht …) erkennt die Skala an der nächsten Messung (dwg-scale.ts)
+  const onPersist = onOptionsPersist;
+  const pnlNeed = onNeed && tile.visual === 'pnl' ? measure : null;
+  const onRendered = pnlNeed || scaleOn ? () => { pnlNeed?.(); reportScale(); } : undefined;
 
   return (
     <div ref={wrap} style={{ position: 'relative', display: 'flex', width: '100%', height: '100%' }} data-dwg-tile={tile.id}>
-      <div style={{ position: 'relative', flex: '1 1 auto', minWidth: 0, height: '100%' }}>
+      <div
+        style={{ position: 'relative', flex: '1 1 auto', minWidth: 0, height: '100%', visibility: scaleHidden ? 'hidden' : undefined }}
+        data-dwg-scale={scaleOn ? (scaleHidden ? 'measure' : 'shown') : undefined}
+        data-dwg-scale-state={scaleOn ? scaleStateText(scale!, tile.id) : undefined}
+      >
         {table && (
           <DwgVisual
             visual={tile.visual}
@@ -315,7 +377,7 @@ function DwgTile({ tile, page, connection, selection, extraFilters, clearToken, 
             onSelect={(keys) => onSelect(tile.id, keys)}
             onPersist={onPersist}
             forget={choices.forget}
-            onRendered={onNeed && tile.visual === 'pnl' ? measure : undefined}
+            onRendered={onRendered}
             onError={(err) => setRenderError({ query: q.query, message: err instanceof Error ? err.message : String(err) })}
           />
         )}
@@ -468,6 +530,14 @@ export function DwgPage({
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const [selection, setSelection] = useState<DwgSelection | null>(null);
+  // seitenweite Skala: nur mit Skalengruppen (Notation); neu zeichnen, wenn die Koordination etwas ändert
+  const scale = useMemo(() => {
+    const w = typeof window === 'undefined' ? undefined : (window as unknown as { __dwgScaleLog?: unknown[] }).__dwgScaleLog;
+    const c = new ScaleCoordinator(page.tiles, w ? { log: (e) => w.push(e) } : {});
+    return c.active ? c : null;
+  }, [page.tiles]);
+  const [, scaleTick] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => scale?.subscribe(scaleTick), [scale]);
   const [clearToken, setClearToken] = useState(0);
   const t = uiText(lang);
   const loc = visualLocale(lang, locale);
@@ -503,6 +573,14 @@ export function DwgPage({
   };
   const w = fixedWidth ?? width;
   const narrow = !fixedWidth && w > 0 && w < 900;
+  // Grundkontext der Skala: Slicer und Kachelgröße (Seite = eigene Koordination); eine Klick-Auswahl friert ein
+  const scaleContext = useMemo(() => JSON.stringify([filters, w, narrow]), [filters, w, narrow]);
+  useEffect(() => {
+    if (scale && w > 0) scale.setContext(scaleContext);
+  }, [scale, scaleContext, w]);
+  useEffect(() => {
+    scale?.setSelection(!!selection);
+  }, [scale, selection]);
   const area = region ?? pageRegion(page);
   const label = selectionLabel(selection, lang, locale);
   const box0 = (tile: DwgTileSpec) => {
@@ -559,6 +637,7 @@ export function DwgPage({
                 k={uiScale}
                 t={t}
                 locale={loc}
+                scale={scale}
               />
             </section>
           ))}

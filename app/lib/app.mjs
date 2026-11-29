@@ -1,7 +1,7 @@
 // dwg app: schreibt Seiten aus einer App-Spec in eine Rayfin-App (React + Vite).
 // Ziel in der App (alles unter packages/frontend/src, bei jedem Lauf ersetzt):
 //   vendor/dwg-visuals/   Adapter-Build (@visuals, ChartKitchen + P&L)
-//   dwg/                  DwgVisual.tsx, DwgPage.tsx, DwgShell.tsx, dwg-page.ts (+ Test)
+//   dwg/                  DwgVisual.tsx, DwgPage.tsx, DwgShell.tsx, dwg-page.ts (+ Test), dwg-scale.ts (Skala je Seite)
 //   dwg/pages/<slug>.ts   Seiten-Spec als TypeScript, <slug>.dax alle Abfragen zum Prüfen
 //   dwg/apps/<slug>.ts    ganze Spec für DwgShell: Slicer (Filter-Panel), Seiten in Navigationsreihenfolge
 //   vendor/dwg-pixelgrid/ Pixelraster (layout/pixelgrid.mjs) für die Shell

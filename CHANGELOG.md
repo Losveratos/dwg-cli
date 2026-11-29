@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Page-wide scale in the app (notation package 2.5a, 29.11.2026).** Tiles of a scale group (`tiles[].scale` from
+  `applyNotation`, only for notation specs) share one scale per unit at runtime: `app/templates/dwg-scale.ts`
+  (`ScaleCoordinator`) collects the scale marks (K3) after each render, measurement 1 is hidden (at most 1.5 s), then
+  `solveGroup` injects `fixedMax`/`fixedVarMax`/`fixedMin` and follows up to four measurements. Solutions are kept per
+  slicer context; a click selection freezes the scale and measures again if a tile drifts. ChartKitchen pads its domain
+  by 2 % per side, so the solver now works on unpadded values (`unpadded`). Problems that remain (lens jump, narrow
+  variance panel) are reported per tile (`data-dwg-scale-state`, console). Tests: `app/test/scale-coord.mjs`,
+  `app/test/scale-e2e.mjs` (example spec `specs/notation.json`, real visuals).
 - **Showcase on ChartKitchen 1.60 and P&L 1.10 (29.11.2026).** The main tiles carry the new template switches from the
   catalog (C02, C13, C14 to C16 `highlightTarget`, C18, C23, C24, C25; every P&L template `reportMonth`, the forecast
   templates `minuend`; 11A `treeFill`). C14 highlights "Praha Premium 13°" with an ellipse around the variance, 11A

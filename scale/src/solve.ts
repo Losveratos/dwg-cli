@@ -137,10 +137,27 @@ export function symSpan(lo: number, hi: number, target: number, current = 0): nu
     const a = Math.max(0, -lo);
     const b = Math.max(0, hi);
     const big = Math.max(a, b);
-    const open = Math.min(a, b) > 0 || current > 0;
+    // Rundung beim Entpolstern (ChartKitchen) hinterlässt 1e-17 statt 0: relativ zur großen Seite vergleichen
+    const open = Math.min(a, b) > big * 1e-9 || current > 0;
     if (!(target > (a + b) * (1 + 1e-9))) { return null; }
     if (target <= 2 * big) { return open ? target - big : null; }
     return target / 2;
+}
+
+/** Polsterung der Domain je belegter Seite (Anteil der Spanne) wie im Visual gezeichnet */
+const PAD: Record<string, number> = { chartkitchen: 0.02 };
+
+/**
+ * Ungepolsterte Domain aus einer Marke: ChartKitchen zeichnet [min - p·S, max + p·S] (p = 0,02, S = max - min, je
+ * Seite nur, wenn sie belegt ist: min < 0 bzw. max > 0). Zurück kommen min und max ohne Polster.
+ */
+export function unpadded(visual: string, a: { lo: number; hi: number }): { lo: number; hi: number } {
+    const p = PAD[visual] ?? 0;
+    if (!p) { return { lo: a.lo, hi: a.hi }; }
+    const kl = a.lo < 0 ? 1 : 0;
+    const kh = a.hi > 0 ? 1 : 0;
+    const span = (a.hi - a.lo) / (1 + p * (kl + kh));
+    return { lo: a.lo + p * span * kl, hi: a.hi - p * span * kh };
 }
 
 /** Ein Durchgang für eine Kachel: erreichbarer Maßstab und wie die Injektion daraus folgt */
@@ -182,8 +199,13 @@ function fitOf(m: ScaleMember, opts: SolveOptions): Fit | null {
     let grow: (s: number) => number = () => 1;
     let sNowB = 0;
     if (b && b1) {
-        const lo = b.lo;
-        const x0 = b1.hi;
+        // ChartKitchen polstert die Domain [min, max] je belegter Seite um 2 % der Spanne (makePanelScale), auch wenn
+        // fixedMax bzw. fixedMin sie bestimmen; die Marke (data-min/max) ist gepolstert, fixedMax und fixedMin nicht.
+        // Gerechnet wird darum in ungepolsterten Werten: lo/x0 = Minimum/Maximum der Daten aus Messung 1.
+        // P&L hat keine solche Polsterung (Beschriftungsraum steckt in der Länge), dort gilt die Marke.
+        const unpad = unpadded(m.visual, b1);
+        const lo = unpad.lo;
+        const x0 = unpad.hi;
         const from = Math.max(pos(prev?.fixedMax), x0);
         sNowB = b.len / b.span;
         // Nachführung: 1/s ist in beiden Visuals nahezu linear im Maximum (ChartKitchen: s = frei / (Spanne +
@@ -205,7 +227,7 @@ function fitOf(m: ScaleMember, opts: SolveOptions): Fit | null {
         grow = s => (from - lo > 0 ? (maxFor(s) - lo) / (from - lo) : 1);
         // K2: ein negatives Minimum aus Messung 1 wird als fixedMin festgehalten (beide Visuals lesen es als
         // Höchst-Minimum). Sonst legte das Visual es nach jedem Filter selbst fest, auch bei eingefrorenem Maßstab.
-        const lo1 = b1.lo < 0 ? b1.lo : null;
+        const lo1 = lo < 0 ? lo : null;
         const minIn = m.fixedMin ? null : prev?.fixedMin != null && prev.fixedMin < 0 ? prev.fixedMin : lo1;
         base = s => {
             // rein negative Domain (hi 0): fixedMax > 0 schafft leeren Raum über der Nulllinie; F <= 0 lesen beide
@@ -236,12 +258,16 @@ function fitOf(m: ScaleMember, opts: SolveOptions): Fit | null {
                 return F > M1 * (1 + 1e-12) || prev?.fixedVarMax != null ? F : null;
             };
         } else {
-            // ChartKitchen: Δ-Spanne im Verhältnis der Basis (bzw. als eigene Wertachse ohne Basis), spannentreu
+            // ChartKitchen: Δ-Spanne im Verhältnis der Basis (bzw. als eigene Wertachse ohne Basis), spannentreu;
+            // das Δ-Panel ist an beiden Enden gepolstert (makePanelScale bothEnds), gerechnet wird ungepolstert
+            const p = PAD[m.visual] ?? 0;
+            const S = v1.span / (1 + 2 * p);
+            const vu = { lo: v1.lo + p * S, hi: v1.hi - p * S, span: S };
             const Fp = pos(prev?.fixedVarMax);
-            const spanIn = Math.max(v1.hi, Fp) - Math.min(v1.lo, -Fp);
+            const spanIn = Math.max(vu.hi, Fp) - Math.min(vu.lo, -Fp);
             sNowV = v.len / v.span;
-            if (!b) { reachV = sNowV * spanIn / v1.span; }
-            delta = s => symSpan(v1.lo, v1.hi, spanIn * (b ? grow(s) : sNowV / s), Fp);
+            if (!b) { reachV = sNowV * spanIn / vu.span; }
+            delta = s => symSpan(vu.lo, vu.hi, spanIn * (b ? grow(s) : sNowV / s), Fp);
         }
     }
 
@@ -369,10 +395,15 @@ export function checkGroup(members: ScaleMember[], s: number | null | { s: numbe
             }
         }
     }
-    const pathOf = (m: ScaleMember) => m.base?.path ?? m.var?.path ?? null;
+    // der Pfad beschreibt die Aufteilung zwischen Basis und Δ-Panel: nur Kacheln mit Δ-Achse sind vergleichbar
+    // (ein Wasserfall ohne Δ-Stufe heißt „single“, Säulen ohne Δ ebenso)
+    // Pfadnamen sind je Visual verschieden (ChartKitchen same/share, P&L combined/separate/reduced): je Visual vergleichen
+    const pathOf = (m: ScaleMember) => (m.var ? m.var.path ?? m.base?.path ?? null : null);
     const withPath = members.filter(m => pathOf(m) != null);
-    const path = majority(withPath.map(pathOf));
+    const pathByVisual = new Map<string, string | null | undefined>();
+    for (const v of new Set(withPath.map(m => m.visual))) { pathByVisual.set(v, majority(withPath.filter(m => m.visual === v).map(pathOf))); }
     for (const m of withPath) {
+        const path = pathByVisual.get(m.visual);
         if (pathOf(m) !== path) {
             problems.push({ case: 6, tile: m.id, axis: null,
                 text: `Skala nicht gleich: Panel-Pfad „${pathOf(m)}“ statt „${path}“ wie in der Gruppe` });

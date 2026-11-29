@@ -9,7 +9,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "../..");
 const {
-    readScale, tileAxes, solveGroup, checkGroup, scaleObjects, explicitScale, groupTiles, roundUpAmount, symSpan, MAX_MEASURES,
+    readScale, tileAxes, solveGroup, checkGroup, scaleObjects, explicitScale, groupTiles, roundUpAmount, symSpan, unpadded, MAX_MEASURES,
 } = await import(pathToFileURL(path.join(ROOT, "visuals", "dist", "dwg-visuals.js")).href);
 
 let n = 0;
@@ -23,9 +23,13 @@ const close = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) <= eps, `${a} ≠ 
 
 // ---- Modell ChartKitchen (visual.ts: fixedMax/fixedVarMax als Mindest-Maximum, panelGeom, sameScaleSplit, Lupe)
 const ZOOM = [2, 4, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000];
-const geom = ([mn, mx], pad) => {
-    const lo = mn < 0, hi = mx > 0;
-    return { ov: (hi ? pad + 12 : 12) + (lo ? pad : 2), span: (mx - mn) * (1 + 0.02 * ((lo ? 1 : 0) + (hi ? 1 : 0))), raw: mx - mn };
+// makePanelScale: Polster 2 % der Spanne je belegter Seite (Δ-Panel: beide Enden); die Marke (K3) meldet die
+// gepolsterte Domain und die ganze Plotlänge
+const geom = ([mn, mx], pad, both = false) => {
+    const lo = both || mn < 0, hi = both || mx > 0;
+    const raw = mx - mn;
+    return { ov: (hi ? pad + 12 : 12) + (lo ? pad : 2), span: raw * (1 + 0.02 * ((lo ? 1 : 0) + (hi ? 1 : 0))), raw,
+        lo: mn - (lo ? 0.02 * raw : 0), hi: mx + (hi ? 0.02 * raw : 0) };
 };
 /** eine ChartKitchen-Säulenkachel: avail px für Basis und Δ, Daten main/abs, wirksame Objekte obj.scale */
 function ckTile(avail, dataMain, dataAbs, obj = {}, pad = 16, minPlot = 10) {
@@ -35,17 +39,17 @@ function ckTile(avail, dataMain, dataAbs, obj = {}, pad = 16, minPlot = 10) {
     const b = geom(main, pad);
     if (!dataAbs) {
         const plot = avail - b.ov;
-        return { base: M("base", main[0], main[1], plot * b.raw / b.span, { px: plot / b.span }), var: null };
+        return { base: M("base", b.lo, b.hi, plot, { px: plot / b.span }), var: null };
     }
     const abs = fv > 0 ? [Math.min(dataAbs[0], -fv), Math.max(dataAbs[1], fv)] : dataAbs;
-    const t = geom(abs, pad);
+    const t = geom(abs, pad, true);
     const free = avail - b.ov - t.ov;
     const solve = f => { const r = f * t.span / b.span; const bp = free / (1 + r); return { bp, tp: r * bp, f }; };
     let best = solve(1);
     if (best.tp > 0 && best.tp < minPlot) { for (const f of ZOOM) { best = solve(f); if (best.tp >= minPlot) { break; } } }
     return {
-        base: M("base", main[0], main[1], best.bp * b.raw / b.span, { px: best.bp / b.span }),
-        var: M("var", abs[0], abs[1], best.tp * t.raw / t.span, { zoom: best.f, px: best.tp / t.span }),
+        base: M("base", b.lo, b.hi, best.bp, { px: best.bp / b.span }),
+        var: M("var", t.lo, t.hi, best.tp, { zoom: best.f, px: best.tp / t.span }),
     };
 }
 
@@ -124,7 +128,7 @@ await test("zwei Säulenkacheln verschiedener Höhe und Daten: gleiche px je Ein
     assert.ok(Math.abs(px[0] - px[1]) * 120 <= 1, `px ${px}`);
     // die Kachel mit dem kleineren Maßstab behält ihre Domain, die andere bekommt mehr
     assert.ok(r.members[0].base.max > 80);
-    close(r.members[1].base.max, 120);
+    close(r.members[1].base.max, 120 * 1.02);
     // 60 Einheiten sind in beiden Kacheln gleich lang
     assert.ok(Math.abs(60 * px[0] - 60 * px[1]) < 0.5);
 });
@@ -140,7 +144,7 @@ await test("Δ-Panel ChartKitchen zweiseitig: Basis und Δ im selben Verhältnis
     const a = r.members[0];
     // Länge der Basis bleibt, Δ-Spanne zur Basisspanne bleibt
     assert.ok(Math.abs(a.base.len - a1.base.len) < 0.01, `${a.base.len} gegen ${a1.base.len}`);
-    close((a.var.max - a.var.min) / (a.base.max - a.base.min), 30 / 80, 1e-4);
+    close((a.var.max - a.var.min) / (a.base.max - a.base.min), (30 * 1.04) / (80 * 1.02), 1e-4);
     assert.ok(Object.values(devOf(r.members, r.s)).every(d => d <= 1));
 });
 
@@ -154,7 +158,7 @@ await test("Δ-Panel ChartKitchen einseitig: kein fixedVarMax bis zur Gegenseite
     assert.deepEqual(r.problems, []);
     assert.ok(r.count <= MAX_MEASURES);
     assert.ok(devOf(r.members, r.s).a <= 1, JSON.stringify(devOf(r.members, r.s)));
-    assert.equal(r.members[0].var.min, 0);
+    close(r.members[0].var.min, -0.2, 1e-9);   // Δ bleibt einseitig (nur das Polster des Δ-Panels)
     // große Streckung öffnet die Gegenseite symmetrisch, spannentreu nachgeführt
     const r2 = run([
         { id: "a", visual: "chartkitchen", render: o => ckTile(400, [0, 80], [0, 10], o) },
@@ -172,7 +176,7 @@ await test("Δ-Panel ChartKitchen einseitig: kein fixedVarMax bis zur Gegenseite
                 const sG = a1.base.px / rr;
                 const x = run([
                     { id: "a", visual: "chartkitchen", render: o => ckTile(avail, [0, 80], [0, d], o) },
-                    { id: "b", visual: "chartkitchen", render: o => ({ base: M("base", 0, Math.max(100, Number(o.scale?.fixedMax ?? 0)), 100 * sG), var: null }) },
+                    { id: "b", visual: "chartkitchen", render: o => { const mx = Math.max(100, Number(o.scale?.fixedMax ?? 0)) * 1.02; return { base: M("base", 0, mx, mx * sG), var: null }; } },
                 ]);
                 const dev = devOf(x.members, x.s).a;
                 const zooms = new Set(x.log.map(l => l.members[0].var.zoom));
@@ -186,7 +190,8 @@ await test("Δ-Panel ChartKitchen einseitig: kein fixedVarMax bis zur Gegenseite
         }
     }
     assert.ok(worst <= 1, `größte Abweichung ${worst} px`);
-    assert.ok(jumps <= 1, `${jumps} Lupensprünge`);
+    // mit dem an beiden Enden gepolsterten Δ-Panel (wie im Visual) liegen 3 der 80 Fälle am Lupensprung
+    assert.ok(jumps <= 3, `${jumps} Lupensprünge`);
     // symSpan: Regeln einzeln
     assert.equal(symSpan(0, 10, 15), null);           // einseitig, Ziel <= 2 · große Seite
     close(symSpan(0, 10, 30), 15);                    // öffnet symmetrisch
@@ -273,12 +278,18 @@ await test("negative Werte: fixedMin hält das Minimum (K2), Nachführung, Rundu
     ]);
     assert.deepEqual(r.log[0].problems, []);
     assert.ok(devOf(r.members, r.s).neg <= 1, JSON.stringify(devOf(r.members, r.s)));
-    assert.equal(r.members[0].base.min, -20);
+    // die Marke ist gepolstert, ungepolstert bleibt das Minimum der Daten
+    close(unpadded("chartkitchen", { lo: r.members[0].base.min, hi: r.members[0].base.max }).lo, -20, 1e-6);
     assert.equal(r.log[1].objects.neg.scale.fixedMin, -20);
     assert.equal(r.log[1].objects.pos.scale?.fixedMin, undefined);
     // Daten fallen nach einem Filter (eingefroren): das Minimum bleibt bei fixedMin, der Maßstab auch
     const frozen = ckTile(400, [-5, 60], [0, 6], r.log[r.log.length - 1].objects.neg);
-    assert.equal(frozen.base.min, -20);
+    close(unpadded("chartkitchen", { lo: frozen.base.min, hi: frozen.base.max }).lo, -20, 1e-6);
+    // unpadded: ChartKitchen polstert je belegter Seite 2 % der Spanne, P&L nicht
+    const u = unpadded("chartkitchen", { lo: -22.4, hi: 102.4 });
+    close(u.lo, -20, 1e-9); close(u.hi, 100, 1e-9);
+    assert.deepEqual(unpadded("chartkitchen", { lo: 0, hi: 102 }), { lo: 0, hi: 100 });
+    assert.deepEqual(unpadded("pnl", { lo: -22, hi: 102 }), { lo: -22, hi: 102 });
     // explizites fixedMin bleibt, feste Kachel mit negativem Minimum ohne fixedMin meldet Fall 6
     assert.deepEqual(scaleObjects("chartkitchen", null, null, { scale: { fixedMin: -50 } }, 100, -20), {});
     assert.deepEqual(scaleObjects("pnl", null, null, { numbers: { fixedMin: "50k" } }, 100, -20), {});
@@ -294,18 +305,18 @@ await test("negative Werte: fixedMin hält das Minimum (K2), Nachführung, Rundu
         { id: "a", visual: "chartkitchen", base: M("base", -20, 80, 300), fixed: true, fixedMin: true },
         { id: "b", visual: "chartkitchen", base: M("base", 0, 120, 300), fixed: false },
     ]).problems.some(p => /negative Werte/.test(p.text)));
-    // Rundung: Bezug ist die Spanne, nicht der Wert
+    // Rundung: Bezug ist die Spanne, nicht der Wert (Marken ohne Polster, darum P&L)
     const w = solveGroup([
-        { id: "a", visual: "chartkitchen", base: M("base", -999990, 10, 300), fixed: false },
-        { id: "b", visual: "chartkitchen", base: M("base", -999990, 30, 300), fixed: false },
+        { id: "a", visual: "pnl", base: M("base", -999990, 10, 300), fixed: false },
+        { id: "b", visual: "pnl", base: M("base", -999990, 30, 300), fixed: false },
     ]);
     const t = w.tiles.a;
     const o = scaleObjects("chartkitchen", t.fixedMax, null, null, t.spanMax);
     assert.ok(o.scale.fixedMax >= t.fixedMax);
     assert.ok((o.scale.fixedMax - t.fixedMax) / t.spanMax <= 1e-5);
     const far = solveGroup([
-        { id: "a", visual: "chartkitchen", base: M("base", 1000000, 1000010, 100), fixed: false },
-        { id: "b", visual: "chartkitchen", base: M("base", 1000000, 1000020, 100), fixed: false },
+        { id: "a", visual: "pnl", base: M("base", 1000000, 1000010, 100), fixed: false },
+        { id: "b", visual: "pnl", base: M("base", 1000000, 1000020, 100), fixed: false },
     ]);
     const of = scaleObjects("pnl", far.tiles.a.fixedMax, null, null, far.tiles.a.spanMax);
     assert.equal(of.numbers.fixedMax, "1000020");
@@ -403,7 +414,7 @@ await test("explizite Werte bleiben, automatisch wie in den Visuals", () => {
         { id: "a", visual: "chartkitchen", base: M("base", 0, 80, 300), var: M("var", -10, 20, 90), fixed: false, fixedVar: true },
         { id: "b", visual: "chartkitchen", base: M("base", 0, 120, 200), fixed: false },
     ]);
-    close(r.tiles.a.fixedMax, 180);
+    close(r.tiles.a.fixedMax, 180 / 1.02);   // Marken gepolstert, fixedMax ungepolstert
     assert.equal(r.tiles.a.fixedVarMax, null);
 });
 
@@ -484,6 +495,9 @@ await test("checkGroup: Pfadwechsel und Lupe in der Gruppe", () => {
     assert.match(r[0].text, /„separate“ statt „combined“/);
     assert.match(r[1].text, /^Lupe ungleich: ×4 statt ×2/);
     assert.deepEqual(checkGroup([tile("a", "combined"), tile("b", "combined")], 1), []);
+    // ohne Δ-Achse (Wasserfall „single“) zählt der Pfad nicht
+    const single = { id: "w", visual: "chartkitchen", base: M("base", 0, 100, 100, { path: "single" }), var: null, fixed: false };
+    assert.deepEqual(checkGroup([tile("a", "same"), tile("b", "same"), single], 1), []);
 });
 
 await test("groupTiles: Gruppen aus dem Feld scale, Small Multiples für sich, ohne id keine Gruppe", () => {

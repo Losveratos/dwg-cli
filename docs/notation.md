@@ -3,7 +3,9 @@
 Stand 27.11.2026, Basis `origin/main` 6dca187 (ChartKitchen 1.58.0.0, P&L Statement 1.8.4.0, Kitchen 536970c).
 Status: **abgenommen am 27.11.2026** (alle zehn Empfehlungen in Abschnitt 6), gegengelesen (Opus, 40 Befunde
 eingearbeitet). Umgesetzt in Phase 2: 1.3r, 2.1 bis 2.4, 2.5 ohne K3 (Rechnung, kein Einbau in die App),
-Beispiel-Spec `specs/notation.json`. Offen: 2.5a nach K3 (ChartKitchen 1.60), 2.5b, 2.6 bis 2.8.
+Beispiel-Spec `specs/notation.json`. 29.11.2026 mit ChartKitchen 1.60.0.0 und P&L 1.10.0.0 (K1 bis K3): 2.5a
+(Laufzeit-Skala in der App, Stand unter 4.4) und 2.5b (Power BI über die Rollen `scaleMax`/`scaleVarMax`). Offen:
+2.6 bis 2.8.
 
 Die CLI (heute `dwg`, künftig `ck`, `dwg` bleibt Alias) soll Notation und Skalierung als Leitplanke durchsetzen, wenn
 KI-Agenten Fabric Apps und Power-BI-Berichte aus einer Spec bauen. Die Regeln sind an IBCS angelehnt; IBCS steht hier
@@ -558,6 +560,36 @@ Weitere Regeln:
   `DwgPage.tsx:260`), misst die Seite im neuen Kontext mit Auswahl und rechnet beim Aufheben neu (Entscheidung 3).
 - Hinweis im Seitenkopf (Paket 2.6, nicht in jeder Kachel): „ChartKitchen · Skala je Einheit gemeinsam (EUR)“.
   Eine Fußnote in der Kachel würde Plothöhe kosten und mit expliziten `footer` kollidieren.
+
+**Stand 2.5a (29.11.2026, ChartKitchen 1.60.0.0, P&L 1.10.0.0).** Umgesetzt in `app/templates/dwg-scale.ts`
+(`ScaleCoordinator`, ohne React) und `DwgPage.tsx`; Specs ohne Notation haben kein Feld `scale` und bleiben unverändert.
+- Messung: nach jedem Rendern liest die Kachel zwei Frames später `tileAxes(readScale(el))` und meldet sie mit der Runde
+  der Injektion, mit der sie gerendert hat. `tileAxes` wählt nach `data-panel`: Basis `main`, Δ `abs` (ChartKitchen)
+  bzw. `delta`, sonst `bridge` (P&L); Marken mit Achsenschnitt (`data-break`) zählen nicht. Gemeldet wird nur mit Daten
+  der aktuellen Abfrage; eine Kachel ohne neue Skalen-Objekte (die den Maßstab vorgibt) meldet bei einer neuen Runde
+  ohne neues Rendern.
+- Polster: ChartKitchen erweitert die Domain [min, max] je belegter Seite um 2 % der Spanne (`makePanelScale`), auch
+  wenn `fixedMax`/`fixedMin` sie bestimmen; die Marke ist gepolstert, die Eigenschaften nicht. `solveGroup` rechnet
+  darum in ungepolsterten Werten (`unpadded`, Δ-Panel an beiden Enden). Ohne das lag jede Kachel nach Durchgang 2 um
+  2 % daneben. P&L polstert nicht (der Beschriftungsraum steckt in der Länge).
+- K2: ein negatives Minimum aus Messung 1 wird als `fixedMin` injiziert; Fall 6 „negative Werte“ bleibt nur für feste
+  Kacheln ohne `fixedMin`. Seite „Negative Werte“ der Beispiel-Spec: EBIT und Umsatz ≤ 1 px.
+- Grundkontext: Slicer, Kachelbreite; je Kontext wird die Lösung gemerkt (Rückwechsel ohne neue Messung, nur Prüfung).
+  Klick-Auswahl friert ein (ChartKitchen-Kacheln ohne Injektion bekommen ihr gemessenes Maximum und Minimum fest).
+  Abweichung von 4.4: weil ChartKitchen Basis und Δ-Panel nach den Daten aufteilt, verschiebt eine Auswahl die px je
+  Einheit auch bei fester Domain; weicht eine Kachel danach mehr als 1 px ab (oder sprengt sie ihr Maximum, `data-fixed`
+  0), misst die Gruppe im Kontext der Auswahl neu. P&L-Kacheln werden nicht eingefroren (die Domain ihrer Marke enthält
+  den Beschriftungsraum, ein so großes Phantom verschöbe den Maßstab).
+- Leser-Schalter erkennt die Koordination an der Messung (Länge, Domain, Pfad, Lupe weichen vom Abschluss ab), nicht an
+  `onPersist`: ChartKitchen speichert auch bei einem Klick, das hätte jede Auswahl als Schalter gewertet.
+- Pfadvergleich in `checkGroup` nur zwischen Kacheln mit Δ-Achse und nur innerhalb eines Visuals (ChartKitchen
+  `same`/`share`, P&L `combined`/`reduced` sind verschiedene Namen).
+- Ergebnis `app/test/scale-e2e.mjs` (Beispiel-Spec, Mini-DAX, echte Visuals): Basis ≤ 1 px in 3 von 4 Gruppen beim
+  Laden, nach Slicer-Wechsel und nach Klick-Auswahl. Bekannte Grenzen, die die Koordination selbst als Fall 6 meldet
+  (Konsole, `data-dwg-scale-state`): auf „Skala je Einheit“ springt die Δ-Lupe der Umsatzkachel beim Nachführen
+  zwischen ×2 und ×4, für den Zielmaßstab gibt es dort keine Lösung (9 px); in Balken mit schmalem Δ-Panel (24 px)
+  zeichnet ChartKitchen das Δ nicht im Basismaßstab, obwohl der Pfad `same` heißt (1,6 bis 5,4 px); ein sehr flaches
+  Basis-Panel fällt auf den Pfad `share` zurück (Δ mit eigenem Maßstab). Beides ist für den Kitchen-Backlog notiert.
 
 **Power BI (Paket 2.5b).** Custom Visuals sehen einander nicht, also statisch:
 - `ck scale snapshot --spec <datei> --model <M> --data <export>` rendert jede Seite im Harness von

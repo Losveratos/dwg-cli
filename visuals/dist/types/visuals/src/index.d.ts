@@ -8,6 +8,6 @@ export { scaleGroup, scaleDir, scaleUnit } from "../../scale/src/groups";
 export type { ScaleDir, ScaleInput, ScaleKey, ScaleObjects, ScaleVisual } from "../../scale/src/groups";
 export { readScale, parseScale, tileAxes, SCALE_SELECTOR } from "../../scale/src/measure";
 export type { ScaleAxis, ScaleElement, ScaleMeasure, ScaleRoot } from "../../scale/src/measure";
-export { solveGroup, checkGroup, scaleObjects, explicitScale, groupTiles, roundUpAmount, symSpan, MAX_MEASURES } from "../../scale/src/solve";
+export { solveGroup, checkGroup, scaleObjects, explicitScale, groupTiles, roundUpAmount, symSpan, unpadded, MAX_MEASURES } from "../../scale/src/solve";
 export type { ScaleInjection, ScaleMember, ScalePageTile, ScaleProblem, ScaleSolution, SolveOptions } from "../../scale/src/solve";
 export type { Bindings, MountOptions, QueryTable, SelectionKey, TooltipItem, VisualHandle, VisualKind, VisualObjects, } from "./types";

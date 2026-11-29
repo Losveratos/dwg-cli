@@ -19,7 +19,7 @@ export type { ScaleDir, ScaleInput, ScaleKey, ScaleObjects, ScaleVisual } from "
 // Laufzeit-Skala (docs/notation.md, 4.3): Messung am DOM (K3) und Rechnung für Durchgang 2, für DwgPage (2.5a)
 export { readScale, parseScale, tileAxes, SCALE_SELECTOR } from "../../scale/src/measure";
 export type { ScaleAxis, ScaleElement, ScaleMeasure, ScaleRoot } from "../../scale/src/measure";
-export { solveGroup, checkGroup, scaleObjects, explicitScale, groupTiles, roundUpAmount, symSpan, MAX_MEASURES } from "../../scale/src/solve";
+export { solveGroup, checkGroup, scaleObjects, explicitScale, groupTiles, roundUpAmount, symSpan, unpadded, MAX_MEASURES } from "../../scale/src/solve";
 export type { ScaleInjection, ScaleMember, ScalePageTile, ScaleProblem, ScaleSolution, SolveOptions } from "../../scale/src/solve";
 export type {
     Bindings, MountOptions, QueryTable, SelectionKey, TooltipItem, VisualHandle, VisualKind, VisualObjects,

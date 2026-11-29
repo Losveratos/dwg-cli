@@ -60,6 +60,17 @@ export interface SolveOptions {
  */
 export declare function symSpan(lo: number, hi: number, target: number, current?: number): number | null;
 /**
+ * Ungepolsterte Domain aus einer Marke: ChartKitchen zeichnet [min - p·S, max + p·S] (p = 0,02, S = max - min, je
+ * Seite nur, wenn sie belegt ist: min < 0 bzw. max > 0). Zurück kommen min und max ohne Polster.
+ */
+export declare function unpadded(visual: string, a: {
+    lo: number;
+    hi: number;
+}): {
+    lo: number;
+    hi: number;
+};
+/**
  * Zielmaßstab und Injektion einer Gruppe (Messung 1, mit `opts.s`, `opts.previous` und `opts.first` auch die
  * Nachführung).
  *   s_k = L_k / (max_k - min_k) (bei min 0 also L_k / max_k), P&L zusätzlich begrenzt durch die Δ-Spalten;
