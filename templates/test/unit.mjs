@@ -329,7 +329,8 @@ ok("tile add ohne --model: Pflichtrollen müssen angegeben sein, Ersatzrollen z�
     assert.equal(t.bindings.levels, undefined);
     assert.equal(t.bindings.account, "'Konto'[KontoID]");
 });
-const NO_AC = /P&L 1\.10 zeichnet ohne Rolle AC nichts; AC binden \(ein leeres AC-Measure genügt/;
+// Version aus dem Adapter (visuals/dist), nicht fest: der Text folgt jedem visuals update
+const NO_AC = /P&L \d+\.\d+ zeichnet ohne Rolle AC nichts; AC binden \(ein leeres AC-Measure genügt/;
 ok("ohne AC: T02E besteht tile add und lint mit Warnung, check und pbip pages (schemagültig), T01A bricht ab", () => {
     const f = path.join(tmp, "ohne-ac.json");
     // ohne Modell: nur Ebenen, PY und FC

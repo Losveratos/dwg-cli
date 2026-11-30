@@ -361,6 +361,9 @@
               "fontPreset": "fullhd",
               "unitSuffix": false,
               "roundedZero": "plain"
+            },
+            "scale": {
+              "capOutliers": "pins"
             }
           }
         }
@@ -568,7 +571,8 @@
               "dualVariance": false,
               "pinStyle": "round",
               "chipMenu": true,
-              "panelTypeTitles": false
+              "panelTypeTitles": false,
+              "multiplesSameScale": true
             },
             "ibcsTitle": {
               "show": true,
@@ -1405,12 +1409,14 @@
               "chipMenu": true,
               "panelTypeTitles": false,
               "stackHighlightMarks": "arrowShare",
-              "restRowSort": "rank"
+              "restRowSort": "rank",
+              "sortMode": "ac"
             },
             "ibcsTitle": {
               "show": true,
               "kpi": "Net sales in EUR by region and channel",
-              "period": "Jan..Aug 2026 (YTD) AC"
+              "period": "Jan..Aug 2026 (YTD) AC",
+              "sortInTitle": true
             },
             "labels": {
               "fontPreset": "fullhd",
@@ -1534,7 +1540,8 @@
             "ibcsTitle": {
               "show": true,
               "kpi": "Net sales in EUR by channel and beer type",
-              "period": "Jan..Aug 2026 (YTD) AC"
+              "period": "Jan..Aug 2026 (YTD) AC",
+              "sortInTitle": true
             },
             "labels": {
               "fontPreset": "fullhd",
@@ -1664,6 +1671,9 @@
               "fontPreset": "fullhd",
               "unitSuffix": false,
               "roundedZero": "plain"
+            },
+            "scale": {
+              "capOutliers": "pins"
             }
           }
         }
@@ -2681,7 +2691,8 @@
               "bridgeOrientation": "columns",
               "pinStyle": "round",
               "chipMenu": true,
-              "bridgeBreak": true
+              "bridgeBreak": true,
+              "multiplesSameScale": true
             },
             "ibcsTitle": {
               "show": true,
@@ -2798,7 +2809,8 @@
               "groupEvery": 4,
               "driverNote": false,
               "pinStyle": "round",
-              "chipMenu": true
+              "chipMenu": true,
+              "multiplesSameScale": true
             },
             "ibcsTitle": {
               "show": true,
@@ -2921,7 +2933,8 @@
               "dualVariance": false,
               "pinStyle": "round",
               "chipMenu": true,
-              "bridgeBreak": true
+              "bridgeBreak": true,
+              "multiplesSameScale": true
             },
             "ibcsTitle": {
               "show": true,
@@ -3338,7 +3351,9 @@
               "blockKind": "ytd",
               "leftBlockKind": "month",
               "pctRevenue": false,
-              "reportMonth": "ac"
+              "reportMonth": "ac",
+              "topN": 3,
+              "topNLabel": "Other ({0})"
             },
             "numbers": {
               "scaling": "m",
@@ -4341,7 +4356,9 @@
               "blockKind": "ytd",
               "leftBlockKind": "month",
               "pctRevenue": false,
-              "reportMonth": "minuend"
+              "reportMonth": "minuend",
+              "topN": 3,
+              "topNLabel": "Other ({0})"
             },
             "numbers": {
               "scaling": "m",
@@ -4650,7 +4667,8 @@
               "scaling": "m",
               "decimals": 2,
               "pctDecimals": 1,
-              "roundedZero": "plain"
+              "roundedZero": "plain",
+              "marginRel": true
             },
             "hierarchy": {
               "defaultLevel": 2
@@ -6362,8 +6380,7 @@
             },
             "style": {
               "fontPreset": "fullhd",
-              "density": "compact",
-              "fontZoom": 130
+              "density": "compact"
             },
             "layout": {
               "maximize": true
