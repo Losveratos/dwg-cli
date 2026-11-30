@@ -2,7 +2,7 @@
   "note": "Erzeugt von `dwg mockup build`. Quelle ist das Kitchen-Repo (PowerBI-Kitchen-), nicht von Hand ändern.",
   "kitchen": {
     "branch": "claude/pixelgrid-base",
-    "commit": "a1cea54170861fe5ff75dbf9c377751bb00575ca",
+    "commit": "cddc6778175ca2162f1834b1d559184863a20130",
     "dirty": false
   },
   "files": {
@@ -23,8 +23,8 @@
     },
     "mockup/vendor/gridcheck.js": {
       "from": "assets/mockup/gridcheck.js",
-      "sourceSha256": "2a3a911e5f6a5e0a53250e30a942a9495c63e974bb60310a29344b799fae7e2a",
-      "sha256": "2a3a911e5f6a5e0a53250e30a942a9495c63e974bb60310a29344b799fae7e2a"
+      "sourceSha256": "6eb1b830ea595983ad092fd5ecc6077d3102c9b560641b49c4d2d1432078613f",
+      "sha256": "6eb1b830ea595983ad092fd5ecc6077d3102c9b560641b49c4d2d1432078613f"
     },
     "mockup/vendor/a11y.js": {
       "from": "assets/mockup/a11y.js",
@@ -33,18 +33,18 @@
     },
     "mockup/vendor/skill/scripts/mockup_spec.py": {
       "from": ".claude/skills/mockup-to-powerbi/scripts/mockup_spec.py",
-      "sourceSha256": "752b0b45d2a1f7edd032f3651404c6d24a1566ce307f984c698db4e10e6e0c0c",
-      "sha256": "752b0b45d2a1f7edd032f3651404c6d24a1566ce307f984c698db4e10e6e0c0c"
+      "sourceSha256": "676c3c57db8d48d3cc586e791c30a5866be997dd6da5c4b917ab7ae932dca2a3",
+      "sha256": "676c3c57db8d48d3cc586e791c30a5866be997dd6da5c4b917ab7ae932dca2a3"
     },
     "mockup/vendor/skill/scripts/mockup_to_pbir.py": {
       "from": ".claude/skills/mockup-to-powerbi/scripts/mockup_to_pbir.py",
-      "sourceSha256": "f00957ab9ab3409b16f234bf366b85e9a907b0cf8868d4a41a9af686df801cb5",
-      "sha256": "f00957ab9ab3409b16f234bf366b85e9a907b0cf8868d4a41a9af686df801cb5"
+      "sourceSha256": "62e5b27bb4a5e227fcbd7ddc4665eb848d00e92c8bffe75e15a427f69b065947",
+      "sha256": "62e5b27bb4a5e227fcbd7ddc4665eb848d00e92c8bffe75e15a427f69b065947"
     },
     "mockup/vendor/skill/references/mockup-spec.schema.json": {
       "from": ".claude/skills/mockup-to-powerbi/references/mockup-spec.schema.json",
-      "sourceSha256": "9e32df0671219153eca8d1621a118f0f025a2cbb034db1ebfe7b760b76aa18a2",
-      "sha256": "9e32df0671219153eca8d1621a118f0f025a2cbb034db1ebfe7b760b76aa18a2"
+      "sourceSha256": "a385a62c0c662318b8c691864ddf5e733e83abc2dc022afa6a9784554a46f9b6",
+      "sha256": "a385a62c0c662318b8c691864ddf5e733e83abc2dc022afa6a9784554a46f9b6"
     }
   }
 }
