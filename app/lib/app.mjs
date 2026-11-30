@@ -49,17 +49,57 @@ export function connectorsOf(appDir) {
     return out;
 }
 
-/** Auflösungsmodi der Shell: Seite in Full HD bzw. HD aufbauen und als Ganzes skalieren, oder nur Kacheln skalieren */
-export const RESOLUTIONS = ["fullhd", "hd", "responsive"];
+/**
+ * Auflösungsmodi der Shell: Seite in Full HD bzw. HD aufbauen und als Ganzes skalieren, nur Kacheln skalieren, oder
+ * Handy im Hochformat (phone: Seite 1080 × 1920 auf 400 logische Pixel, Faktor 2,7, auf Gerätebreite skaliert).
+ */
+export const RESOLUTIONS = ["fullhd", "hd", "responsive", "phone"];
+/** Navigation der Shell: Seitenmenü oben (menu) oder Tab-Leiste unten (tabs, bis zu TAB_MAX Seiten) */
+export const NAVIGATIONS = ["menu", "tabs"];
+export const TAB_MAX = 5;
+/** Handy-Format wie MockupKitchen (canvas.base 400): Seite 1080 × 1920 */
+export const PHONE = { width: 1080, height: 1920, base: 400 };
+/** Rahmen im Handy-Format (Basismaße bei 400): Kopf 56, Tab-Leiste 56, kein festes Filter-Panel (Burger) */
+export const PHONE_CHROME = { header: { on: true, h: 56 }, nav: { on: false, w: 64 }, filter: { on: false, side: "burger", w: 200 }, footer: { on: true, h: 56 } };
+/** Chip-Zeile der gespeicherten Filter unter dem Kopf, Basis-px wie MockupKitchen (CHIP_H) */
+export const CHIP_H = 30;
+/** Tab-Leiste im Querformat: Fußleiste so hoch wie im Handy-Format (Basis 56 statt 24) */
+const TAB_BAR_H = 56;
 
 /** Spec mit App-Rahmen (DwgShell): Slicer oder Auflösungsmodus gesetzt. Dann gilt der Layout-Vertrag (layout/pixelgrid.mjs). */
 export const isShellSpec = spec => (spec.slicers ?? []).length > 0 || spec.resolution != null;
+export const isPhone = spec => spec.resolution === "phone";
+/** Navigation: ausdrücklich, sonst tabs im Handy-Format, sonst menu */
+export const navigationOf = spec => spec.navigation ?? (isPhone(spec) ? "tabs" : "menu");
+/** Basisbreite des Pixelrasters (pixelgrid opts.base): 400 im Handy-Format, sonst 1280 */
+export const gridBase = spec => (isPhone(spec) ? PHONE.base : undefined);
 
-/** Zonen einer Seite (Kopf, Filter, Fuß, Inhalt) nach dem Pixelraster, Filter-Panel nur mit Slicern */
-export const chromeOf = spec => ({ ...DWG_CHROME, filter: { ...DWG_CHROME.filter, on: (spec.slicers ?? []).length > 0 } });
-export const layoutOf = (spec, page) => gridZones({ w: page.width ?? 1920, h: page.height ?? 1080 }, chromeOf(spec));
-/** Zonen für die Seiten-Spec der App (Seitenpixel) */
-const zonesOf = z => Object.fromEntries(["header", "filter", "footer", "content"].filter(k => z[k]).map(k => [k, z[k]]));
+/**
+ * Zonen einer Seite (Kopf, Filter, Fuß, Inhalt) nach dem Pixelraster. Querformat: Filter-Panel links nur mit Slicern;
+ * Handy: Kopf und Tab-Leiste, Slicer im Burger-Menü. Gespeicherte Filter machen den Kopf um die Chip-Zeile höher (wie
+ * MockupKitchen), Tab-Navigation im Querformat die Fußleiste zur Tab-Leiste.
+ */
+export function chromeOf(spec) {
+    const base = isPhone(spec) ? PHONE_CHROME : { ...DWG_CHROME, filter: { ...DWG_CHROME.filter, on: (spec.slicers ?? []).length > 0 } };
+    const c = { ...base, header: { ...base.header }, footer: { ...base.footer } };
+    if ((spec.savedFilters ?? []).length) { c.header.h += CHIP_H; }
+    if (!isPhone(spec) && navigationOf(spec) === "tabs") { c.footer.h = TAB_BAR_H; }
+    return c;
+}
+export const layoutOf = (spec, page) => {
+    const w = page.width ?? (isPhone(spec) ? PHONE.width : 1920), h = page.height ?? (isPhone(spec) ? PHONE.height : 1080);
+    return gridZones({ w, h }, chromeOf(spec), { base: gridBase(spec) });
+};
+/** Zonen für die Seiten-Spec der App (Seitenpixel); mit gespeicherten Filtern die Chip-Zeile als eigene Zone unter dem Kopf */
+export function zonesOf(z, spec = {}) {
+    const out = Object.fromEntries(["header", "filter", "footer", "content"].filter(k => z[k]).map(k => [k, { ...z[k] }]));
+    if ((spec.savedFilters ?? []).length && out.header) {
+        const ch = Math.round(CHIP_H * z.k);
+        out.chips = { x: out.header.x, y: out.header.y + out.header.h - ch, w: out.header.w, h: ch };
+        out.header.h -= ch;
+    }
+    return out;
+}
 
 const COLUMN_RX = /^\s*'(?:[^']|'')+'\s*\[(?:[^\]]|\]\])+\]\s*$/;
 
@@ -122,6 +162,37 @@ export function optionProblems(options, where) {
     return problems;
 }
 
+/** Gespeicherte Filter (Chip-Zeile): [{ name, filters: [{ column, values }] }] */
+export function savedFilterProblems(saved) {
+    if (saved == null) { return []; }
+    if (!Array.isArray(saved)) { return ['savedFilters muss eine Liste sein ([{ "name", "filters": [{ "column", "values" }] }]).']; }
+    const problems = [], names = new Set();
+    saved.forEach((v, i) => {
+        const at = `Gespeicherter Filter ${v?.name ? `„${v.name}“` : i + 1}`;
+        if (!isObject(v) || typeof v.name !== "string" || !v.name) { problems.push(`${at}: braucht name (Text) und filters.`); return; }
+        if (names.has(v.name)) { problems.push(`${at}: name kommt mehrfach vor.`); }
+        names.add(v.name);
+        if (!Array.isArray(v.filters) || !v.filters.length) { problems.push(`${at}: filters fehlt oder ist leer.`); return; }
+        problems.push(...filterProblems(v.filters, at));
+    });
+    return problems;
+}
+
+/** Visual-Wechsel einer Kachel: weitere Fassungen am selben Platz [{ label, visual, bindings, objects?, title? }] */
+export function alternativeProblems(alts, where) {
+    if (alts == null) { return []; }
+    if (!Array.isArray(alts)) { return [`${where}: alternatives muss eine Liste sein ([{ "label", "visual", "bindings" }]).`]; }
+    const problems = [];
+    alts.forEach((a, i) => {
+        const at = `${where}, Fassung ${a?.label ? `„${a.label}“` : i + 2}`;
+        if (!isObject(a) || typeof a.label !== "string" || !a.label) { problems.push(`${at}: braucht label (Text).`); return; }
+        if (!VISUALS.includes(a.visual)) { problems.push(`${at}: visual ${a.visual == null ? "fehlt" : `„${a.visual}“ gibt es nicht`} (${VISUALS.join(", ")}).`); }
+        if (!isObject(a.bindings)) { problems.push(`${at}: bindings fehlt oder ist kein Objekt.`); }
+        problems.push(...filterProblems(a.filters, at));
+    });
+    return problems;
+}
+
 /** Prüft die Spec-Felder für App-Rahmen, Seiten, Kacheln und Layout (gemeinsam mit dwg pbip). Liefert alle Probleme als Liste. */
 export function specProblems(spec) {
     const problems = [];
@@ -142,6 +213,11 @@ export function specProblems(spec) {
     if (spec.resolution != null && !RESOLUTIONS.includes(spec.resolution)) {
         problems.push(`resolution „${spec.resolution}“ gibt es nicht (${RESOLUTIONS.join(", ")}).`);
     }
+    if (spec.navigation != null && !NAVIGATIONS.includes(spec.navigation)) {
+        problems.push(`navigation „${spec.navigation}“ gibt es nicht (${NAVIGATIONS.join(", ")}).`);
+    }
+    if (spec.crossFilter != null && typeof spec.crossFilter !== "boolean") { problems.push("crossFilter muss true oder false sein."); }
+    problems.push(...savedFilterProblems(spec.savedFilters));
     if (spec.lang != null && !LANGS.includes(spec.lang)) { problems.push(`lang „${spec.lang}“ gibt es nicht (${LANGS.join(", ")}).`); }
     if (spec.locale != null && (typeof spec.locale !== "string" || !LOCALE_RX.test(spec.locale))) {
         problems.push(`locale „${spec.locale}“ ist kein Gebietsschema wie de-DE oder en-US.`);
@@ -163,6 +239,10 @@ export function specProblems(spec) {
             ids.set(id, page.name ?? at);
         }
         problems.push(...filterProblems(page.filters, at));
+        if (page.viewGroup != null && (typeof page.viewGroup !== "string" || !page.viewGroup)) { problems.push(`${at}: viewGroup muss ein Text sein (Kennung der Ansichtsgruppe).`); }
+        if (page.viewLabel != null && typeof page.viewLabel !== "string") { problems.push(`${at}: viewLabel muss ein Text sein.`); }
+        if (page.tab != null && typeof page.tab !== "boolean") { problems.push(`${at}: tab muss true oder false sein.`); }
+        if (isPhone(spec) && (page.width ?? PHONE.width) !== PHONE.width) { problems.push(`${at}: Handy-Seiten sind ${PHONE.width} px breit (width), Höhe frei (Standard ${PHONE.height}).`); }
         if (!Array.isArray(page.tiles)) { problems.push(`${at}: tiles fehlt oder ist keine Liste.`); continue; }
         const layout = shell ? layoutOf(spec, { ...page, name: page.name ?? "" }) : null;
         const tileIds = new Set();
@@ -196,6 +276,7 @@ export function specProblems(spec) {
                     }
                 }
             }
+            problems.push(...alternativeProblems(t.alternatives, tat));
             const [x, y, tw, th] = t.rect ?? [];
             if (![x, y, tw, th].every(Number.isFinite)) { problems.push(`${tat}: rect braucht [x, y, Breite, Höhe].`); continue; }
             if (layout && !inside(layout, t.rect)) {
@@ -373,13 +454,16 @@ export async function generateAppPages({ appDir, spec, connector, model: modelDi
         const typed = filters => (filters ?? []).map(f => (typeOf(f.column) ? { ...f, type: typeOf(f.column) } : f));
         const daxParts = [];
         for (const tile of page.tiles) {
-            if (!ROLES[tile.visual]) { throw new Error(`Kachel ${tile.id}: unbekanntes Visual "${tile.visual}" (chartkitchen, pnl).`); }
-            // wirft bei unbekannten Rollen und ungültigen Spalten, wie später in der App
-            const q = daxQuery(tile.visual, tile.bindings, {
-                filters: [...typed(page.filters), ...typed(tile.filters)], sortBy: tile.sortBy, showItemsWithNoData: tile.showItemsWithNoData,
-            });
-            daxParts.push(`// Kachel ${tile.id} (${tile.visual})\n${q.query}\n`);
-            if (model) { problems.push(...checkFields(tile, model, ROLES[tile.visual])); }
+            // Kachel und ihre weiteren Fassungen (Visual-Wechsel) gleich prüfen
+            for (const [n, v] of [tile, ...(tile.alternatives ?? []).map(a => ({ ...a, id: `${tile.id} · ${a.label}` }))].entries()) {
+                if (!ROLES[v.visual]) { throw new Error(`Kachel ${v.id}: unbekanntes Visual "${v.visual}" (chartkitchen, pnl).`); }
+                // wirft bei unbekannten Rollen und ungültigen Spalten, wie später in der App
+                const q = daxQuery(v.visual, v.bindings, {
+                    filters: [...typed(page.filters), ...typed(v.filters)], sortBy: v.sortBy, showItemsWithNoData: v.showItemsWithNoData,
+                });
+                daxParts.push(`// Kachel ${v.id} (${v.visual}${n ? ", Visual-Wechsel" : ""})\n${q.query}\n`);
+                if (model) { problems.push(...checkFields(v, model, ROLES[v.visual])); }
+            }
         }
         if (model) {
             for (const f of page.filters ?? []) { problems.push(...checkValues(`Seite „${page.name}“, Filter`, model, f.column, f.values)); }
@@ -389,20 +473,26 @@ export async function generateAppPages({ appDir, spec, connector, model: modelDi
         fs.mkdirSync(pagesDir, { recursive: true });
         const pageSpec = {
             name: page.name,
-            ...Object.fromEntries(Object.entries({ id: page.id, template: page.template, group: page.group, description: page.description })
+            ...Object.fromEntries(Object.entries({ id: page.id, template: page.template, group: page.group, description: page.description,
+                viewGroup: page.viewGroup, viewLabel: page.viewLabel, tab: page.tab })
                 .filter(([, v]) => v !== undefined)),
-            width: page.width ?? 1920, height: page.height ?? 1080,
+            width: page.width ?? (isPhone(spec) ? PHONE.width : 1920), height: page.height ?? (isPhone(spec) ? PHONE.height : 1080),
             ...(page.background ? { background: page.background } : {}),
-            ...(isShellSpec(spec) ? { zones: zonesOf(layoutOf(spec, page)) } : {}),
+            ...(isShellSpec(spec) ? { zones: zonesOf(layoutOf(spec, page), spec) } : {}),
             filters: page.filters ?? [],
             ...(Object.keys(columnTypes).length ? { columnTypes } : {}),
             tiles: page.tiles.map(t => {
-                const { id, visual, rect, title, subtitle, bindings, filters, objects, sortBy, showItemsWithNoData, displayNames, options, scale } = t;
+                const { id, visual, rect, title, subtitle, bindings, filters, objects, sortBy, showItemsWithNoData, displayNames, options, scale, switchLabel } = t;
                 // Kachel-formats, ergänzt um die Formatstrings der Measures aus dem Modell (mit --model)
                 const formats = tileFormats(t, model, ROLES[t.visual], notes);
+                const pick = o => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
+                // Visual-Wechsel: weitere Fassungen am selben Platz, je mit eigenen Formaten aus dem Modell
+                const alternatives = t.alternatives?.map(a => pick({ label: a.label, visual: a.visual, title: a.title, subtitle: a.subtitle, bindings: a.bindings,
+                    filters: a.filters, objects: a.objects, sortBy: a.sortBy, showItemsWithNoData: a.showItemsWithNoData, displayNames: a.displayNames,
+                    formats: tileFormats({ ...a, id: `${id} · ${a.label}` }, model, ROLES[a.visual], notes) }));
                 // scale: Skalengruppe aus applyNotation (nur mit Notation, nur App)
-                return Object.fromEntries(Object.entries({ id, visual, rect, title, subtitle, bindings, filters, objects, sortBy, showItemsWithNoData, displayNames, formats, options, scale })
-                    .filter(([, v]) => v !== undefined));
+                return pick({ id, visual, rect, title, subtitle, bindings, filters, objects, sortBy, showItemsWithNoData, displayNames, formats, options, scale,
+                    ...(alternatives?.length ? { switchLabel: switchLabel ?? "", alternatives } : {}) });
             }),
         };
         fs.writeFileSync(path.join(pagesDir, `${name}.ts`),
@@ -433,9 +523,18 @@ export async function generateAppPages({ appDir, spec, connector, model: modelDi
     const appSpec = {
         name: spec.name ?? appName, ...(spec.about ? { about: spec.about } : {}),
         ...(spec.lang ? { lang: spec.lang } : {}), ...(spec.locale ? { locale: spec.locale } : {}), ...(spec.footer ? { footer: spec.footer } : {}),
-        resolution: spec.resolution ?? "fullhd", visualHeaders: spec.visualHeaders ?? false, chrome: chromeOf(spec), slicers,
+        resolution: spec.resolution ?? "fullhd", visualHeaders: spec.visualHeaders ?? false, chrome: chromeOf(spec),
+        ...(gridBase(spec) ? { gridBase: gridBase(spec) } : {}), ...(navigationOf(spec) !== "menu" ? { navigation: navigationOf(spec) } : {}),
+        ...((spec.savedFilters ?? []).length ? { savedFilters: spec.savedFilters } : {}),
+        ...(spec.crossFilter === false ? { crossFilter: false } : {}), slicers,
     };
-    const slicerTypes = model ? columnTypesOf(model, slicers.map(s => s.column)) : {};
+    if (model) {
+        for (const v of spec.savedFilters ?? []) {
+            for (const f of v.filters) { problems.push(...checkValues(`Gespeicherter Filter „${v.name}“`, model, f.column, f.values)); }
+        }
+    }
+    // Datentyp je Slicer-Spalte und je Spalte der gespeicherten Filter (Datumswerte)
+    const slicerTypes = model ? columnTypesOf(model, [...slicers.map(s => s.column), ...(spec.savedFilters ?? []).flatMap(v => v.filters.map(f => f.column))]) : {};
     if (Object.keys(slicerTypes).length) { appSpec.columnTypes = slicerTypes; }
     const appJson = JSON.stringify(appSpec, null, 2)
         .replace(/\n}$/, `,\n  "pages": [${pageModules.map((_, i) => `p${i}`).join(", ")}]\n}`);

@@ -54,6 +54,15 @@
         },
         "skill": {
           "type": "string"
+        },
+        "target": {
+          "type": "string",
+          "enum": [
+            "pbi",
+            "app",
+            "wire"
+          ],
+          "description": "Ziel des Entwurfs (ab Tool 0.7.0): pbi = Power BI (Vorgabe, wenn das Feld fehlt), app = Fabric App (Rayfin, dwg cli), wire = Wireframe ohne Zielsystem. Zählt nicht zum specHash."
         }
       }
     },
@@ -130,9 +139,19 @@
           "minimum": 0.1,
           "maximum": 8
         },
+        "base": {
+          "type": "number",
+          "description": "Ab Tool 0.7.1: logische Breite, auf die sich die Basismaße beziehen (uiScale = width / base). Fehlt das Feld, gilt 1280. Das Handy-Format nutzt 400 (1080 px Breite, Faktor 2,7)."
+        },
+        "form": {
+          "type": "string",
+          "enum": ["phone"],
+          "description": "Ab Tool 0.7.1: gesetzt beim Handy-Format (Hochformat mit base 400)."
+        },
         "pixel": {
-          "description": "Rastermodus (assets/mockup/pixelgrid.js, KONZEPT-PIXELRASTER.md): Spaltenschritt, Zeilenschritt, Zwischenraum und Ränder in px. Fehlt der Block, gilt die bisherige Verteilung.",
+          "description": "Rastermodus (assets/mockup/pixelgrid.js, KONZEPT-PIXELRASTER.md): Spaltenschritt, Zeilenschritt, Zwischenraum und Ränder in px. Fehlt der Block, gilt die bisherige Verteilung. exact = true: Abnahme mit Toleranz 0; mockup_to_pbir.py --resnap rechnet Positionen aus visuals[].cell und diesem Block.",
           "type": "object",
+          "required": ["mode", "n", "pitchX", "pitchY", "gutter"],
           "properties": {
             "mode": { "const": "lattice" },
             "n": { "type": "integer", "minimum": 1 },
@@ -320,6 +339,159 @@
         },
         "footer": {
           "$ref": "#/$defs/footerZone"
+        },
+        "chips": {
+          "type": "object",
+          "description": "Chip-Zeile unter dem Kopfband (ab Tool 0.7.0): gespeicherte Filter als Chips. Nur vorhanden, wenn es gespeicherte Filter gibt. In Power BI je Filter ein Lesezeichen plus Schaltfläche (Issue BOOKMARKS_SAVED_FILTERS).",
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            },
+            "w": {
+              "type": "number"
+            },
+            "h": {
+              "type": "number"
+            },
+            "views": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "filters": {
+                    "type": "string",
+                    "description": "Freitext aus dem Workshop: „Feld = Wert, Wert; Feld = Wert“"
+                  },
+                  "parsed": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "field": {
+                          "type": "string"
+                        },
+                        "values": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "bookmarks": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "filters": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "app": {
+      "type": "object",
+      "description": "Nur bei meta.target = app (ab Tool 0.7.0): Vorgaben für die App-Shell und Kacheln, die die dwg cli heute nicht aus der Spec erzeugen kann. Zählt nicht zum specHash.",
+      "properties": {
+        "shell": {
+          "type": "object",
+          "properties": {
+            "navigation": {
+              "type": "string",
+              "enum": [
+                "header",
+                "footer",
+                "off",
+                "burger"
+              ]
+            },
+            "filterPanel": {
+              "type": "string"
+            },
+            "savedFilters": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "filters": {
+                    "type": "string",
+                    "description": "Freitext aus dem Workshop: „Feld = Wert, Wert; Feld = Wert“"
+                  },
+                  "parsed": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "field": {
+                          "type": "string"
+                        },
+                        "values": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "crossFilter": {
+              "type": "boolean"
+            },
+            "resolution": {
+              "type": "string",
+              "enum": [
+                "fullhd",
+                "hd",
+                "custom"
+              ]
+            }
+          }
+        },
+        "notBuildable": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "page": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              }
+            }
+          }
         }
       }
     },
@@ -815,7 +987,7 @@
           "type": "string"
         },
         "kind": {
-          "description": "Katalog-Typ aus assets/mockup/catalog.js. Die Gruppe `native` (ncolumn, nbar, nline, ndonut) kam mit Tool 0.4.1 dazu.",
+          "description": "Katalog-Typ aus assets/mockup/catalog.js. Die Gruppe `native` (ncolumn, nbar, nline, ndonut) kam mit Tool 0.4.1 dazu, die Typen aus ChartKitchen 1.55 bis 1.57 und P&L 1.8 (stockflow bis pnlsankey) mit Tool 0.7.0; im Schema nachgezogen mit 0.11.0.",
           "enum": [
             "columns",
             "kombi",
@@ -867,7 +1039,19 @@
             "slicer",
             "text",
             "image",
-            "button"
+            "button",
+            "stockflow",
+            "areastack",
+            "cumline",
+            "lineidx",
+            "scatpath",
+            "bubshare",
+            "ckpnl",
+            "ckmatrix",
+            "pnlmega",
+            "pnlbs",
+            "pnltree",
+            "pnlsankey"
           ]
         },
         "label": {
@@ -895,6 +1079,36 @@
             "string",
             "null"
           ]
+        },
+        "chartKitchenProps": {
+          "description": "Ab Tool 0.6.0 (ChartKitchen 1.47), erweitert in 0.7.0 (ChartKitchen 1.55 bis 1.57): Properties fuer das Objekt `chart`, nur bei engine ck. Feste Werte des Kachel-Typs (z. B. areastack: stackShape = area) und im Workshop gewaehlte Optionen, jeweils aufgeloest. Fehlt der Schluessel, gelten die Vorgaben des Visuals. Erlaubte Namen und Werte: CK_PROPS in mockup_spec.py; unbekannte fallen im Konverter weg. Zaehlt zum specHash.",
+          "type": "object",
+          "properties": {
+            "cardTrendChart": { "enum": ["off", "sparkline", "columns"] },
+            "cardTrendValue": { "enum": ["last", "sum"] },
+            "bridgeOrientation": { "enum": ["auto", "bars", "columns"] },
+            "scatterQuadrant": { "enum": ["off", "mean", "median"] },
+            "cumulativeKind": { "enum": ["ytd", "qtd", "r12"] },
+            "stackShape": { "enum": ["columns", "area"] },
+            "lineIndex": { "enum": ["off", "base100"] },
+            "scatterPath": { "enum": ["off", "line"] }
+          }
+        },
+        "customVisualProps": {
+          "description": "Ab Tool 0.7.0: Format-Einstellungen eines Custom Visuals byDatenWG als {\"objekt.eigenschaft\": Wert}, heute fuer die P&L-Varianten (pnlmega/pnlbs: columns.template und columns.templateApplied, pnltree: columns.treeCard, pnltree/pnlsankey: state.uiState als JSON-Text). Der Konverter schreibt sie nach visual.objects. Fehlt der Schluessel, gelten die Vorgaben des Visuals. Zaehlt zum specHash.",
+          "type": "object",
+          "additionalProperties": { "type": ["string", "number", "boolean"] }
+        },
+        "visualTemplate": {
+          "description": "Ab Tool 0.11.0: Template der Visuals (ChartKitchen C01 ff., P&L Statement T01A ff., 11A) aus dem Template-Katalog der dwg cli. objects = alle Format-Objekte, die das Visual beim Anwenden schreibt ({objekt: {eigenschaft: Wert}}), inklusive template und templateApplied. Bei P&L stehen dieselben Werte zusaetzlich flach in customVisualProps. Fehlt ohne Template. Zaehlt zum specHash.",
+          "type": "object",
+          "required": ["id", "visual", "objects"],
+          "properties": {
+            "id": { "type": "string" },
+            "visual": { "enum": ["chartkitchen", "pnl"] },
+            "version": { "type": "string" },
+            "objects": { "type": "object", "additionalProperties": { "type": "object" } }
+          }
         },
         "native": {
           "$ref": "#/$defs/native"
@@ -970,11 +1184,12 @@
           "$ref": "#/$defs/rect"
         },
         "cell": {
-          "description": "Nur im Rastermodus: Lage der Kachel als Brüche [Zähler, Nenner] im Pitch-Raum, x = [Anfang, Ende], y = [Anfang, Ende].",
+          "description": "Nur im Rastermodus: Lage der Kachel als Brüche [Zähler, Nenner] im Pitch-Raum, x = [Anfang, Ende], y = [Anfang, Ende]. Pixel: x = contentRect.x + L(Anfang), w = L(Ende) - L(Anfang) - gutter mit L(a/b) = floor((2·a·P + b) / (2·b)), P = pitchX · n (y mit pitchY). Grundlage von mockup_to_pbir.py --resnap.",
           "type": "object",
+          "required": ["x", "y"],
           "properties": {
-            "x": { "type": "array", "items": { "type": "array", "items": { "type": "integer" }, "minItems": 2, "maxItems": 2 } },
-            "y": { "type": "array", "items": { "type": "array", "items": { "type": "integer" }, "minItems": 2, "maxItems": 2 } }
+            "x": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "array", "items": { "type": "integer" }, "minItems": 2, "maxItems": 2 } },
+            "y": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "array", "items": { "type": "integer" }, "minItems": 2, "maxItems": 2 } }
           }
         },
         "roles": {

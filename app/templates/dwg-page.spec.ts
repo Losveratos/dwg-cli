@@ -5,6 +5,7 @@ import { daxQuery } from '../vendor/dwg-visuals/dwg-visuals.js';
 import {
   absorbHeight,
   applyOptions,
+  applySavedFilter,
   combineFilters,
   defaultChoices,
   FILTER_BAR_H,
@@ -17,14 +18,18 @@ import {
   MIN_FIT,
   MIN_STAGE_WIDTH,
   navGroups,
+  navPages,
   normColumn,
   pageHeight,
   pageId,
   pageLabel,
   pageRegion,
   persistedChoices,
+  phoneFonts,
+  phoneScale,
   RESOLUTION_WIDTH,
   sameValues,
+  savedFilterActive,
   selectionFilters,
   selectionLabel,
   slicerChips,
@@ -35,11 +40,16 @@ import {
   stageChrome,
   stagePage,
   stageScale,
+  tabPages,
   templateCount,
   tileBox,
   tileFilters,
+  tileVariant,
   toggleSlicerValue,
   uiText,
+  variantLabels,
+  viewRoot,
+  viewsOf,
   visualLocale,
   withoutHeaders,
   type DwgAppSpec,
@@ -407,5 +417,83 @@ describe('dwg-page · Sprache und Live-Optionen', () => {
     // V berührt, aber keine Wahl passt (-1, kein Knopf gedrückt); PY passt zu „Aus“
     expect(persistedChoices(options, [0, 0], objects, after)).toEqual([-1, 1]);
     expect(defaultChoices([{ id: 'e', label: 'E', choices: [{ label: 'leer', set: { columns: {} } }] }], objects)).toEqual([-1]);
+  });
+});
+
+describe('dwg-page · Handy, Tabs, Ansichten, gespeicherte Filter, Visual-Wechsel', () => {
+  const p = (name: string, extra: Partial<DwgPageSpec> = {}): DwgPageSpec => ({ name, width: 1080, height: 1920, tiles: [], ...extra });
+  const pages = [
+    p('Übersicht'),
+    p('Verlauf', { viewGroup: 'v', viewLabel: 'Diagramm' }),
+    p('Verlauf · Tabelle', { viewGroup: 'v', viewLabel: 'Tabelle' }),
+    p('Produkte'),
+    p('Detail', { tab: false }),
+    p('A'),
+    p('B'),
+    p('C'),
+  ];
+
+  it('Ansichten: Hauptseite in der Navigation, Umschalter mit allen Ansichten', () => {
+    expect(viewRoot(pages, pages[2])).toBe(pages[1]);
+    expect(viewsOf(pages, pages[2]).map((x) => x.viewLabel)).toEqual(['Diagramm', 'Tabelle']);
+    expect(viewsOf(pages, pages[0])).toEqual([]);
+    expect(navPages(pages).map((x) => x.name)).not.toContain('Verlauf · Tabelle');
+    expect(navGroups(pages)[0].pages).toHaveLength(7);
+  });
+
+  it('Tab-Leiste: ohne Ansichten und tab: false, höchstens fünf', () => {
+    expect(tabPages(pages).map((x) => x.name)).toEqual(['Übersicht', 'Verlauf', 'Produkte', 'A', 'B']);
+  });
+
+  it('Handy: Maßstab auf die Gerätebreite, höchstens 540 px', () => {
+    expect(phoneScale(400)).toBeCloseTo(400 / 1080);
+    expect(phoneScale(1920)).toBe(0.5);
+    expect(phoneScale(0)).toBe(0.5);
+  });
+
+  it('Handy: Schriftfaktor 2,7 für ChartKitchen, uhd und Zoom 160 für P&L', () => {
+    expect(phoneFonts('chartkitchen', undefined)).toEqual({ labels: { fontScale: 270 } });
+    expect(phoneFonts('chartkitchen', { labels: { fontScale: 80, fontPreset: 'compact' } })).toEqual({ labels: { fontScale: 216, fontPreset: 'compact' } });
+    expect(phoneFonts('chartkitchen', { labels: { fontScale: 150 } })).toEqual({ labels: { fontScale: 300 } });
+    expect(phoneFonts('pnl', { style: { fontPreset: 'fullhd' }, layout: { maximize: true } })).toEqual({ style: { fontPreset: 'uhd', fontZoom: 160 }, layout: { maximize: true } });
+  });
+
+  it('gespeicherter Filter: setzt Slicer, übrige Spalten als Filter, erkennt den geltenden', () => {
+    const slicers: DwgSlicerSpec[] = [
+      { column: "'Kalender'[Jahr]", label: 'Jahr', default: [2026] },
+      { column: "'Produkt'[Sorte]", label: 'Sorte', multi: true },
+    ];
+    const defaults = slicerDefaults(slicers);
+    const saved = { name: 'Lager', filters: [{ column: "'Produkt'[Sorte]", values: ['Helles Lager', 'Dunkles Lager'] }, { column: "'Kunde'[Kanal]", values: ['Handel'] }] };
+    const r = applySavedFilter(saved, slicers, defaults);
+    expect(r.state).toEqual({ "'Kalender'[Jahr]": [2026], "'Produkt'[Sorte]": ['Helles Lager', 'Dunkles Lager'] });
+    expect(r.extra).toEqual([{ column: normColumn("'Kunde'[Kanal]"), values: ['Handel'] }]);
+    expect(savedFilterActive(saved, slicers, r.state, defaults)).toBe(true);
+    expect(savedFilterActive(saved, slicers, { ...r.state, "'Kalender'[Jahr]": [2025] }, defaults)).toBe(false);
+  });
+
+  it('Visual-Wechsel: Fassung an Lage und id der Kachel, Namen im Schalter', () => {
+    const tile = {
+      id: 'top',
+      visual: 'chartkitchen' as const,
+      rect: [52, 1313, 976, 403] as [number, number, number, number],
+      bindings: { category: "'Produkt'[Sorte]", actual: "'Fakten'[Umsatz AC]" },
+      objects: { chart: { orientation: 'bars' } },
+      switchLabel: 'Balken',
+      alternatives: [{ label: 'Tabelle', visual: 'chartkitchen' as const, bindings: { category: "'Produkt'[Sorte]", actual: "'Fakten'[Umsatz AC]" }, objects: { chart: { orientation: 'table' } } }],
+    };
+    expect(tileVariant(tile, 0)).toBe(tile);
+    expect(tileVariant(tile, 1)).toEqual({ id: 'top', rect: tile.rect, visual: 'chartkitchen', bindings: tile.bindings, objects: { chart: { orientation: 'table' } } });
+    expect(tileVariant(tile, 5)).toBe(tile);
+    expect(variantLabels(tile, 'ChartKitchen')).toEqual(['Balken', 'Tabelle']);
+    expect(variantLabels({ ...tile, alternatives: undefined }, 'x')).toEqual([]);
+  });
+
+  it('Bühne mit Chip-Zeile: Kopf und Chips getrennt, auch in HD', () => {
+    const chrome = { header: { on: true, h: 94 }, nav: { on: false, w: 64 }, filter: { on: true, side: 'left' as const, w: 200, topH: 56 }, footer: { on: true, h: 24 } };
+    const fhd: DwgPageSpec = { name: 'X', width: 1920, height: 1080, zones: { header: { x: 0, y: 0, w: 1920, h: 96 }, chips: { x: 0, y: 96, w: 1920, h: 45 }, filter: { x: 0, y: 141, w: 300, h: 903 }, footer: { x: 0, y: 1044, w: 1920, h: 36 }, content: { x: 327, y: 168, w: 1566, h: 849 } }, tiles: [] };
+    const hd = stagePage(fhd, 1280, chrome);
+    expect(hd.zones?.chips).toEqual({ x: 0, y: 64, w: 1280, h: 30 });
+    expect(hd.zones?.header.h).toBe(64);
   });
 });

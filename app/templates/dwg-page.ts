@@ -40,6 +40,25 @@ export interface DwgTileSpec {
    * Kacheln einer Seite mit gleichem `group` sollen denselben Maßstab zeigen; null = keine Gruppe. Nur App.
    */
   scale?: { group: string | null; unit: string | null; dir: 'v' | 'h' | null };
+  /** Visual-Wechsel (MockupKitchen ab 0.8.1): Name der gezeigten Fassung im Schalter der Kachel */
+  switchLabel?: string;
+  /** weitere Fassungen derselben Kachel am selben Platz (eigene Abfrage beim Wechsel) */
+  alternatives?: DwgTileAlternative[];
+}
+
+/** Eine weitere Fassung einer Kachel: anderes Visual bzw. andere Rollen, gleiche Lage und id */
+export interface DwgTileAlternative {
+  label: string;
+  visual: VisualKind;
+  title?: string;
+  subtitle?: string;
+  bindings: Bindings;
+  filters?: DaxFilter[];
+  objects?: VisualObjects;
+  sortBy?: DwgTileSpec['sortBy'];
+  showItemsWithNoData?: boolean;
+  displayNames?: Record<string, string>;
+  formats?: Record<string, string>;
 }
 
 /** Eine Live-Option: Knöpfe, jede Wahl überschreibt Teile von `objects` (Reihenfolge der Optionen = Reihenfolge des Mischens) */
@@ -61,6 +80,12 @@ export interface DwgPageSpec {
   group?: string;
   /** Erklärtext über den Kacheln: welche Frage die Seite beantwortet */
   description?: string;
+  /** Ansichten (MockupKitchen ab 0.8.0): Seiten mit gleicher viewGroup sind eine Seite mit Umschalter; die erste ist die Hauptseite */
+  viewGroup?: string;
+  /** Name der Ansicht im Umschalter, z. B. „Tabelle“ */
+  viewLabel?: string;
+  /** false: nicht in der Tab-Leiste, nur im Menü */
+  tab?: boolean;
   background?: string;
   filters?: DaxFilter[];
   /**
@@ -80,16 +105,28 @@ export interface DwgBox {
   h: number;
 }
 
-/** Kopf (Seitentitel, Erklärtext), Filter-Panel links, Fußleiste, Inhalt (Kacheln) */
+/** Kopf (Seitentitel, Erklärtext), Chip-Zeile der gespeicherten Filter, Filter-Panel links, Fußleiste bzw. Tab-Leiste, Inhalt */
 export interface DwgZones {
   header: DwgBox;
+  chips?: DwgBox;
   filter?: DwgBox;
   footer: DwgBox;
   content: DwgBox;
 }
 
-/** fullhd/hd: Seite in 1920 bzw. 1280 px aufbauen und als Ganzes skalieren; responsive: nur Kacheln skalieren */
-export type DwgResolution = 'fullhd' | 'hd' | 'responsive';
+/**
+ * fullhd/hd: Seite in 1920 bzw. 1280 px aufbauen und als Ganzes skalieren; responsive: nur Kacheln skalieren;
+ * phone: Hochformat 1080 px breit (logisch 400, Faktor 2,7), auf die Gerätebreite skaliert, senkrecht scrollbar
+ */
+export type DwgResolution = 'fullhd' | 'hd' | 'responsive' | 'phone';
+/** Navigation: Seitenmenü oben (menu) oder Tab-Leiste unten (tabs) */
+export type DwgNavigation = 'menu' | 'tabs';
+
+/** Gespeicherter Filter (Chip-Zeile): setzt die Slicer bzw. feste Filter auf seine Werte, erneuter Klick hebt ihn auf */
+export interface DwgSavedFilter {
+  name: string;
+  filters: DaxFilter[];
+}
 
 /** Slicer im Filter-Panel; gilt für alle Seiten der App. */
 export interface DwgSlicerSpec {
@@ -122,6 +159,14 @@ export interface DwgAppSpec {
   visualHeaders: boolean;
   /** Chrome-Zonen für das Pixelraster (layout/pixelgrid.mjs); damit rechnet die Shell andere Auflösungen exakt */
   chrome?: Chrome;
+  /** Basisbreite des Pixelrasters (Handy 400, sonst 1280) */
+  gridBase?: number;
+  /** Navigation (Standard: menu, im Handy-Format tabs) */
+  navigation?: DwgNavigation;
+  /** gespeicherte Filter als Chip-Zeile unter dem Seitenkopf */
+  savedFilters?: DwgSavedFilter[];
+  /** Querfilter per Klick in ein Visual (Standard: an) */
+  crossFilter?: boolean;
   slicers: DwgSlicerSpec[];
   /** Datentyp je Slicer-Spalte aus dem TMDL (`--model`), wie `DwgPageSpec.columnTypes` */
   columnTypes?: Record<string, DaxColumnType>;
@@ -332,7 +377,41 @@ export function pageHeight(page: DwgPageSpec, width: number, region: DwgBox = pa
 }
 
 /** Basisbreite je Auflösungsmodus; die Seite wird dort aufgebaut und als Ganzes skaliert */
-export const RESOLUTION_WIDTH: Record<Exclude<DwgResolution, 'responsive'>, number> = { fullhd: 1920, hd: 1280 };
+export const RESOLUTION_WIDTH: Record<Exclude<DwgResolution, 'responsive' | 'phone'>, number> = { fullhd: 1920, hd: 1280 };
+
+/** Handy-Format: Seitenbreite, logische Breite (wie MockupKitchen canvas.base) und Faktor */
+export const PHONE_WIDTH = 1080;
+export const PHONE_BASE = 400;
+export const PHONE_FACTOR = PHONE_WIDTH / PHONE_BASE;
+/** Größte angezeigte Breite einer Handy-Seite in CSS-Pixeln (auf breiten Bildschirmen mittig, wie ein Gerät) */
+export const PHONE_MAX_WIDTH = 540;
+/** Höchstens so viele Seiten in der Tab-Leiste */
+export const TAB_MAX = 5;
+
+/** Maßstab einer Handy-Seite: Gerätebreite auf 1080 Seitenpixel, höchstens PHONE_MAX_WIDTH */
+export function phoneScale(available: number): number {
+  if (!(available > 0)) return PHONE_MAX_WIDTH / PHONE_WIDTH;
+  return Math.min(available, PHONE_MAX_WIDTH) / PHONE_WIDTH;
+}
+
+/**
+ * Schriftfaktor der Visuals im Handy-Format: Seitenpixel stehen dort für 1/2,7 CSS-Pixel. ChartKitchen
+ * `labels.fontScale` mal 2,7 (aus der Spec oder 100, höchstens 300, mehr kann das Visual nicht), P&L `style.fontPreset`
+ * uhd und `fontZoom` 160 (das Visual deckelt Preset mal Zoom bei 2,2). Ein Preset der Spec für das Querformat wird
+ * dabei ersetzt, sonst bliebe die Schrift auf dem Gerät bei gut 5 px.
+ */
+export function phoneFonts(visual: VisualKind, objects: VisualObjects | undefined): VisualObjects | undefined {
+  const o = (objects ?? {}) as Record<string, Record<string, unknown> | undefined>;
+  if (visual === 'chartkitchen') {
+    const own = Number(o.labels?.fontScale);
+    const scale = Math.min(300, Math.round((Number.isFinite(own) && own > 0 ? own : 100) * PHONE_FACTOR));
+    return { ...o, labels: { ...o.labels, fontScale: scale } } as VisualObjects;
+  }
+  if (visual === 'pnl') {
+    return { ...o, style: { ...o.style, fontPreset: 'uhd', fontZoom: 160 } } as VisualObjects;
+  }
+  return objects;
+}
 
 /** Kleinste angezeigte Seitenbreite; darunter scrollt die Seite waagerecht statt weiter zu schrumpfen */
 export const MIN_STAGE_WIDTH = 1152;
@@ -342,7 +421,20 @@ export function stageScale(available: number, base: number): number {
   return Math.min(2, Math.max(MIN_STAGE_WIDTH / base, available / base));
 }
 
-const pick = (z: Zones): DwgZones => ({ header: z.header!, ...(z.filter ? { filter: z.filter } : {}), footer: z.footer!, content: z.content });
+/** Chip-Zeile der gespeicherten Filter, Basis-px wie MockupKitchen (der Kopf ist um sie höher) */
+export const CHIP_H = 30;
+
+/** Zonen der Bühne; mit Chip-Zeile (chipH > 0) wird sie unten vom Kopf abgetrennt, wie im Generator */
+const pick = (z: Zones, chipH = 0): DwgZones => {
+  const h = z.header!;
+  return {
+    header: chipH ? { ...h, h: h.h - chipH } : h,
+    ...(chipH ? { chips: { x: h.x, y: h.y + h.h - chipH, w: h.w, h: chipH } } : {}),
+    ...(z.filter ? { filter: z.filter } : {}),
+    footer: z.footer!,
+    content: z.content,
+  };
+};
 
 /** Höhe der Filterleiste unter dem Seitenkopf bei eingeklapptem Panel (Basis 1280 px, wie die Chrome-Maße) */
 export const FILTER_BAR_H = 26;
@@ -416,6 +508,7 @@ export function stagePage(page: DwgPageSpec, base: number, chrome?: Chrome, opts
     const from = gridZones({ w: page.width, h: page.height }, chrome);
     const target = stageChrome(chrome, collapsed);
     const to = gridZones({ w: base, h: height }, target);
+    const chipH = page.zones.chips ? Math.round(CHIP_H * to.k) : 0;
     const nominal = Math.round(page.height * f);
     if (height !== nominal) {
       // eingepasste Höhe: die Hauptkachel nimmt den Unterschied allein auf, kleinere Kacheln (KPI-Karten) bleiben
@@ -430,9 +523,9 @@ export function stagePage(page: DwgPageSpec, base: number, chrome?: Chrome, opts
         full.content.y + full.content.h + dy,
         to.content.y + to.content.h
       );
-      if (rects) return { ...page, width: base, height, zones: pick(to), tiles: page.tiles.map((t, i) => ({ ...t, rect: rects[i] })) };
+      if (rects) return { ...page, width: base, height, zones: pick(to, chipH), tiles: page.tiles.map((t, i) => ({ ...t, rect: rects[i] })) };
     }
-    return { ...page, width: base, height, zones: pick(to), tiles: page.tiles.map((t) => ({ ...t, rect: transfer(t.rect, from, to) })) };
+    return { ...page, width: base, height, zones: pick(to, chipH), tiles: page.tiles.map((t) => ({ ...t, rect: transfer(t.rect, from, to) })) };
   }
   const fy = height / page.height;
   const r = (b: DwgBox): DwgBox => ({ x: Math.round(b.x * f), y: Math.round(b.y * fy), w: Math.round(b.w * f), h: Math.round(b.h * fy) });
@@ -441,7 +534,13 @@ export function stagePage(page: DwgPageSpec, base: number, chrome?: Chrome, opts
     ...page,
     width: base,
     height,
-    zones: z && { header: r(z.header), ...(z.filter ? { filter: r(z.filter) } : {}), footer: r(z.footer), content: r(z.content) },
+    zones: z && {
+      header: r(z.header),
+      ...(z.chips ? { chips: r(z.chips) } : {}),
+      ...(z.filter ? { filter: r(z.filter) } : {}),
+      footer: r(z.footer),
+      content: r(z.content),
+    },
     tiles: page.tiles.map((t) => {
       const [x, y, w, h] = t.rect;
       return { ...t, rect: [Math.round(x * f), Math.round(y * fy), Math.round(w * f), Math.round(h * fy)] as DwgTileSpec['rect'] };
@@ -541,10 +640,86 @@ export function findPage(app: DwgAppSpec, hash: string): DwgPageSpec {
   return app.pages.find((p) => pageId(p) === id) ?? app.pages[0];
 }
 
-/** Gruppen der Navigation in der Reihenfolge ihres ersten Auftretens. */
+/**
+ * Kachel in der gewählten Fassung (Visual-Wechsel): 0 = die Kachel selbst, n = alternatives[n - 1] an Lage und id der
+ * Kachel; Optionen gelten nur für die erste Fassung.
+ */
+export function tileVariant(tile: DwgTileSpec, index: number): DwgTileSpec {
+  const a = index > 0 ? tile.alternatives?.[index - 1] : undefined;
+  if (!a) return tile;
+  const { label: _label, ...rest } = a;
+  void _label;
+  return { id: tile.id, rect: tile.rect, ...rest };
+}
+
+/** Namen der Fassungen im Schalter einer Kachel; leer ohne Visual-Wechsel */
+export function variantLabels(tile: DwgTileSpec, fallback: string): string[] {
+  if (!tile.alternatives?.length) return [];
+  return [tile.switchLabel || fallback, ...tile.alternatives.map((a) => a.label)];
+}
+
+/** Hauptseite einer Ansicht (erste Seite ihrer viewGroup), sonst die Seite selbst */
+export function viewRoot(pages: DwgPageSpec[], page: DwgPageSpec): DwgPageSpec {
+  return page.viewGroup ? (pages.find((p) => p.viewGroup === page.viewGroup) ?? page) : page;
+}
+
+/** Ansichten derselben Seite (mit Hauptseite, in Seitenreihenfolge); leer ohne viewGroup oder mit nur einer Seite */
+export function viewsOf(pages: DwgPageSpec[], page: DwgPageSpec): DwgPageSpec[] {
+  if (!page.viewGroup) return [];
+  const all = pages.filter((p) => p.viewGroup === page.viewGroup);
+  return all.length > 1 ? all : [];
+}
+
+/** Seiten der Navigation: Ansichten nur mit ihrer Hauptseite */
+export function navPages(pages: DwgPageSpec[]): DwgPageSpec[] {
+  return pages.filter((p) => viewRoot(pages, p) === p);
+}
+
+/** Seiten der Tab-Leiste: Navigationsseiten ohne tab: false, höchstens TAB_MAX */
+export function tabPages(pages: DwgPageSpec[]): DwgPageSpec[] {
+  return navPages(pages)
+    .filter((p) => p.tab !== false)
+    .slice(0, TAB_MAX);
+}
+
+/**
+ * Gespeicherten Filter anwenden: Spalten mit Slicer setzen den Slicer (übrige Slicer auf ihre Vorgabe), andere Spalten
+ * wirken als zusätzlicher Filter auf alle Kacheln.
+ */
+export function applySavedFilter(
+  saved: DwgSavedFilter,
+  slicers: DwgSlicerSpec[],
+  defaults: DwgSlicerState,
+  types?: Record<string, DaxColumnType>
+): { state: DwgSlicerState; extra: DaxFilter[] } {
+  const state: DwgSlicerState = { ...defaults };
+  const extra: DaxFilter[] = [];
+  for (const f of saved.filters) {
+    const type = f.type ?? columnType(types, f.column);
+    const values = f.values.map((v) => filterValue(v, type));
+    const s = slicers.find((x) => normColumn(x.column) === normColumn(f.column));
+    if (s) state[s.column] = values;
+    else extra.push({ column: normColumn(f.column), values, ...(type ? { type } : {}) });
+  }
+  return { state, extra };
+}
+
+/** Gilt der gespeicherte Filter gerade (Slicer-Auswahl so, wie applySavedFilter sie setzt)? */
+export function savedFilterActive(
+  saved: DwgSavedFilter,
+  slicers: DwgSlicerSpec[],
+  state: DwgSlicerState,
+  defaults: DwgSlicerState,
+  types?: Record<string, DaxColumnType>
+): boolean {
+  const want = applySavedFilter(saved, slicers, defaults, types).state;
+  return slicers.every((s) => sameValues(state[s.column] ?? [], want[s.column] ?? []));
+}
+
+/** Gruppen der Navigation in der Reihenfolge ihres ersten Auftretens (Ansichten nur mit ihrer Hauptseite). */
 export function navGroups(pages: DwgPageSpec[], lang: DwgLang = 'de'): { group: string; pages: DwgPageSpec[] }[] {
   const out: { group: string; pages: DwgPageSpec[] }[] = [];
-  for (const p of pages) {
+  for (const p of navPages(pages)) {
     const group = p.group?.trim() || uiText(lang).pages;
     const g = out.find((x) => x.group === group);
     if (g) g.pages.push(p);
@@ -741,6 +916,15 @@ const UI = {
     options: 'Optionen',
     showOptions: 'Optionen zeigen',
     hideOptions: 'Optionen ausblenden',
+    phone: 'Handy',
+    phoneTitle: 'Handy-Format: Seite im Hochformat, auf die Gerätebreite skaliert',
+    savedFilters: 'Gespeicherte Filter',
+    savedFilterTitle: (name: string, on: boolean) => (on ? `„${name}“ gilt, erneut klicken hebt ihn auf` : `Gespeicherten Filter „${name}“ anwenden`),
+    views: 'Ansicht',
+    switchVisual: 'Darstellung',
+    menu: 'Menü',
+    openBurger: 'Menü öffnen: Seiten, gespeicherte Filter, Filter',
+    closeBurger: 'Menü schließen',
     blank: '(leer)',
     yes: 'Ja',
     no: 'Nein',
@@ -795,6 +979,15 @@ const UI = {
     options: 'Options',
     showOptions: 'Show options',
     hideOptions: 'Hide options',
+    phone: 'Phone',
+    phoneTitle: 'Phone format: portrait page, scaled to the device width',
+    savedFilters: 'Saved filters',
+    savedFilterTitle: (name: string, on: boolean) => (on ? `“${name}” applies, click again to clear it` : `Apply saved filter “${name}”`),
+    views: 'View',
+    switchVisual: 'Display',
+    menu: 'Menu',
+    openBurger: 'Open menu: pages, saved filters, filters',
+    closeBurger: 'Close menu',
     blank: '(blank)',
     yes: 'Yes',
     no: 'No',

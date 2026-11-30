@@ -55,12 +55,53 @@ CK_ROLE = {
 }
 CK_ROLE_UNSUPPORTED = {"x", "y", "size", "start", "end", "field", "text"}
 
+# Abweichende Zuordnung je Kachel-Typ (ChartKitchen 1.47, Tool 0.6.0). Gilt vor CK_ROLE und
+# CK_ROLE_UNSUPPORTED. Quelle: ibcsInspiredChartDeck/capabilities.json (Rollen xValue, bubbleSize,
+# trend) und AGENT-GUIDE „Neu in 1.47".
+#   kpi:     das Zeitfeld (Mockup-Rolle category) ist die Grouping-Rolle `trend` — in `category`
+#            wuerde jede Periode eine eigene Karte.
+#   scatter: Y = AC (`actual`), X = `xValue`, Blasengroesse = `bubbleSize`.
+#   scatpath: wie scatter; Kategorie = Periode, Serie = Einheit (Datenvertrag des Zeitpfads, 1.57).
+#   bubshare: wie scatter, dazu Blasenanteil `share` -> `bubbleShare` (1.57).
+CK_ROLE_BY_KIND = {
+    "kpi": {"category": "trend"},
+    "scatter": {"x": "xValue", "y": "actual", "size": "bubbleSize"},
+    "scatpath": {"x": "xValue", "y": "actual", "size": "bubbleSize"},
+    "bubshare": {"x": "xValue", "y": "actual", "size": "bubbleSize", "share": "bubbleShare"},
+}
+
+# ChartKitchen-Optionen je Kachel (visuals[].chartKitchenProps, Tool 0.6.0) -> Objekt `chart`.
+# Werte und Vorgaben wie im Visual (src/settings.ts); `role` = wirkt nur mit gebundener Rolle.
+CK_PROPS = {
+    "cardTrendChart": {"values": ("off", "sparkline", "columns"), "default": "sparkline"},
+    "cardTrendValue": {"values": ("last", "sum"), "default": "last"},
+    "bridgeOrientation": {"values": ("auto", "bars", "columns"), "default": "auto"},
+    "scatterQuadrant": {"values": ("off", "mean", "median"), "default": "mean"},
+    # ab ChartKitchen 1.55 bis 1.57 (capabilities.json, Objekt chart). Feste Werte je Typ
+    # (catalog.js -> ckFixed) und waehlbare (CK_OPTS) kommen beide als chartKitchenProps.
+    "stackShape": {"values": ("columns", "area"), "default": "columns"},
+    "stackNormalize": {"values": ("off", "pct100"), "default": "off"},
+    "stackThickness": {"values": ("equal", "total"), "default": "equal"},
+    "cumulative": {"values": (True, False), "default": False},
+    "cumulativeKind": {"values": ("ytd", "qtd", "r12"), "default": "ytd"},
+    "lineSeries": {"values": (True, False), "default": False},
+    "lineIndex": {"values": ("off", "base100"), "default": "off"},
+    "scatterPath": {"values": ("off", "line"), "default": "off"},
+    "scatterColorBy": {"values": ("single", "status", "group"), "default": "single"},
+    "scatterArrows": {"values": (True, False), "default": False},
+    "scatterPlay": {"values": (True, False), "default": False},
+    "scatterPathArrow": {"values": (True, False), "default": False},
+    "scatterValueLabels": {"values": (True, False), "default": False},
+    "scatterTotalBubble": {"values": (True, False), "default": False},
+    "sfNet": {"values": (True, False), "default": True},
+}
+
 # Vollstaendiges Rollen-Vokabular (Quelle: assets/mockup/catalog.js -> R und R_MULT).
 # Nur zum Nachschlagen und Dokumentieren — unbekannte Rollen brechen nichts ab,
 # das Tool darf wachsen.
 ROLE_KEYS = ("category", "subcategory", "series", "multiples", "ac", "ref", "fc",
              "values", "rows", "columns", "x", "y", "size", "indicator", "goal",
-             "start", "end", "field", "text", "rowType")
+             "start", "end", "field", "text", "rowType", "share")
 
 CK_ORIENTATION = {
     "columns": "columns", "kombi": "columns", "colline": "columns",
@@ -87,9 +128,18 @@ CK_ORIENTATION = {
     # zeichnet senkrecht; die Δ-Ebene entfaellt dort (isVarBridge), Δ% nur mit
     # showRelativeVariance. wfint bleibt catbridge (S.wfint: waagrechte Zeilen).
     "bridge": "waterfall",
-    # kpi: ChartKitchen `cards` zeichnet eine Karte je Kategorie (mit Monat zwoelf Karten).
-    # Ziel ist das eigene Visual ibcsKpiCard (siehe kpi_custom_visual), kein CK-Modus.
+    # kpi: ab Tool 0.7.0 baut der Konverter `kpi` mit engine ck als ChartKitchen `cards`.
+    # Ab ChartKitchen 1.47 traegt das Zeitfeld die Rolle `trend` (CK_ROLE_BY_KIND), eine
+    # Karte wird damit zur Zeitreihe; vorher zeichnete `cards` je Periode eine eigene Karte.
+    # Der fruehere Weg ueber das Visual ibcsKpiCard bleibt als Schalter (kpi_card_target).
+    "kpi": "cards",
     "table": "table", "sparktable": "table", "heatmap": "table",
+    # ab ChartKitchen 1.47 / Tool 0.6.0
+    "scatter": "scatter",
+    # ab ChartKitchen 1.55 bis 1.57 (Kitchen catalog.js -> CK_MODE)
+    "stockflow": "stockflow", "areastack": "columns", "cumline": "line",
+    "lineidx": "line", "scatpath": "scatter", "bubshare": "scatter",
+    "ckpnl": "pnl", "ckmatrix": "table", "marimekko": "bars",
 }
 
 # Modus aus der Spec (`chartKitchenMode`, Kitchen catalog.js -> CK_MODE), den der Skill
@@ -117,7 +167,8 @@ def ck_mode_for(visual: dict):
 # --------------------------------------------------------------------------- #
 # Kachel-Typen ohne Kategorieachse — dort bietet das Tool keine Variante an.
 NO_VARIANT_KINDS = frozenset(
-    {"multiples", "map", "treemap", "decomp", "pie", "gauge", "ndonut"})
+    {"multiples", "map", "treemap", "decomp", "pie", "gauge", "ndonut",
+     "scatpath", "pnlmega", "pnlbs", "pnltree"})
 
 # Native Klassiker (Gruppe `native`, engine nur `native`) aus Tool 0.4.1.
 # Quelle: catalog.js -> K('ncolumn'|'nbar'|'nline'|'ndonut', 'native', ...)
@@ -163,7 +214,9 @@ CUSTOM_VISUALS = {
     },
     "pnlByDatenWG": {
         "guid": "pnlByDatenWG3F9A7D2C51E64B08A1C4E7F0B92D6358",
-        "kinds": ["pnl"],
+        # pnlmega (Template), pnlbs (T05A/T05B), pnltree/pnlsankey (Ansicht) ab Tool 0.7;
+        # deren Format-Einstellungen stehen in visuals[].customVisualProps
+        "kinds": ["pnl", "pnlmega", "pnlbs", "pnltree", "pnlsankey"],
         "label": "pnlByDatenWG (GuV)",
         "roles": ["account", "accountName", "levels", "parent", "sortOrder", "rowType",
                   "formulaDef", "signConvention", "displayInvert", "varianceInvert",
@@ -367,6 +420,20 @@ def tile_numbers(visual: dict):
     except (TypeError, ValueError):
         dec = None
     return du, dec, unit
+# Ziel einer `kpi`-Kachel mit engine ck: "ck" = ChartKitchen `cards` mit Rolle `trend`
+# (Vorgabe ab Tool 0.7.0, braucht ChartKitchen 1.47 oder neuer), "ibcs" = Custom Visual
+# ibcsKpiCard 2.3 (Stand 0.6.x). Umschalten ueber die Umgebungsvariable MK_KPI_CARD oder
+# `mockup_to_pbir.py --kpi-card ibcs`. Der Live-Runner setzt vorerst "ibcs", weil seine
+# Kartengeometrie am Desktop mit ibcsKpiCard abgestimmt wurde.
+KPI_CARD_TARGETS = ("ck", "ibcs")
+KPI_CARD_DEFAULT = "ck"
+
+
+def kpi_card_target() -> str:
+    val = (os.environ.get("MK_KPI_CARD") or "").strip().lower()
+    return val if val in KPI_CARD_TARGETS else KPI_CARD_DEFAULT
+
+
 def kpi_custom_visual(visual: dict):
     """`kpi` (engine ck) -> customVisual-Block fuer ibcsKpiCard 2.3.
 
@@ -878,7 +945,8 @@ def _hash_core_v3(spec: dict) -> dict:
         core["pages"] = [dict(_pick(p, ("name", "question")),
                               **({"role": p["role"]} if p.get("role") and p.get("role") != "nav" else {}), **(
             {"visuals": [_pick(v, ("id", "kind", "engine", "title", "content", "rect",
-                                   "roles", "analysis", "link"))
+                                   "roles", "analysis", "link", "chartKitchenProps",
+                                   "customVisualProps", "visualTemplate"))
                          for v in (p.get("visuals") or [])]}
             if isinstance(p, dict) and "visuals" in p else {}))
             for p in (spec.get("pages") or []) if isinstance(p, dict)]
@@ -1274,13 +1342,15 @@ def upgrade(raw: dict, page_name_override=None) -> dict:
     out["specHashComputed"] = raw_hash or spec_hash(out)
     if not meta.get("specHash"):
         meta["specHash"] = out["specHashComputed"]
-    # Erst NACH dem Hash: `kpi` mit engine ck wird zum Custom Visual ibcsKpiCard.
-    # Der Hash bleibt so derselbe wie vor dieser Umstellung (er kennt `engine`).
+    # Nur beim Ziel "ibcs" (kpi_card_target) und erst NACH dem Hash: `kpi` mit engine ck
+    # wird zum Custom Visual ibcsKpiCard. Der Hash bleibt derselbe (er kennt `engine`).
     # Weil der Live-Runner dieselbe upgrade()-Funktion nutzt, sieht er die Kachel
     # ebenfalls als `custom` und spielt die erzeugte visual.json ein.
+    # Vorgabe ab Tool 0.7.0 ist "ck": die Kachel bleibt ein ChartKitchen-Slot (`cards`).
+    to_ibcs = kpi_card_target() == "ibcs"
     for page in pages:
         for v in page["visuals"]:
-            if v.get("kind") == "kpi" and v.get("engine") == "ck":
+            if to_ibcs and v.get("kind") == "kpi" and v.get("engine") == "ck":
                 cv, warn = kpi_custom_visual(v)
                 v["engineSource"] = "ck"
                 v["engine"] = "custom"
@@ -1419,6 +1489,78 @@ def validate(document: dict, schema_path=None) -> list:
                         for p in err.path).lstrip(".")
         msgs.append("%s: %s" % (where or "(Wurzel)", err.message))
     return msgs
+
+
+# --------------------------------------------------------------------------- #
+# Pixelraster (canvas.pixel, visuals[].cell), KONZEPT-PIXELRASTER.md Stufe 2
+# --------------------------------------------------------------------------- #
+def pixel_block(nspec: dict):
+    """`canvas.pixel` im Rastermodus, sonst None."""
+    px = (nspec.get("canvas") or {}).get("pixel")
+    return px if isinstance(px, dict) and px.get("mode") == "lattice" else None
+
+
+def pixel_exact(nspec: dict) -> bool:
+    """Raster exakt geloest (`canvas.pixel.exact`): dann gilt Toleranz 0."""
+    px = pixel_block(nspec)
+    return bool(px and px.get("exact"))
+
+
+def lattice_line(num: int, den: int, pitch: int) -> int:
+    """Linie L(num/den) = floor((2·num·P + den) / (2·den)), reine Ganzzahl-Arithmetik
+    wie `line()` in assets/mockup/pixelgrid.js. Python-round() waere falsch
+    (Bankers Rounding)."""
+    a, b = 2 * int(num) * int(pitch) + int(den), 2 * int(den)
+    if b < 0:
+        a, b = -a, -b
+    return a // b
+
+
+def cell_rect(cell: dict, pixel: dict, content: dict):
+    """Rechteck einer Kachel aus ihren Bruechen (`visuals[].cell`) und dem Raster,
+    wie `placeFrac()`/`layout()` in pixelgrid.js: x = content.x + L(a),
+    w = L(b) - L(a) - g (mindestens 8). None, wenn Angaben fehlen."""
+    try:
+        n = int(pixel["n"])
+        P = {"x": int(round(float(pixel["pitchX"]) * n)),
+             "y": int(round(float(pixel["pitchY"]) * n))}
+        g = int(pixel["gutter"])
+        out = {}
+        for axis, pos, size in (("x", "x", "w"), ("y", "y", "h")):
+            (a0, d0), (a1, d1) = cell[axis]
+            l0 = lattice_line(a0, d0, P[axis])
+            l1 = lattice_line(a1, d1, P[axis])
+            out[pos] = int(content[pos]) + l0
+            out[size] = max(8, l1 - l0 - g)
+        return out
+    except (KeyError, TypeError, ValueError, ZeroDivisionError):
+        return None
+
+
+def resnap(nspec: dict) -> dict:
+    """`--resnap`: Rechtecke aller Kacheln mit `cell` aus `canvas.pixel` und dem
+    Inhaltsbereich der Seite neu rechnen, statt `rect` zu uebernehmen.
+    Aendert nspec. Liefert {"pixel": bool, "cells": n, "moved": [...], "without": [...]}."""
+    px = pixel_block(nspec)
+    out = {"pixel": bool(px), "cells": 0, "moved": [], "without": []}
+    if not px:
+        return out
+    for p in nspec.get("pages") or []:
+        content = p.get("contentRect") or (nspec.get("zones") or {}).get("content") or {}
+        for v in p.get("visuals") or []:
+            cell = v.get("cell")
+            new = cell_rect(cell, px, content) if isinstance(cell, dict) else None
+            if new is None:
+                out["without"].append("%s/%s" % (p.get("name"), v.get("id")))
+                continue
+            out["cells"] += 1
+            old = v.get("rect") or {}
+            if any(old.get(k) != new[k] for k in ("x", "y", "w", "h")):
+                out["moved"].append({"page": p.get("name"), "id": v.get("id"),
+                                     "from": {k: old.get(k) for k in ("x", "y", "w", "h")},
+                                     "to": dict(new)})
+            v["rect"] = new
+    return out
 
 
 def structural_errors(nspec: dict) -> list:

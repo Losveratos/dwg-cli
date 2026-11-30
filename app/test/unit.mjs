@@ -7,7 +7,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { spawnSync } from "node:child_process";
 import { generateAppPages, connectorsOf, slug, checkSpec, tileFormats, checkFields } from "../lib/app.mjs";
 import { readModel, unquoteFormat } from "../../pbip/lib/tmdl.mjs";
-import { layoutOf } from "../lib/app.mjs";
+import { layoutOf, zonesOf, chromeOf } from "../lib/app.mjs";
 import { place } from "../../layout/pixelgrid.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -702,6 +702,71 @@ await test("Zahlenformate aus dem Modell: Formatstring je Measure-Rolle, formats
     const app2 = fakeApp();
     await generateAppPages({ appDir: app2, spec: one, connector: "guv" });
     assert.ok(!fs.readFileSync(path.join(app2, "packages/frontend/src/dwg/pages", `${slug(c14.name)}.ts`), "utf8").includes('"formats"'));
+});
+
+// ---------------------------------------------------------------- Handy-Format, Tabs, gespeicherte Filter, Ansichten, Visual-Wechsel
+const PHONE_SPEC = {
+    name: "Handy Test", resolution: "phone",
+    slicers: [{ column: "'Calender'[Year]", label: "Jahr", default: [2026] }],
+    savedFilters: [{ name: "Deutschland", filters: [{ column: "'Sales Demo'[Country]", values: ["Germany"] }] }],
+    pages: [
+        { name: "Übersicht", tiles: [{ id: "k", visual: "chartkitchen", rect: [52, 284, 472, 245], bindings: { actual: "'Sales Demo'[AC]", plan: "'Sales Demo'[PL]" }, objects: { chart: { orientation: "cards" } },
+            switchLabel: "Karte", alternatives: [{ label: "Säulen", visual: "chartkitchen", bindings: { category: "'Calender'[Month Name Short]", actual: "'Sales Demo'[AC]" }, sortBy: { "'Calender'[Month Name Short]": "'Calender'[Month]" } }] }] },
+        { name: "Verlauf", viewGroup: "v", viewLabel: "Diagramm", tiles: [] },
+        { name: "Verlauf · Tabelle", viewGroup: "v", viewLabel: "Tabelle", tiles: [] },
+        { name: "Detail", tab: false, tiles: [] },
+    ],
+};
+
+await test("Handy: Seite 1080 × 1920, Raster mit Basis 400, Chip-Zeile unter dem Kopf", async () => {
+    const z = layoutOf(PHONE_SPEC, PHONE_SPEC.pages[0]);
+    assert.equal(z.k, 2.7);
+    assert.deepEqual([z.g, z.header.h, z.footer.h, z.pitch.x / 12], [32, 232, 151, 84]);
+    assert.deepEqual(z.content, { x: 52, y: 284, w: 976, h: 1432 });
+    assert.deepEqual(zonesOf(z, PHONE_SPEC).chips, { x: 0, y: 151, w: 1080, h: 81 });
+    assert.equal(zonesOf(z, PHONE_SPEC).header.h, 151);
+    assert.equal(chromeOf(PHONE_SPEC).filter.on, false, "Slicer im Burger, kein festes Panel");
+    // ohne gespeicherte Filter: Kopf 151, Inhalt ab 202 (Karte 472 × 261 wie die MockupKitchen-Vorlage)
+    const plain = layoutOf({ resolution: "phone" }, {});
+    assert.deepEqual([plain.content.y, place(plain, 0, 6, 0, 2)[2]], [202, 472]);
+    // Querformat mit Tabs: Fußleiste 56 Basis (84 bei Full HD)
+    assert.equal(layoutOf({ resolution: "fullhd", navigation: "tabs" }, {}).footer.h, 84);
+});
+
+await test("Handy: Generator schreibt Auflösung, Navigation, gespeicherte Filter, Ansichten und Fassungen", async () => {
+    const app = fakeApp();
+    await generateAppPages({ appDir: app, spec: PHONE_SPEC, connector: "guv", model: MODEL });
+    const dir = path.join(app, "packages/frontend/src/dwg");
+    const appTs = fs.readFileSync(path.join(dir, "apps", "handy-test.ts"), "utf8");
+    assert.match(appTs, /"resolution": "phone"/);
+    assert.match(appTs, /"gridBase": 400/);
+    assert.match(appTs, /"navigation": "tabs"/);
+    assert.match(appTs, /"savedFilters": \[/);
+    const pageTs = fs.readFileSync(path.join(dir, "pages", "ubersicht.ts"), "utf8");
+    assert.match(pageTs, /"width": 1080,\s*"height": 1920/);
+    assert.match(pageTs, /"chips": \{/);
+    assert.match(pageTs, /"switchLabel": "Karte"/);
+    assert.match(pageTs, /"label": "Säulen"/);
+    assert.match(pageTs, /"\[actual\]": "/, "Formate der Fassung aus dem Modell");
+    const dax = fs.readFileSync(path.join(dir, "pages", "ubersicht.dax"), "utf8");
+    assert.match(dax, /Kachel k · Säulen \(chartkitchen, Visual-Wechsel\)/);
+    assert.match(fs.readFileSync(path.join(dir, "pages", "verlauf-tabelle.ts"), "utf8"), /"viewGroup": "v",\s*"viewLabel": "Tabelle"/);
+    assert.match(fs.readFileSync(path.join(dir, "pages", "detail.ts"), "utf8"), /"tab": false/);
+});
+
+await test("Handy und Shell-Felder: Spec-Prüfung meldet Fehler verständlich", () => {
+    const bad = structuredClone(PHONE_SPEC);
+    bad.navigation = "burger";
+    bad.crossFilter = "ja";
+    bad.savedFilters = [{ name: "X", filters: [] }, { filters: [{ column: "'A'[B]", values: [1] }] }];
+    bad.pages[0].width = 1920;
+    bad.pages[0].tab = "nein";
+    bad.pages[0].tiles[0].alternatives = [{ label: "Y", visual: "deneb", bindings: {} }, { visual: "pnl" }];
+    const msg = (() => { try { checkSpec(bad); return ""; } catch (e) { return e.message; } })();
+    for (const rx of [/navigation „burger“ gibt es nicht/, /crossFilter muss true oder false/, /„X“: filters fehlt oder ist leer/, /Gespeicherter Filter 2: braucht name/,
+        /Handy-Seiten sind 1080 px breit/, /tab muss true oder false/, /Fassung „Y“: visual „deneb“ gibt es nicht/, /Fassung 3: braucht label/]) {
+        assert.match(msg, rx);
+    }
 });
 
 console.log(`app unit: ${n} Tests grün`);

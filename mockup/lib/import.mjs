@@ -3,6 +3,10 @@
 //   node dwg.mjs mockup import --in <mockup-spec.json> --out <app-spec.json> [--model <X.SemanticModel>]
 //                                  [--width 1920 --height 1080] [--json]
 //
+// MockupKitchen 0.7 bis 0.9: Handy-Format (canvas.base 400, form phone → resolution phone, Seite 1080 × 1920, ohne Umrechnen),
+// app.shell (Navigation tabs, Burger, gespeicherte Filter, Querfilter), zones.chips.views, Ansichten (viewGroup) und
+// Visual-Wechsel (alternatives); customVisualProps und chartKitchenProps rechnet der Konverter in den Formatbereich.
+//
 // Die Zuordnung Mockup → ChartKitchen/P&L (Rollen, Szenario aus dem Feldnamen, Modus, Formatbereich) rechnet NICHT dwg,
 // sondern der Konverter des Skills mockup-to-powerbi (mockup_to_pbir.py, mit `dwg mockup build` geholt). Er schreibt
 // je Seite chartkitchen-slots.json und custom-visuals.json; daraus baut dwg die Kacheln. So gibt es die Zuordnung nur
@@ -17,7 +21,7 @@ import os from "node:os";
 import path from "node:path";
 import { PG, SKILL_SCRIPTS } from "./shared.mjs";
 import { readJsonFile } from "../../templates/lib/readspec.mjs";
-import { chromeOf, checkSpec } from "../../app/lib/app.mjs";
+import { checkSpec, layoutOf, PHONE } from "../../app/lib/app.mjs";
 import { readModel, resolveField } from "../../pbip/lib/tmdl.mjs";
 
 /** ChartKitchen-Formatbereich, den dwg nicht aus dem Mockup übernimmt (App: Hell/Dunkel per Schalter, Schrift skaliert anders) */
@@ -41,20 +45,54 @@ function findPython() {
     return null;
 }
 
+/** Kennung der Fassung n (ab 1) einer Kachel mit Visual-Wechsel im Eingang des Konverters */
+const altId = (id, n) => `${id}__alt${n}`;
+
+/**
+ * Eingang für den Konverter des Skills: Navigation „tabs“ bzw. „burger“ (MockupKitchen ab 0.7) kennt sein Schema noch
+ * nicht, dwg liest sie selbst; für die Rollen ist sie ohne Belang. Weitere Fassungen einer Kachel (alternatives, ab 0.8.1)
+ * kommen als eigene Kacheln dazu, damit der Konverter auch ihre Rollen und ihren Formatbereich rechnet.
+ */
+export function skillInput(mockup) {
+    const m = JSON.parse(JSON.stringify(mockup));
+    for (const k of ["header", "footer"]) {
+        const z = m.zones?.[k];
+        if (z && ["tabs", "burger"].includes(z.navPosition)) { z.navPosition = k === "footer" && z.navPosition === "tabs" ? "footer" : "off"; }
+    }
+    const fields = new Map((m.fields ?? []).map(f => [f.ref, f]));
+    const field = ref => fields.get(ref) ?? (() => { const i = ref.indexOf("."); return { table: ref.slice(0, i), name: ref.slice(i + 1), kind: "column", ref }; })();
+    for (const p of m.pages ?? []) {
+        const extra = [];
+        for (const v of p.visuals ?? []) {
+            (v.alternatives ?? []).forEach((a, i) => {
+                const roles = Object.fromEntries(Object.entries(a.roles ?? {}).map(([k, refs]) => [k, refs.map(field)]));
+                extra.push({ ...v, id: altId(v.id, i + 1), stableId: altId(v.stableId ?? v.id, i + 1), kind: a.kind, engine: a.engine, chartKitchenMode: a.chartKitchenMode,
+                    chartKitchenType: a.chartKitchenMode ?? v.chartKitchenType, title: a.title || v.title, roles, alternatives: undefined, chartKitchenProps: undefined,
+                    customVisualProps: undefined, customVisual: a.engine === "custom" ? v.customVisual : null, link: null });
+            });
+            delete v.alternatives;
+        }
+        p.visuals = [...(p.visuals ?? []), ...extra];
+    }
+    return m;
+}
+
 /** Konverter des Skills auf die Mockup-Spec anwenden; liefert je Mockup-Visual-ID den Slot */
 export function runSkill(specFile) {
     const py = findPython();
     if (!py) { throw new Error("Python 3 nicht gefunden (python, python3, py -3 oder DWG_PYTHON). Der Import nutzt den Konverter des Skills mockup-to-powerbi."); }
     const out = fs.mkdtempSync(path.join(os.tmpdir(), "dwg-mockup-"));
     try {
-        const r = spawnSync(py[0], [...py.slice(1), "-B", path.join(SKILL_SCRIPTS, "mockup_to_pbir.py"), path.resolve(specFile), "--out", out, "--lang", "de"],
+        const input = path.join(out, "mockup-spec.json");
+        fs.writeFileSync(input, JSON.stringify(skillInput(readJsonFile(specFile, "Mockup"))));
+        const r = spawnSync(py[0], [...py.slice(1), "-B", path.join(SKILL_SCRIPTS, "mockup_to_pbir.py"), input, "--out", path.join(out, "plan"), "--lang", "de"],
             { encoding: "utf8", env: { ...process.env, PYTHONIOENCODING: "utf-8" } });
         if (r.status !== 0) { throw new Error(`Konverter des Skills meldet einen Fehler:\n${(r.stderr || r.stdout).trim().split("\n").slice(-8).join("\n")}`); }
         const read = (dir, f) => { const p = path.join(dir, f); return fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, "utf8")) : []; };
         const byId = new Map();
-        for (const e of fs.readdirSync(out, { withFileTypes: true })) {
+        for (const e of fs.readdirSync(path.join(out, "plan"), { withFileTypes: true })) {
             if (!e.isDirectory()) { continue; }
-            const dir = path.join(out, e.name);
+            const dir = path.join(out, "plan", e.name);
             for (const s of read(dir, "chartkitchen-slots.json")) { byId.set(s.id, { type: "ck", slot: s }); }
             for (const s of read(dir, "custom-visuals.json")) { byId.set(s.id, { type: "custom", slot: s }); }
             for (const s of read(dir, "deneb-slots.json")) { byId.set(s.id, { type: "deneb", slot: s }); }
@@ -94,19 +132,87 @@ function fractionsOf(v, page, spec, hints) {
     return { x: [[e[0].j, den], [e[1].j, den]], y: [[e[2].j, den], [e[3].j, den]] };
 }
 
+/** Mockup im Handy-Format (MockupKitchen ab 0.7.1): canvas.form/base bzw. app.shell.resolution */
+export const isPhoneMockup = m => m.canvas?.form === "phone" || (m.canvas?.base > 0 && m.canvas.base < 1280) || m.app?.shell?.resolution === "phone";
+
+/** Slot des Konverters → dwg-Kachel (ohne Lage und id); null, wenn dwg sie nicht bauen kann (Grund in hints) */
+function tileOf(v, found, label, hints, what = "Kachel") {
+    if (found?.type === "ck") {
+        const s = found.slot;
+        const tile = { visual: "chartkitchen", bindings: bindingsOf(s.chartKitchenRoles), objects: nest(s.ckSettings ?? { "chart.orientation": s.orientation }, CK_DROP) };
+        if (v.title && s.titleShown !== false) { tile.title = v.title; }
+        for (const w of s.warnings ?? []) { hints.push(`${label}: ${w}`); }
+        return tile;
+    }
+    if (found?.type === "custom" && found.slot.visualName === "pnlByDatenWG") {
+        const s = found.slot;
+        for (const w of s.warnings ?? []) { hints.push(`${label}: ${w}`); }
+        // customVisualProps (Template, Ansicht, Kartenart) bringt der Konverter in settings mit
+        return { visual: "pnl", ...(v.title ? { title: v.title } : {}), bindings: bindingsOf(s.buckets), objects: nest(s.settings),
+            ...(s.buckets?.rowType || s.buckets?.formulaDef ? { showItemsWithNoData: true } : {}) };
+    }
+    if (found?.type === "custom" && found.slot.visualName === "ibcsKpiCard") {
+        const s = found.slot, b = {};
+        for (const [bucket, refs] of Object.entries(s.buckets ?? {})) {
+            const role = KPI_TO_CK[bucket];
+            if (role && refs?.length) { b[role] = refs.length === 1 ? daxRef(refs[0]) : refs.map(daxRef); }
+            else if (refs?.length) { hints.push(`${label}: KPI-Feld „${bucket}“ hat in der ChartKitchen-Karte keine Rolle, weggelassen.`); }
+        }
+        const cmp = s.settings?.["display.comparisonMode"];
+        hints.push(`${label}: KPI-Kachel ist in Power BI das Visual ibcsKpiCard, in dwg eine ChartKitchen-Karte (cards).`);
+        return { visual: "chartkitchen", ...(v.title ? { title: v.title } : {}), bindings: b, displayNames: b.actual ? { "[actual]": v.title || s.title } : undefined,
+            objects: { chart: { orientation: "cards", ...(cmp ? { comparisonMode: cmp } : {}) }, labels: { fontPreset: "compact" } } };
+    }
+    const kind = found?.type === "native" ? `natives Power-BI-Visual (${found.slot.visual_type})`
+        : found?.type === "text" ? "Text-Kachel" : found?.type === "deneb" ? "Deneb-Kachel"
+        : found?.type === "custom" ? `Custom Visual ${found.slot.visualName}` : `Typ ${v.kind}`;
+    hints.push(`${label}: ${kind} gibt es in dwg nicht (nur ChartKitchen und P&L), ${what} weggelassen.${v.content ? ` Text: „${v.content}“` : ""}`);
+    return null;
+}
+
+/** Gespeicherte Filter aus MockupKitchen („Feld = Wert, Wert“, parsed) → dwg-Filter; Zahlen auf Zahlenspalten als Zahl */
+function savedFiltersOf(views, columnInfo, hints) {
+    const out = [];
+    for (const v of views ?? []) {
+        const name = v.name || "";
+        const filters = [];
+        for (const p of v.parsed ?? []) {
+            if (!p.field?.includes(".") || !p.values?.length) { hints.push(`Gespeicherter Filter „${name || v.filters}“: „${p.field}“ ohne Feld oder Werte (Feld = Wert, Wert), weggelassen.`); continue; }
+            const info = columnInfo(p.field);
+            const numeric = info ? /^(int64|double|decimal)$/i.test(info.dataType ?? "") : false;
+            filters.push({ column: daxRef(p.field), values: p.values.map(x => (numeric && /^-?\d+(\.\d+)?$/.test(x) ? Number(x) : x)) });
+        }
+        if (!name) { hints.push(`Gespeicherter Filter ohne Namen${v.filters ? ` (${v.filters})` : ""}, weggelassen.`); continue; }
+        if (!filters.length) { hints.push(`Gespeicherter Filter „${name}“: keine lesbaren Filter (${v.filters || "leer"}), weggelassen.`); continue; }
+        out.push({ name, filters });
+    }
+    return out;
+}
+
+/** Rollen ohne Measure (gruppierend); alle anderen werden als Measure geprüft */
+const GROUPING_ROLE = /^(category|series|colgroup|multiples|rowType|trend|fcFlag|levels|account|accountName|parent|period|colCategory|formulaDef|signConvention|displayInvert|varianceInvert|sortOrder|comment)$/;
+
 /**
- * @param {object} mockup  mockup-spec.json (specVersion 2 oder 3)
+ * @param {object} mockup  mockup-spec.json (specVersion 2 oder 3, MockupKitchen bis 0.9)
  * @param {Map} slots       Ergebnis von runSkill()
  * @param {{ model?: object, width?: number, height?: number }} opts  model = readModel(...) für Prüfung, Sortierspalten, Datentypen
  * @returns {{ spec: object, hints: string[] }}
  */
 export function buildSpec(mockup, slots, { model, width, height } = {}) {
     const hints = [];
-    const W = width ?? mockup.canvas?.width ?? 1920, H = height ?? mockup.canvas?.height ?? 1080;
+    const phone = isPhoneMockup(mockup);
+    const shell = mockup.app?.shell ?? {};
+    // Handy: Seite so groß wie im Mockup (1080 × 1920), Rechtecke nicht ins Querformat umrechnen
+    if (phone && (width || height)) { hints.push(`Handy-Format: --width und --height gelten nicht, die Seite bleibt ${PHONE.width} px breit.`); }
+    if (phone && mockup.canvas?.width && mockup.canvas.width !== PHONE.width) { hints.push(`Handy-Mockup ist ${mockup.canvas.width} px breit, dwg baut Handy-Seiten mit ${PHONE.width} px.`); }
+    const W = phone ? PHONE.width : width ?? mockup.canvas?.width ?? 1920;
+    const H = phone ? mockup.canvas?.height ?? PHONE.height : height ?? mockup.canvas?.height ?? 1080;
     const columnInfo = ref => { const i = ref.indexOf("."); return model?.tables.get(ref.slice(0, i))?.columns.get(ref.slice(i + 1)); };
     const name = mockup.report?.name || mockup.meta?.name || "Mockup";
+    const target = mockup.meta?.target;
+    if (target && target !== "app") { hints.push(`Mockup ist für ${{ pbi: "Power BI", wireframe: "ein Wireframe" }[target] ?? target} gedacht (meta.target), dwg baut daraus eine Fabric App.`); }
 
-    // Slicer: Filterbereich des Mockups → Filter-Panel der App (Power BI: Slicer links)
+    // Slicer: Filterbereich des Mockups → Filter-Panel der App (Handy: im Burger-Menü; Power BI: Slicer links)
     const slicers = [];
     for (const s of mockup.zones?.filter?.slicers ?? []) {
         const info = columnInfo(s.ref);
@@ -122,59 +228,51 @@ export function buildSpec(mockup, slots, { model, width, height } = {}) {
         }
         slicers.push(out);
     }
-    if (mockup.zones?.filter && ["top", "right", "burger"].includes(mockup.zones.filter.mode)) {
-        hints.push(`Filterbereich im Mockup ${{ top: "oben", right: "rechts", burger: "als Burger-Menü" }[mockup.zones.filter.mode]}; die dwg-Shell hat das Filter-Panel immer links.`);
+    const filterMode = shell.filterPanel ?? mockup.zones?.filter?.mode;
+    if (!phone && ["top", "right", "burger"].includes(filterMode)) {
+        hints.push(`Filterbereich im Mockup ${{ top: "oben", right: "rechts", burger: "als Burger-Menü" }[filterMode]}; die dwg-Shell hat das Filter-Panel im Querformat links (einklappbar).`);
     }
+
+    // Navigation: Tab-Leiste (tabs) oder Seitenmenü; im Handy-Format stehen im Burger-Menü immer alle Seiten
+    const navPos = shell.navigation ?? mockup.zones?.footer?.navPosition ?? mockup.zones?.header?.navPosition;
+    const navigation = navPos === "tabs" ? "tabs" : "menu";
+    if (navPos === "footer") { hints.push("Seitennavigation im Mockup in der Fußleiste; die dwg-Shell zeigt sie als Seitenmenü oben (Tab-Leiste mit navigation: tabs)."); }
+    const tabNames = navigation === "tabs" ? mockup.zones?.footer?.nav ?? [] : [];
+    // gespeicherte Filter: app.shell.savedFilters (Ziel App), sonst die Chip-Zeile
+    const savedFilters = savedFiltersOf(shell.savedFilters ?? mockup.zones?.chips?.views, columnInfo, hints);
 
     const spec = { name, about: [mockup.report?.purpose, mockup.report?.audience && `Zielgruppe: ${mockup.report.audience}`].filter(Boolean).join(" ") || undefined };
     if (slicers.length) { spec.slicers = slicers; }
-    spec.resolution = "fullhd";
+    spec.resolution = phone ? "phone" : "fullhd";
+    if (navigation !== (phone ? "tabs" : "menu")) { spec.navigation = navigation; }
+    if (savedFilters.length) { spec.savedFilters = savedFilters; }
+    if (shell.crossFilter === false) { spec.crossFilter = false; }
     spec.pages = [];
-    const shellSpec = { slicers, resolution: spec.resolution };
-    const to = PG.zones({ w: W, h: H }, chromeOf(shellSpec));
+    const to = layoutOf({ ...spec, navigation }, { width: W, height: H });
 
     for (const page of mockup.pages ?? []) {
         const tiles = [];
         for (const v of page.visuals ?? []) {
-            const found = slots.get(v.id);
             const label = `Seite „${page.name}“, ${v.title || v.label || v.kind}`;
             const f = fractionsOf(v, page, mockup, hints);
             const [x0, x1] = f.x, [y0, y1] = f.y;
             const r = PG.placeFrac(to, x0, x1, y0, y1);
-            const base = { id: v.stableId || v.id.replace(/^mk_/, ""), rect: [r.x, r.y, r.w, r.h] };
-            if (v.title) { base.title = v.title; }
-            if (found?.type === "ck") {
-                const s = found.slot;
-                const tile = { ...base, visual: "chartkitchen", bindings: bindingsOf(s.chartKitchenRoles), objects: nest(s.ckSettings ?? { "chart.orientation": s.orientation }, CK_DROP) };
-                if (!s.titleShown) { delete tile.title; }
-                tiles.push(tile);
-                for (const w of s.warnings ?? []) { hints.push(`${label}: ${w}`); }
-            } else if (found?.type === "custom" && found.slot.visualName === "pnlByDatenWG") {
-                const s = found.slot;
-                tiles.push({ ...base, visual: "pnl", bindings: bindingsOf(s.buckets), objects: nest(s.settings),
-                    ...(s.buckets?.rowType || s.buckets?.formulaDef ? { showItemsWithNoData: true } : {}) });
-                for (const w of s.warnings ?? []) { hints.push(`${label}: ${w}`); }
-            } else if (found?.type === "custom" && found.slot.visualName === "ibcsKpiCard") {
-                const s = found.slot, b = {};
-                for (const [bucket, refs] of Object.entries(s.buckets ?? {})) {
-                    const role = KPI_TO_CK[bucket];
-                    if (role && refs?.length) { b[role] = refs.length === 1 ? daxRef(refs[0]) : refs.map(daxRef); }
-                    else if (refs?.length) { hints.push(`${label}: KPI-Feld „${bucket}“ hat in der ChartKitchen-Karte keine Rolle, weggelassen.`); }
-                }
-                const cmp = s.settings?.["display.comparisonMode"];
-                tiles.push({ ...base, visual: "chartkitchen", bindings: b, displayNames: b.actual ? { "[actual]": v.title || s.title } : undefined,
-                    objects: { chart: { orientation: "cards", ...(cmp ? { comparisonMode: cmp } : {}) }, labels: { fontPreset: "compact" } } });
-                hints.push(`${label}: KPI-Kachel ist in Power BI das Visual ibcsKpiCard, in dwg eine ChartKitchen-Karte (cards).`);
-            } else {
-                const what = found?.type === "native" ? `natives Power-BI-Visual (${found.slot.visual_type})`
-                    : found?.type === "text" ? "Text-Kachel" : found?.type === "deneb" ? "Deneb-Kachel"
-                    : found?.type === "custom" ? `Custom Visual ${found.slot.visualName}` : `Typ ${v.kind}`;
-                hints.push(`${label}: ${what} gibt es in dwg nicht (nur ChartKitchen und P&L), Kachel weggelassen.${v.content ? ` Text: „${v.content}“` : ""}`);
-            }
+            const tile = tileOf(v, slots.get(v.id), label, hints);
+            // Visual-Wechsel (ab 0.8.1): weitere Fassungen am selben Platz, Rollen und Formatbereich vom Konverter
+            const alternatives = [];
+            (v.alternatives ?? []).forEach((a, i) => {
+                const alt = tileOf({ ...a, title: a.title || v.title }, slots.get(altId(v.id, i + 1)), `${label}, Fassung „${a.label}“`, hints, "Fassung");
+                if (alt) { alternatives.push({ label: a.label, ...alt }); }
+            });
+            if (tile) {
+                const out = { id: v.stableId || v.id.replace(/^mk_/, ""), rect: [r.x, r.y, r.w, r.h], ...tile };
+                if (alternatives.length) { out.switchLabel = v.switchLabel || v.label || v.kind; out.alternatives = alternatives; }
+                tiles.push(out);
+            } else if (alternatives.length) { hints.push(`${label}: die gezeigte Fassung fehlt, die Kachel entfällt mit allen Fassungen.`); }
             if (v.link) { hints.push(`${label}: Sprungziel „${v.link.pageName}“ (Drill-through/Navigation) kennt dwg noch nicht.`); }
         }
         // Sortierspalten aus dem Modell (App: ORDER BY; Power BI: „Nach Spalte sortieren“ muss im Modell stehen)
-        for (const t of tiles) {
+        for (const t of tiles.flatMap(t => [t, ...(t.alternatives ?? [])])) {
             for (const ref of Object.values(t.bindings).flat()) {
                 const m = /^'((?:[^']|'')+)'\[(.+)\]$/.exec(ref);
                 const info = m && model?.tables.get(m[1].replace(/''/g, "'"))?.columns.get(m[2].replace(/\]\]/g, "]"));
@@ -183,6 +281,11 @@ export function buildSpec(mockup, slots, { model, width, height } = {}) {
         }
         const out = { name: page.name, width: W, height: H, tiles };
         if (page.question) { out.description = page.question; }
+        // Ansichten (ab 0.8.0): Seiten mit gleicher viewGroup sind eine Seite mit Umschalter, die Filter bleiben
+        if (page.viewGroup) { out.viewGroup = page.viewGroup; out.viewLabel = page.viewLabel || page.name; }
+        // Tab-Leiste: nur die Seiten aus zones.footer.nav; Seiten ohne Navigationsrolle (Detail, Drill) nur im Menü
+        const isView = page.viewGroup && page.viewGroup !== page.id;
+        if (!isView && ((page.role && page.role !== "nav") || (tabNames.length && !tabNames.includes(page.name)))) { out.tab = false; }
         spec.pages.push(out);
     }
     for (const l of mockup.links ?? []) { if (!(mockup.pages ?? []).some(p => (p.visuals ?? []).some(v => v.id === l.fromVisual))) { hints.push(`Verknüpfung ${l.fromPage} → ${l.toPage}: kennt dwg noch nicht.`); } }
@@ -193,16 +296,20 @@ export function buildSpec(mockup, slots, { model, width, height } = {}) {
     if (model) {
         for (const p of spec.pages) {
             for (const t of p.tiles) {
-                for (const [role, refs] of Object.entries(t.bindings)) {
-                    for (const ref of [].concat(refs)) {
-                        const measure = !/^(category|series|colgroup|multiples|rowType|trend|fcFlag|levels|account|accountName|parent|period|colCategory|formulaDef|signConvention|displayInvert|varianceInvert|sortOrder|comment)$/.test(role);
-                        try { resolveField(model, ref, measure ? "Measure" : "Grouping"); }
-                        catch (e) { hints.push(`Seite „${p.name}“, Kachel ${t.id}, Rolle ${role}: ${e.message}`); }
+                for (const v of [t, ...(t.alternatives ?? [])]) {
+                    for (const [role, refs] of Object.entries(v.bindings)) {
+                        for (const ref of [].concat(refs)) {
+                            try { resolveField(model, ref, GROUPING_ROLE.test(role) ? "Grouping" : "Measure"); }
+                            catch (e) { hints.push(`Seite „${p.name}“, Kachel ${t.id}${v === t ? "" : ` (${v.label})`}, Rolle ${role}: ${e.message}`); }
+                        }
                     }
                 }
             }
         }
         for (const s of spec.slicers ?? []) { try { resolveField(model, s.column, "Grouping"); } catch (e) { hints.push(`Slicer „${s.label}“: ${e.message}`); } }
+        for (const v of spec.savedFilters ?? []) {
+            for (const f of v.filters) { try { resolveField(model, f.column, "Grouping"); } catch (e) { hints.push(`Gespeicherter Filter „${v.name}“: ${e.message}`); } }
+        }
     }
     checkSpec(spec);   // Layout-Vertrag und Slicer wie in dwg app page / dwg pbip pages
     return { spec: JSON.parse(JSON.stringify(spec)), hints };

@@ -4,7 +4,9 @@
 // (FixedFilterChips; DwgShell zeigt sie im Seitenkopf). Filter von außen (Slicer im Filter-Panel von DwgShell) gelten für
 // alle Kacheln. Mit `fixedWidth` liegt die Seite in Bühnenpixeln (DwgShell skaliert sie als Ganzes),
 // sonst skaliert sie auf die gemessene Breite. Kacheln mit `options` bekommen rechts ein einklappbares Panel mit
-// Live-Optionen (Formatbereich, ohne neue Abfrage). Sprache der Bedienelemente `lang` (Standard de), Gebietsschema der
+// Live-Optionen (Formatbereich, ohne neue Abfrage). Kacheln mit `alternatives` (Visual-Wechsel) bekommen oben rechts
+// einen Schalter, jede Fassung fragt beim Wechsel neu ab. `phone` legt den Schriftfaktor 2,7 unter die Objekte der
+// Visuals (Handy-Format). Sprache der Bedienelemente `lang` (Standard de), Gebietsschema der
 // Visuals `locale` (Standard aus lang). Kacheln mit Skalengruppe (Notation, Feld `scale`) bekommen einen gemeinsamen
 // Maßstab je Einheit (dwg-scale.ts, docs/notation.md 4.4). Von `dwg app page` geschrieben, wird bei jedem Lauf ersetzt.
 
@@ -22,10 +24,13 @@ import {
   pageHeight,
   pageRegion,
   persistedChoices,
+  phoneFonts,
   selectionLabel,
   tileBox,
   tileFilters,
+  tileVariant,
   uiText,
+  variantLabels,
   visualLocale,
   withoutHeaders,
   type DwgBox,
@@ -50,10 +55,12 @@ export interface DwgTileColors {
   muted: string;
   accent: string;
   accentSoft: string;
+  /** Text in aktiven Zuständen auf accentSoft (Kontrast mindestens 4,5:1) */
+  accentStrong: string;
 }
 const TILE_COLORS: Record<'light' | 'dark', DwgTileColors> = {
-  light: { surface: '#ffffff', panel: '#fbfaf7', border: '#d9d6cc', text: '#1f2328', muted: '#5f6368', accent: '#a84a22', accentSoft: 'rgba(168, 74, 34, 0.10)' },
-  dark: { surface: '#16191d', panel: '#14171a', border: '#2c3138', text: '#e8eaed', muted: '#9aa0a6', accent: '#d9774b', accentSoft: 'rgba(217, 119, 75, 0.16)' },
+  light: { surface: '#ffffff', panel: '#fbfaf7', border: '#d9d6cc', text: '#1f2328', muted: '#5f6368', accent: '#a84a22', accentSoft: 'rgba(168, 74, 34, 0.10)', accentStrong: '#a14720' },
+  dark: { surface: '#16191d', panel: '#14171a', border: '#2c3138', text: '#e8eaed', muted: '#9aa0a6', accent: '#d9774b', accentSoft: 'rgba(217, 119, 75, 0.16)', accentStrong: '#d9774b' },
 };
 
 /** Überlauf eines Visuals bis zu dieser Höhe gilt als Rundung (P&L füllt die Kachel mit layout.maximize) */
@@ -189,7 +196,7 @@ function OptionsPanel({ tile, shown, choose, open, setOpen, c, k, t }: OptionsPa
                     borderRadius: 999,
                     border: `${Math.max(1, Math.round(k))}px solid ${on ? c.accent : c.border}`,
                     background: on ? c.accentSoft : c.surface,
-                    color: on ? c.accent : c.text,
+                    color: on ? c.accentStrong : c.text,
                     cursor: 'pointer',
                   }}
                 >
@@ -222,6 +229,8 @@ interface TileProps {
   locale: string;
   /** seitenweite Skala (nur Kacheln mit Skalengruppe): Koordination der Seite */
   scale?: ScaleCoordinator | null;
+  /** Handy-Format: Schriftfaktor 2,7 für die Visuals */
+  phone: boolean;
 }
 
 /** Zustand der Skala als Text am DOM (Tests, Fehlersuche): Phase, Messungen, Runde, Befunde */
@@ -240,7 +249,7 @@ function withScale(objects: VisualObjects | undefined, patch: VisualObjects): Vi
   return out;
 }
 
-function DwgTile({ tile, page, connection, selection, extraFilters, clearToken, isDark, hideHeaders, fit, onSelect, onNeed, c, k, t, locale, scale }: TileProps) {
+function DwgTile({ tile, page, connection, selection, extraFilters, clearToken, isDark, hideHeaders, fit, onSelect, onNeed, c, k, t, locale, scale, phone }: TileProps) {
   const wrap = useRef<HTMLDivElement>(null);
   // Skala: Runde der Injektion, mit der das Visual gerade rendert, und die Skalen-Objekte (als Text verglichen, damit
   // ein Neuzeichnen der Seite ohne neue Werte das Visual nicht neu rendert)
@@ -323,10 +332,13 @@ function DwgTile({ tile, page, connection, selection, extraFilters, clearToken, 
   const [optionsOpen, setOptionsOpen] = useState(true);
   const objects = useMemo(() => {
     const withOptions = tile.options?.length ? applyOptions(tile.objects, tile.options, choices.applied) : tile.objects;
-    const o = hideHeaders ? withoutHeaders(tile.visual, withOptions) : withOptions;
-    const fitted = fit ? fitToTile(tile.visual, o) : o;
+    const o0 = hideHeaders ? withoutHeaders(tile.visual, withOptions) : withOptions;
+    const o = phone ? phoneFonts(tile.visual, o0) : o0;
+    // Handy: P&L ohne layout.maximize, sonst schrumpft es den Text bis 9 Seitenpixel (auf dem Gerät gut 3 px) und hebt
+    // den Schriftfaktor auf; die Zeilen laufen dann in der Kachel
+    const fitted = fit && !(phone && tile.visual === 'pnl') ? fitToTile(tile.visual, o) : o;
     return withScale(fitted, JSON.parse(scaleKey) as VisualObjects);
-  }, [hideHeaders, fit, tile.visual, tile.objects, tile.options, choices.applied, scaleKey]);
+  }, [hideHeaders, fit, phone, tile.visual, tile.objects, tile.options, choices.applied, scaleKey]);
   const choose = (option: number, choice: number) =>
     setChoices((prev) => ({
       applied: prev.applied.map((x, n) => (n === option ? choice : x)),
@@ -506,6 +518,64 @@ interface PageProps {
   /** Farben und Maßstab der Bedienelemente in den Kacheln (Optionen-Panel), z. B. aus DwgShell */
   colors?: DwgTileColors;
   uiScale?: number;
+  /** Querfilter per Klick in ein Visual (Standard: an) */
+  crossFilter?: boolean;
+  /** Handy-Format: Schriftfaktor 2,7 für ChartKitchen und P&L (Spec-Werte gehen vor) */
+  phone?: boolean;
+}
+
+interface SwitchProps {
+  tile: DwgTileSpec;
+  labels: string[];
+  index: number;
+  onChange: (index: number) => void;
+  c: DwgTileColors;
+  k: number;
+  t: DwgUiText;
+}
+
+/** Schalter des Visual-Wechsels oben rechts in der Kachel: eine Pille je Fassung, die gezeigte in Akzentfarbe */
+function VariantSwitch({ tile, labels, index, onChange, c, k, t }: SwitchProps) {
+  return (
+    <div
+      role="group"
+      aria-label={`${t.switchVisual}: ${tile.title ?? tile.id}`}
+      data-dwg-variants={tile.id}
+      style={{
+        position: 'absolute',
+        top: Math.round(4 * k),
+        right: Math.round(4 * k),
+        zIndex: 3,
+        display: 'flex',
+        gap: Math.round(2 * k),
+        padding: Math.round(2 * k),
+        borderRadius: 999,
+        background: c.surface,
+        border: `1px solid ${c.border}`,
+      }}
+    >
+      {labels.map((label, i) => (
+        <button
+          key={label}
+          type="button"
+          data-dwg-variant={label}
+          aria-pressed={i === index}
+          onClick={() => onChange(i)}
+          style={{
+            font: `500 ${11 * k}px/${14 * k}px ${FONT}`,
+            padding: `${2 * k}px ${8 * k}px`,
+            borderRadius: 999,
+            border: 0,
+            background: i === index ? c.accentSoft : 'transparent',
+            color: i === index ? c.accentStrong : c.muted,
+            cursor: 'pointer',
+          }}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
 }
 
 export function DwgPage({
@@ -525,6 +595,8 @@ export function DwgPage({
   locale,
   colors,
   uiScale = 1,
+  crossFilter = true,
+  phone = false,
 }: PageProps) {
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
@@ -565,7 +637,11 @@ export function DwgPage({
     return () => ro.disconnect();
   }, []);
 
-  const onSelect = (tile: string, keys: SelectionKey[]) => setSelection(keys.length ? { tile, keys } : null);
+  // gewählte Fassung je Kachel (Visual-Wechsel); 0 = die Kachel selbst
+  const [variants, setVariants] = useState<Record<string, number>>({});
+  const onSelect = (tile: string, keys: SelectionKey[]) => {
+    if (crossFilter) setSelection(keys.length ? { tile, keys } : null);
+  };
   const clear = () => {
     setSelection(null);
     setClearToken((n) => n + 1);
@@ -613,15 +689,36 @@ export function DwgPage({
         }
       >
         {w > 0 &&
-          page.tiles.map((tile) => (
+          page.tiles.map((tile) => {
+            const labels = variantLabels(tile, tile.visual === 'pnl' ? 'P&L' : 'ChartKitchen');
+            const index = Math.min(variants[tile.id] ?? 0, Math.max(0, labels.length - 1));
+            const shown = tileVariant(tile, index);
+            return (
             <section
               key={tile.id}
               aria-label={tile.title ?? tile.id}
+              data-dwg-variant-index={labels.length ? index : undefined}
               className="overflow-hidden rounded-lg border border-border bg-card p-200"
               style={{ ...tileStyle, ...box0(tile), boxSizing: 'border-box' }}
             >
+              {labels.length > 0 && (
+                <VariantSwitch
+                  tile={tile}
+                  labels={labels}
+                  index={index}
+                  onChange={(i) => {
+                    setVariants((prev) => ({ ...prev, [tile.id]: i }));
+                    // die Auswahl einer anderen Fassung passt nicht mehr: Querfilter dieser Kachel aufheben
+                    setSelection((sel) => (sel?.tile === tile.id ? null : sel));
+                  }}
+                  c={c}
+                  k={uiScale}
+                  t={t}
+                />
+              )}
               <DwgTile
-                tile={tile}
+                key={`${tile.id}:${index}`}
+                tile={shown}
                 page={page}
                 connection={connection}
                 selection={selection}
@@ -637,9 +734,11 @@ export function DwgPage({
                 t={t}
                 locale={loc}
                 scale={scale}
+                phone={phone}
               />
             </section>
-          ))}
+            );
+          })}
       </div>
     </div>
   );

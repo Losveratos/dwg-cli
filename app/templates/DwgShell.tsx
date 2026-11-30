@@ -13,6 +13,12 @@
 // MIN_STAGE_WIDTH scrollt sie waagerecht. Die Bühne passt sich der Fensterhöhe an (höchstens Seitenhöhe, mindestens
 // MIN_FIT davon): die Kacheln werden über das Pixelraster neu verteilt, damit die ganze Seite ohne Scrollen sichtbar ist.
 // „responsive“ skaliert nur die Kacheln. Unter 900 px wird gestapelt.
+// „phone“ (Handy, MockupKitchen-Vorlage „Handy · Übersicht“): Seite 1080 px breit im Hochformat, auf die Gerätebreite
+// skaliert (höchstens PHONE_MAX_WIDTH, auf breiten Bildschirmen mittig), senkrecht scrollbar. Kopf mit Burger-Knopf,
+// Seitentitel und Ansichten-Schalter, darunter die Chip-Zeile der gespeicherten Filter, unten die Tab-Leiste (bis zu
+// fünf Seiten). Das Burger-Menü liegt über der Seite: alle Seiten, gespeicherte Filter, Slicer.
+// Gespeicherte Filter (app.savedFilters) stehen auch im Querformat als Chip-Zeile unter dem Seitenkopf; Ansichten
+// (Seiten mit gleicher viewGroup) sind eine Seite mit Umschalter, die Filter bleiben beim Wechsel.
 // Sprache der Bedienelemente aus `app.lang` (Standard de, en möglich), Gebietsschema der Visuals aus `app.locale`
 // (Standard aus lang: de-DE bzw. en-US), an ChartKitchen und P&L durchgereicht.
 // Layout und Farben als Inline-Styles (ohne Tailwind lauffähig).
@@ -22,10 +28,13 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 
 import { useSemanticModelQuery } from '@/hooks/use-semantic-model-query';
 
-import type { DaxValue } from '../vendor/dwg-visuals/dwg-visuals.js';
+import type { DaxFilter, DaxValue } from '../vendor/dwg-visuals/dwg-visuals.js';
 import {
   FILTER_BAR_H,
+  PHONE_FACTOR,
+  PHONE_WIDTH,
   RESOLUTION_WIDTH,
+  applySavedFilter,
   columnType,
   findPage,
   fitHeight,
@@ -33,9 +42,12 @@ import {
   isEmptyValue,
   navGroups,
   pageId,
+  navPages,
   pageLabel,
   pageRegion,
+  phoneScale,
   sameValues,
+  savedFilterActive,
   slicerChips,
   slicerDefaults,
   stagePage,
@@ -43,9 +55,12 @@ import {
   slicerQuery,
   slicerValues,
   stageScale,
+  tabPages,
   toggleSlicerValue,
   uiText,
   valueText,
+  viewRoot,
+  viewsOf,
   type DwgAppSpec,
   type DwgBox,
   type DwgLang,
@@ -68,6 +83,9 @@ const TILE_SHADOW = '0 1px 6px rgba(31, 35, 40, 0.10)';
 /**
  * Ruhige Flächen, ein Akzent (Daten-WG). Hell: warmer, leicht grauer Seitengrund #edece7, weiße Kacheln mit Rand #d9d6cc
  * und Schatten, wie der Power-BI-Bericht (TILE_FRAME, Seitenhintergrund der Spec). Dunkel passend zum Visual-Hintergrund #16191d.
+ * accent für Linien, Ränder, Markierungen und freien Text; accentStrong für gefüllte Flächen mit onAccent und für Text in
+ * aktiven Zuständen auf accentSoft (hell #A14720: Farbton von #A84A22, dunkler; weiß darauf 6,1:1, als Text auf
+ * accentSoft über Kachel, Panel und Seitengrund mindestens 4,5:1; dunkel #D9774B).
  */
 function palette(isDark: boolean) {
   return isDark
@@ -80,6 +98,7 @@ function palette(isDark: boolean) {
         muted: '#9aa0a6',
         accent: '#d9774b',
         accentSoft: 'rgba(217, 119, 75, 0.16)',
+        accentStrong: '#d9774b',
         onAccent: '#14171a',
         tileShadow: 'none',
       }
@@ -92,6 +111,7 @@ function palette(isDark: boolean) {
         muted: '#5f6368',
         accent: '#a84a22',
         accentSoft: 'rgba(168, 74, 34, 0.10)',
+        accentStrong: '#a14720',
         onAccent: '#ffffff',
         tileShadow: TILE_SHADOW,
       };
@@ -163,7 +183,7 @@ function pill(c: Palette, active: boolean, k = 1): CSSProperties {
     borderRadius: 999,
     border: `${Math.max(1, Math.round(k))}px solid ${active ? c.accent : c.border}`,
     background: active ? c.accentSoft : c.surface,
-    color: active ? c.accent : c.text,
+    color: active ? c.accentStrong : c.text,
     cursor: 'pointer',
   };
 }
@@ -322,7 +342,7 @@ function smallButton(c: Palette, k: number, active: boolean): CSSProperties {
     borderRadius: 6 * k,
     border: `1px solid ${c.border}`,
     background: 'transparent',
-    color: active ? c.accent : c.muted,
+    color: active ? c.accentStrong : c.muted,
     cursor: active ? 'pointer' : 'default',
     opacity: active ? 1 : 0.6,
     whiteSpace: 'nowrap',
@@ -472,8 +492,8 @@ function FilterBar({ app, page, state, setState, defaults, c, k, isDark, height,
           ...smallButton(c, k, true),
           font: `600 ${12 * k}px/${16 * k}px ${FONT}`,
           color: c.onAccent,
-          background: c.accent,
-          borderColor: c.accent,
+          background: c.accentStrong,
+          borderColor: c.accentStrong,
         }}
       >
         <Icon d={ICON_FILTER} size={13 * k} />
@@ -545,7 +565,7 @@ function FilterBar({ app, page, state, setState, defaults, c, k, isDark, height,
   );
 }
 
-/** Kopf der Seite: Kennung + Name, Gruppe, feste Filter (rechts), Erklärtext; eingeklappt darunter die Filterleiste */
+/** Kopf der Seite: Kennung + Name, Gruppe, Ansichten-Schalter, feste Filter (rechts), Erklärtext; eingeklappt darunter die Filterleiste */
 function PageHeader({
   page,
   c,
@@ -553,6 +573,7 @@ function PageHeader({
   isDark,
   style,
   bar,
+  views,
   loc,
 }: {
   page: DwgPageSpec;
@@ -562,15 +583,18 @@ function PageHeader({
   style?: CSSProperties;
   /** Filterleiste (eingeklapptes Panel); die festen Filter stehen dann dort statt rechts neben dem Titel */
   bar?: ReactNode;
+  /** Schalter der Ansichten dieser Seite */
+  views?: ReactNode;
   loc: Loc;
 }) {
   return (
     <div style={{ boxSizing: 'border-box', overflow: 'hidden', display: 'flex', flexDirection: 'column', ...style }}>
       <div style={{ margin: 0, display: 'flex', alignItems: 'baseline', gap: 12 * k, flexWrap: 'wrap' }}>
         <span data-dwg-title="" style={{ font: `700 ${15 * k}px/${20 * k}px ${FONT}`, letterSpacing: '-0.01em', color: c.text }}>
-          {pageLabel(page)}
+          {pageLabel(page.viewGroup ? { ...page, name: page.name.replace(/\s+·\s+[^·]+$/, '') } : page)}
         </span>
         {page.group && <span style={{ font: `600 ${11 * k}px/${16 * k}px ${FONT}`, letterSpacing: '0.04em', color: c.accent }}>{page.group}</span>}
+        {views && <span style={{ alignSelf: 'center' }}>{views}</span>}
         {!bar && (
           <FixedFilterChips
             page={page}
@@ -711,7 +735,7 @@ function PageMenu({ groups, page, c, narrow, maxHeight, onClose, t }: MenuProps)
                   font: `700 11px/16px ${FONT}`,
                   letterSpacing: '0.06em',
                   textTransform: 'uppercase',
-                  color: here ? c.accent : c.muted,
+                  color: here ? c.accentStrong : c.muted,
                 }}
               >
                 {g.group}
@@ -734,7 +758,7 @@ function PageMenu({ groups, page, c, narrow, maxHeight, onClose, t }: MenuProps)
                           borderRadius: 6,
                           textDecoration: 'none',
                           font: `${on ? 600 : 400} 13px/18px ${FONT}`,
-                          color: on ? c.accent : c.text,
+                          color: on ? c.accentStrong : c.text,
                           background: on ? c.accentSoft : 'transparent',
                         }}
                       >
@@ -750,6 +774,248 @@ function PageMenu({ groups, page, c, narrow, maxHeight, onClose, t }: MenuProps)
         })}
         {shown.length === 0 && <p style={{ margin: 0, font: `400 13px/18px ${FONT}`, color: c.muted }}>{t.noMatch}</p>}
       </nav>
+    </div>
+  );
+}
+
+/** Gespeicherte Filter als Chip-Zeile (MockupKitchen: zones.chips.views): Klick wendet an, erneuter Klick hebt auf */
+function SavedFilterChips({
+  app,
+  active,
+  onApply,
+  c,
+  k,
+  t,
+  style,
+}: {
+  app: DwgAppSpec;
+  /** Name des geltenden gespeicherten Filters */
+  active: string | null;
+  onApply: (name: string | null) => void;
+  c: Palette;
+  k: number;
+  t: DwgUiText;
+  style?: CSSProperties;
+}) {
+  const saved = app.savedFilters ?? [];
+  if (!saved.length) return null;
+  return (
+    <div
+      role="group"
+      aria-label={t.savedFilters}
+      data-dwg-saved-filters=""
+      style={{ boxSizing: 'border-box', display: 'flex', alignItems: 'center', gap: 8 * k, overflowX: 'auto', whiteSpace: 'nowrap', ...style }}
+    >
+      {saved.map((v) => {
+        const on = active === v.name;
+        return (
+          <button
+            key={v.name}
+            type="button"
+            data-dwg-saved={v.name}
+            aria-pressed={on}
+            title={t.savedFilterTitle(v.name, on)}
+            onClick={() => onApply(on ? null : v.name)}
+            style={{ ...pill(c, on, k), flex: 'none', fontWeight: on ? 600 : 500 }}
+          >
+            {v.name}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Schalter der Ansichten einer Seite (gleiche viewGroup): Links auf die Ansichten, die Filter bleiben */
+function ViewSwitch({ views, page, c, k, t, style }: { views: DwgPageSpec[]; page: DwgPageSpec; c: Palette; k: number; t: DwgUiText; style?: CSSProperties }) {
+  if (views.length < 2) return null;
+  return (
+    <nav aria-label={t.views} data-dwg-views="" style={{ display: 'flex', gap: 2 * k, padding: 2 * k, borderRadius: 8 * k, background: c.bg, border: `1px solid ${c.border}`, ...style }}>
+      {views.map((v) => {
+        const on = v === page;
+        return (
+          <a
+            key={pageId(v)}
+            href={`#${pageId(v)}`}
+            data-dwg-view={v.viewLabel ?? v.name}
+            aria-current={on ? 'page' : undefined}
+            style={{
+              font: `${on ? 600 : 500} ${12 * k}px/${16 * k}px ${FONT}`,
+              padding: `${4 * k}px ${10 * k}px`,
+              borderRadius: 6 * k,
+              textDecoration: 'none',
+              whiteSpace: 'nowrap',
+              background: on ? c.surface : 'transparent',
+              color: on ? c.accentStrong : c.muted,
+              boxShadow: on ? `0 0 0 1px ${c.border}` : 'none',
+            }}
+          >
+            {v.viewLabel ?? v.name}
+          </a>
+        );
+      })}
+    </nav>
+  );
+}
+
+/** Tab-Leiste unten (bis zu TAB_MAX Seiten), aktive Seite in Akzentfarbe mit Strich oben */
+function TabBar({ pages, current, c, k, t, style }: { pages: DwgPageSpec[]; current: DwgPageSpec; c: Palette; k: number; t: DwgUiText; style?: CSSProperties }) {
+  return (
+    <nav
+      aria-label={t.pages}
+      data-dwg-tabbar=""
+      style={{ boxSizing: 'border-box', display: 'flex', alignItems: 'stretch', background: c.surface, borderTop: `1px solid ${c.border}`, ...style }}
+    >
+      {pages.map((p) => {
+        const on = p === current;
+        return (
+          <a
+            key={pageId(p)}
+            href={`#${pageId(p)}`}
+            data-dwg-tab={pageId(p)}
+            aria-current={on ? 'page' : undefined}
+            style={{
+              flex: '1 1 0',
+              minWidth: 0,
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 4 * k,
+              textDecoration: 'none',
+              color: on ? c.accentStrong : c.muted,
+              borderTop: `${Math.max(2, Math.round(3 * k))}px solid ${on ? c.accent : 'transparent'}`,
+              font: `${on ? 700 : 500} ${12 * k}px/${16 * k}px ${FONT}`,
+            }}
+          >
+            <span aria-hidden style={{ width: 6 * k, height: 6 * k, borderRadius: 999, background: on ? c.accent : c.border }} />
+            <span style={{ maxWidth: '92%', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{pageName(p)}</span>
+          </a>
+        );
+      })}
+    </nav>
+  );
+}
+
+/** id des Burger-Panels (aria-controls des Knopfs im Kopf) */
+const BURGER_ID = 'dwg-burger';
+
+/**
+ * Burger-Menü über der Seite (Handy): alle Seiten nach Gruppen, gespeicherte Filter und das Filter-Panel mit den Slicern.
+ * Das Filter-Panel bleibt eingehängt, wenn das Menü zu ist (keine neuen Abfragen der Wertelisten).
+ */
+function BurgerPanel({
+  app,
+  page,
+  open,
+  onClose,
+  saved,
+  panel,
+  c,
+  t,
+  lang,
+}: {
+  app: DwgAppSpec;
+  page: DwgPageSpec;
+  open: boolean;
+  onClose: (focusToggle: boolean) => void;
+  saved: ReactNode;
+  panel: ReactNode;
+  c: Palette;
+  t: DwgUiText;
+  lang: DwgLang;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    box.current?.querySelector<HTMLElement>('a[aria-current], a[href]')?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose(true);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+  const root = viewRoot(app.pages, page);
+  return (
+    <div data-dwg-burger={open ? 'open' : 'closed'} style={open ? { position: 'fixed', inset: 0, zIndex: 40 } : { display: 'none' }}>
+      <div aria-hidden onClick={() => onClose(false)} style={{ position: 'absolute', inset: 0, background: 'rgba(0, 0, 0, 0.32)' }} />
+      <div
+        ref={box}
+        id={BURGER_ID}
+        role="dialog"
+        aria-modal="true"
+        aria-label={t.menu}
+        style={{
+          position: 'absolute',
+          top: 0,
+          bottom: 0,
+          left: 0,
+          width: 'min(360px, 88vw)',
+          boxSizing: 'border-box',
+          overflowY: 'auto',
+          padding: '14px 16px 24px',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 18,
+          background: c.surface,
+          color: c.text,
+          boxShadow: '0 12px 32px rgba(0, 0, 0, 0.24)',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <span aria-hidden style={{ flex: 'none', width: 6, height: 20, borderRadius: 2, background: c.accent }} />
+          <strong style={{ font: `700 16px/20px ${FONT}`, marginRight: 'auto', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{app.name}</strong>
+          <button
+            type="button"
+            data-dwg-burger-close=""
+            aria-label={t.closeBurger}
+            title={t.closeTitle}
+            onClick={() => onClose(true)}
+            style={{ ...smallButton(c, 1, true), color: c.text, font: `500 18px/18px ${FONT}`, padding: '4px 9px' }}
+          >
+            ×
+          </button>
+        </div>
+        <nav aria-label={t.pages} data-dwg-burger-pages="">
+          {navGroups(app.pages, lang).map((g) => (
+            <section key={g.group} aria-label={g.group} style={{ marginBottom: 8 }}>
+              <h2 style={{ margin: '0 0 4px', font: `700 11px/16px ${FONT}`, letterSpacing: '0.06em', textTransform: 'uppercase', color: c.muted }}>{g.group}</h2>
+              <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                {g.pages.map((p) => {
+                  const on = p === root;
+                  return (
+                    <li key={pageId(p)}>
+                      <a
+                        href={`#${pageId(p)}`}
+                        aria-current={on ? 'page' : undefined}
+                        onClick={() => onClose(false)}
+                        style={{
+                          display: 'block',
+                          padding: '8px 10px',
+                          borderRadius: 8,
+                          textDecoration: 'none',
+                          font: `${on ? 600 : 400} 15px/20px ${FONT}`,
+                          color: on ? c.accentStrong : c.text,
+                          background: on ? c.accentSoft : 'transparent',
+                        }}
+                      >
+                        {pageLabel(p)}
+                      </a>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ))}
+        </nav>
+        {(app.savedFilters ?? []).length > 0 && (
+          <section aria-label={t.savedFilters}>
+            <h2 style={{ margin: '0 0 8px', font: `700 11px/16px ${FONT}`, letterSpacing: '0.06em', textTransform: 'uppercase', color: c.muted }}>{t.savedFilters}</h2>
+            {saved}
+          </section>
+        )}
+        {panel}
+      </div>
     </div>
   );
 }
@@ -775,8 +1041,10 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
   const { ref, width } = useWidth();
   const [page, setPage] = useState(() => findPage(app, typeof window === 'undefined' ? '' : window.location.hash));
   const [state, setState] = useState<DwgSlicerState>(() => slicerDefaults(app.slicers, app.columnTypes));
-  const [resolution, setResolution] = useState<DwgResolution>(
-    () => stored('dwg-resolution', ['fullhd', 'hd', 'responsive'] as const) ?? app.resolution ?? 'fullhd'
+  // Handy-Apps bleiben im Hochformat; im Querformat gilt die gemerkte Auflösung
+  const phone = app.resolution === 'phone';
+  const [resolution, setResolution] = useState<DwgResolution>(() =>
+    phone ? 'phone' : (stored('dwg-resolution', ['fullhd', 'hd', 'responsive'] as const) ?? app.resolution ?? 'fullhd')
   );
   const [headers, setHeaders] = useState<boolean>(() => {
     const v = stored('dwg-visual-headers', ['on', 'off'] as const);
@@ -789,15 +1057,39 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
     return () => window.removeEventListener('hashchange', onHash);
   }, [app]);
 
-  // eine Referenz je Auswahl: Theme, Fenstergröße, Auflösung und Kopfzeilen lösen keine neuen Abfragen aus
-  const filters = useMemo(() => slicerFilters(app.slicers, state, app.columnTypes), [app.slicers, state, app.columnTypes]);
-  const groups = navGroups(app.pages, lang);
-  const current = groups.find((g) => g.pages.includes(page)) ?? groups[0];
-  const hasPanel = app.slicers.length > 0;
-  const foot = footer ?? app.footer;
-  const narrow = width > 0 && width < 900;
-  const scaled = !narrow && resolution !== 'responsive' && Boolean(page.zones);
   const defaults = useMemo(() => slicerDefaults(app.slicers, app.columnTypes), [app.slicers, app.columnTypes]);
+  // gespeicherte Filter: setzen die Slicer (übrige auf Vorgabe) und ggf. weitere Filter; sie gelten, solange die
+  // Slicer-Auswahl dazu passt (ein Slicer-Wechsel von Hand hebt sie auf)
+  const [saved, setSaved] = useState<{ name: string; extra: DaxFilter[] } | null>(null);
+  const savedSpec = saved ? (app.savedFilters ?? []).find((v) => v.name === saved.name) : undefined;
+  const activeSaved = savedSpec && savedFilterActive(savedSpec, app.slicers, state, defaults, app.columnTypes) ? savedSpec.name : null;
+  const applySaved = (name: string | null) => {
+    const v = name ? (app.savedFilters ?? []).find((x) => x.name === name) : undefined;
+    if (!v) {
+      setState(() => defaults);
+      setSaved(null);
+      return;
+    }
+    const r = applySavedFilter(v, app.slicers, defaults, app.columnTypes);
+    setState(() => r.state);
+    setSaved({ name: v.name, extra: r.extra });
+  };
+  const extra = activeSaved && saved ? saved.extra : null;
+  // eine Referenz je Auswahl: Theme, Fenstergröße, Auflösung und Kopfzeilen lösen keine neuen Abfragen aus
+  const filters = useMemo(
+    () => [...slicerFilters(app.slicers, state, app.columnTypes), ...(extra ?? [])],
+    [app.slicers, state, app.columnTypes, extra]
+  );
+  const groups = navGroups(app.pages, lang);
+  // Ansichten: Navigation zeigt die Hauptseite, der Schalter im Kopf die Ansichten
+  const root = viewRoot(app.pages, page);
+  const views = viewsOf(app.pages, page);
+  const current = groups.find((g) => g.pages.includes(root)) ?? groups[0];
+  const tabs = (app.navigation ?? (phone ? 'tabs' : 'menu')) === 'tabs' ? tabPages(app.pages) : [];
+  const hasPanel = app.slicers.length > 0 && !phone;
+  const foot = footer ?? app.footer;
+  const narrow = !phone && width > 0 && width < 900;
+  const scaled = !phone && !narrow && resolution !== 'responsive' && Boolean(page.zones);
 
   // Filter-Panel ein- und ausklappen (Knopf, Taste F); Fokus wandert zum Gegenknopf, der Zustand gilt je Browser
   const [open, setOpen] = useState(() => stored('dwg-filter-panel', ['open', 'closed'] as const) !== 'closed');
@@ -952,9 +1244,17 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
       document.removeEventListener('mousedown', onDown);
     };
   }, [menu, closeMenu]);
-  const at = app.pages.indexOf(page);
-  const prev = at > 0 ? app.pages[at - 1] : null;
-  const next = at >= 0 && at < app.pages.length - 1 ? app.pages[at + 1] : null;
+  // Burger-Menü (Handy): über der Seite, Fokus zurück auf den Knopf
+  const [burger, setBurger] = useState(false);
+  const burgerButton = useRef<HTMLButtonElement>(null);
+  const closeBurger = useCallback((focusToggle: boolean) => {
+    setBurger(false);
+    if (focusToggle) burgerButton.current?.focus();
+  }, []);
+  const nav = navPages(app.pages);
+  const at = nav.indexOf(root);
+  const prev = at > 0 ? nav[at - 1] : null;
+  const next = at >= 0 && at < nav.length - 1 ? nav[at + 1] : null;
   const step = (p: DwgPageSpec | null, dir: 'prev' | 'next') =>
     p ? (
       <a
@@ -986,10 +1286,134 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
     border: 0,
     borderRadius: 5,
     background: on ? c.surface : 'transparent',
-    color: on ? c.accent : c.muted,
+    color: on ? c.accentStrong : c.muted,
     boxShadow: on ? `0 0 0 1px ${c.border}` : 'none',
     cursor: 'pointer',
   });
+
+  if (phone) {
+    // Handy: Seite in 1080 Seitenpixeln, k = 2,7 (logisch 400), als Ganzes auf die Gerätebreite skaliert
+    const sp = phoneScale(width);
+    const kp = PHONE_FACTOR;
+    const pz = page.zones;
+    const savedChips = (
+      <SavedFilterChips app={app} active={activeSaved} onApply={applySaved} c={c} k={1} t={t} style={{ flexWrap: 'wrap', whiteSpace: 'normal' }} />
+    );
+    const panel = app.slicers.length ? (
+      <FilterPanel
+        app={app}
+        state={state}
+        setState={setState}
+        defaults={defaults}
+        connection={connection}
+        c={c}
+        k={1}
+        collapsed={false}
+        onCollapse={() => closeBurger(true)}
+        collapseRef={collapseRef}
+        loc={loc}
+        style={{ padding: 0 }}
+      />
+    ) : null;
+    const box = (b: DwgBox): CSSProperties => ({ position: 'absolute', boxSizing: 'border-box', left: b.x, top: b.y, width: b.w, height: b.h });
+    return (
+      <div
+        ref={ref}
+        data-dwg-shell=""
+        lang={lang}
+        data-dwg-mode="phone"
+        style={{ minHeight: '100vh', background: isDark ? '#08090b' : '#e7e6e0', color: c.text, font: `400 14px/20px ${FONT}` }}
+      >
+        <div data-dwg-body="" style={{ display: 'flex', justifyContent: 'center' }}>
+          <div style={{ position: 'relative', width: Math.round(PHONE_WIDTH * sp), height: Math.round(page.height * sp) }}>
+            <div
+              data-dwg-stage=""
+              data-dwg-scale={sp.toFixed(3)}
+              style={{ position: 'absolute', left: 0, top: 0, width: page.width, height: page.height, transform: `scale(${sp})`, transformOrigin: '0 0', background: c.bg, overflow: 'hidden' }}
+            >
+              {pz && (
+                <header
+                  data-dwg-phone-header=""
+                  style={{ ...box(pz.header), display: 'flex', alignItems: 'center', gap: 12 * kp, padding: `0 ${pz.content.x}px`, background: c.surface, borderBottom: `1px solid ${c.border}` }}
+                >
+                  <button
+                    ref={burgerButton}
+                    type="button"
+                    data-dwg-burger-toggle=""
+                    aria-expanded={burger}
+                    aria-controls={BURGER_ID}
+                    aria-label={t.openBurger}
+                    title={t.openBurger}
+                    onClick={() => setBurger(true)}
+                    style={{
+                      display: 'grid',
+                      placeItems: 'center',
+                      flex: 'none',
+                      width: 40 * kp,
+                      height: 40 * kp,
+                      borderRadius: 10 * kp,
+                      border: `${Math.round(kp)}px solid ${c.border}`,
+                      background: c.surface,
+                      color: c.text,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <Icon d={ICON_MENU} size={22 * kp} />
+                  </button>
+                  <div style={{ minWidth: 0, flex: '1 1 auto' }}>
+                    <h1 style={{ margin: 0, font: `500 ${10.5 * kp}px/${14 * kp}px ${FONT}`, color: c.muted, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{title ?? app.name}</h1>
+                    <h2 data-dwg-title="" style={{ margin: 0, font: `700 ${16 * kp}px/${21 * kp}px ${FONT}`, letterSpacing: '-0.01em', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {pageName(root)}
+                    </h2>
+                  </div>
+                  {views.length > 0 && <ViewSwitch views={views} page={page} c={c} k={kp * 0.85} t={t} style={{ flex: 'none' }} />}
+                  {actions && <div style={{ flex: 'none' }}>{actions}</div>}
+                </header>
+              )}
+              {pz?.chips && (
+                <SavedFilterChips
+                  app={app}
+                  active={activeSaved}
+                  onApply={applySaved}
+                  c={c}
+                  k={kp * 0.9}
+                  t={t}
+                  style={{ ...box(pz.chips), padding: `0 ${pz.content.x}px`, background: c.surface, borderBottom: `1px solid ${c.border}` }}
+                />
+              )}
+              <div style={{ position: 'absolute', left: 0, top: 0, width: page.width, height: page.height, pointerEvents: 'none' }}>
+                <DwgPage
+                  key={pageId(page)}
+                  page={page}
+                  connection={connection}
+                  isDark={isDark}
+                  filters={filters}
+                  hideVisualHeaders={!headers}
+                  lang={lang}
+                  locale={app.locale}
+                  colors={c}
+                  uiScale={kp * 0.85}
+                  crossFilter={app.crossFilter !== false}
+                  phone
+                  fitVisuals
+                  showFixedFilters={false}
+                  fixedWidth={page.width}
+                  chipStyle={
+                    pz
+                      ? { position: 'absolute', top: pz.footer.y - Math.round(14 * kp), right: pz.content.x, zIndex: 2, minHeight: 0, pointerEvents: 'auto' }
+                      : undefined
+                  }
+                  tileStyle={{ background: c.surface, border: `${Math.round(kp)}px solid ${c.border}`, borderRadius: Math.round(8 * kp), padding: Math.round(6 * kp), pointerEvents: 'auto' }}
+                />
+              </div>
+              {pz && tabs.length > 0 && <TabBar pages={tabs} current={root} c={c} k={kp} t={t} style={{ ...box(pz.footer), zIndex: 2 }} />}
+            </div>
+          </div>
+        </div>
+        <BurgerPanel app={app} page={page} open={burger} onClose={closeBurger} saved={savedChips} panel={panel} c={c} t={t} lang={lang} />
+      </div>
+    );
+  }
 
   return (
     <div
@@ -1025,7 +1449,7 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
               borderRadius: 8,
               border: `1px solid ${menu ? c.accent : c.border}`,
               background: menu ? c.accentSoft : c.surface,
-              color: menu ? c.accent : c.text,
+              color: menu ? c.accentStrong : c.text,
               cursor: 'pointer',
             }}
           >
@@ -1073,11 +1497,11 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
             >
               <span style={{ flex: 'none', font: `600 11px/16px ${FONT}`, letterSpacing: '0.04em', color: c.accent, whiteSpace: 'nowrap' }}>{current.group}</span>
               <span style={{ font: `500 13px/18px ${FONT}`, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>
-                {page.template && <b style={{ fontWeight: 700 }}>{page.template} </b>}
-                {pageName(page)}
+                {root.template && <b style={{ fontWeight: 700 }}>{root.template} </b>}
+                {pageName(root)}
               </span>
               <span aria-hidden style={{ flex: 'none', color: c.muted, font: `400 11px/16px ${FONT}` }}>
-                {at + 1}/{app.pages.length}
+                {at + 1}/{nav.length}
               </span>
             </button>
             {step(next, 'next')}
@@ -1110,7 +1534,7 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
             </button>
             {actions}
           </div>
-          {menu && <PageMenu groups={groups} page={page} c={c} narrow={narrow} maxHeight={Math.max(240, room - 24)} onClose={closeMenu} t={t} />}
+          {menu && <PageMenu groups={groups} page={root} c={c} narrow={narrow} maxHeight={Math.max(240, room - 24)} onClose={closeMenu} t={t} />}
         </div>
       </header>
 
@@ -1148,6 +1572,7 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
               c={c}
               k={scaled ? k : 1.25}
               loc={loc}
+              views={views.length ? <ViewSwitch views={views} page={page} c={c} k={scaled ? k * 0.9 : 1} t={t} /> : undefined}
               bar={
                 collapsed ? (
                   <FilterBar
@@ -1199,6 +1624,17 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
                 }
               />
             )}
+            {scaled && z?.chips && (
+              <SavedFilterChips
+                app={app}
+                active={activeSaved}
+                onApply={applySaved}
+                c={c}
+                k={k * 0.9}
+                t={t}
+                style={{ ...px(z.chips), padding: `0 ${m}px`, borderBottom: `1px solid ${c.border}`, background: c.surface, zIndex: 2 }}
+              />
+            )}
             {/* Kachelfläche; auf der Bühne über die ganze Seite und durchlässig für Klicks ins Panel */}
             <div
               style={
@@ -1207,6 +1643,9 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
                   : { gridColumn: oneCol ? '1' : '2', gridRow: narrow ? '3' : '2', padding: narrow ? 12 : '12px 24px 24px', minWidth: 0 }
               }
             >
+              {!scaled && (
+                <SavedFilterChips app={app} active={activeSaved} onApply={applySaved} c={c} k={1} t={t} style={{ flexWrap: 'wrap', whiteSpace: 'normal', marginBottom: 8 }} />
+              )}
               <DwgPage
                 key={pageId(page)}
                 page={stage}
@@ -1218,6 +1657,7 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
                 locale={app.locale}
                 colors={c}
                 uiScale={scaled ? k * 0.85 : 1}
+                crossFilter={app.crossFilter !== false}
                 fitVisuals
                 onTileNeed={scaled ? onTileNeed : undefined}
                 showFixedFilters={false}
@@ -1235,7 +1675,8 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
                 }
               />
             </div>
-            {foot && (
+            {scaled && z && tabs.length > 0 && <TabBar pages={tabs} current={root} c={c} k={k} t={t} style={{ ...px(z.footer), zIndex: 2 }} />}
+            {foot && !(tabs.length > 0 && scaled) && (
               <footer
                 style={
                   scaled && z
@@ -1257,6 +1698,7 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
             )}
           </div>
         </div>
+        {!scaled && tabs.length > 0 && <TabBar pages={tabs} current={root} c={c} k={1} t={t} style={{ minHeight: 56, position: 'sticky', bottom: 0, zIndex: 5 }} />}
       </div>
     </div>
   );

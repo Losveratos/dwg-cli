@@ -311,9 +311,12 @@ dabei neue SPEC- oder FIELD-Fehler, schreibt es nichts (Exit 1). Geprüft wird o
 
 `dwg app page` ruft denselben Aufbau-Test und zeigt bei ungültigen Specs diese Meldungen.
 
-Stand der Beispiel-Specs: ohne Fehler. Showcase: die Kartenzeile (2/12, 1566 × 134 px) liegt 1 px unter der
-Warnschwelle für die Höhe (135 px bei Full HD). Farben des App-Rahmens ohne Befund (Akzent #A84A22: weiße Schrift
-5,7:1, Akzent als Text auf dem Seitengrund #EDECE7 4,8:1).
+Stand der Beispiel-Specs: ohne Befund. Showcase: die Kartenzeile liegt seit 29.11.2026 über 5/24 (1566 × 172 px,
+Hauptkachel ab 5/24, 1566 × 704); über 2/12 waren es 134 px, 1 px unter der Mindesthöhe 135 px bei Full HD. Farben
+des App-Rahmens ohne Befund: Akzent #A84A22 (weiße Schrift 5,7:1, als Text auf dem Seitengrund #EDECE7 4,8:1);
+gefüllte Akzentflächen und Text in aktiven Zuständen (aktive Seite, gewählte Werte, Tabs) nehmen `accentStrong`
+#A14720 (weiß darauf 6,1:1, als Text auf der getönten Fläche über Kachel, Panel und Seitengrund mindestens 4,5:1).
+`dwg lint` prüft beide Paare.
 
 **`dwg mockup import`** liest `mockup-spec.json` (specVersion 3) und lässt den Konverter des Skills laufen; dwg übernimmt
 dessen Ergebnis je Kachel, statt die Zuordnung nachzubauen:
@@ -329,11 +332,26 @@ dessen Ergebnis je Kachel, statt die Zuordnung nachzubauen:
 | Sortierung nach Spalte (Modell) | `sortBy` je Kachel |
 | natives Visual, Text, Gantt, Deneb, Sprungziele | nicht abbildbar: Hinweis mit Seite, Titel und Text |
 | Warnungen des Mockup-Exports | Hinweis |
+| Handy-Format (ab 0.7.1: `canvas.base: 400`, `form: "phone"` bzw. `app.shell.resolution: "phone"`) | `resolution: "phone"`, Seiten 1080 × 1920, Rechtecke wie im Mockup (Raster mit Basisbreite 400) |
+| `app.shell.navigation: "tabs"`, `zones.footer.navPosition: "tabs"`, `zones.footer.nav` | `navigation: "tabs"` (im Handy Vorgabe), Seiten außerhalb von `nav` mit `tab: false` |
+| gespeicherte Filter (`app.shell.savedFilters`, `zones.chips.views`, „Feld = Wert, Wert“) | `savedFilters` mit `filters` je Spalte (Zahlen auf Zahlenspalten als Zahl) |
+| `app.shell.crossFilter: false` | `crossFilter: false` |
+| Ansichten (ab 0.8.0: `pages[].viewGroup`, `viewLabel`) | `viewGroup`, `viewLabel` |
+| Visual-Wechsel (ab 0.8.1: `visuals[].alternatives`) | `alternatives` (Rollen und Formatbereich je Fassung vom Konverter), `switchLabel` |
+| `customVisualProps` (P&L-Template, Ansicht, Kartenart), `chartKitchenProps` | über den Konverter im Formatbereich der Kachel |
+| `meta.target` `pbi` oder `wireframe` | Hinweis (dwg baut eine App) |
+
+Der Konverter des Skills kennt `navPosition: "tabs"` und `"burger"` noch nicht (Schema bis `header`, `footer`,
+`off`); dwg gibt ihm eine Kopie mit `footer` bzw. `off` und hängt die Fassungen des Visual-Wechsels als eigene Kacheln
+an (`<id>__alt1`), damit deren Rollen ebenfalls vom Konverter kommen. Beispiel fürs Handy:
+`mockup/test/beispiel/mockup-spec-handy.json`, erzeugt mit MockupKitchen 0.9.0 von
+`mockup/test/beispiel/handy-erzeugen.mjs` (Playwright, Vorlage „Handy · Übersicht“ auf dem Showcase-Modell, dazu zwei
+gespeicherte Filter, eine Ansicht und ein Visual-Wechsel); Browser-Test `app/test/phone.mjs`.
 
 Danach prüft der Import mit `checkSpec` (Layout-Vertrag) und zeigt die Lint-Zusammenfassung; weiter mit `dwg app page`
 und `dwg pbip pages` wie bei jeder Spec. Beispiel und Test: `mockup/test/beispiel/mockup-spec.json` (in MockupKitchen
 auf „ZlatyLev Showcase“ gebaut, zwei Seiten, Pixelraster an, Bild `mockup/docs/beispiel-mockup.png`),
-`mockup/test/unit.mjs` (13 Tests: Manifest, Lint, Import bis zum schemagültigen Bericht). Ohne Python überspringt der
+`mockup/test/unit.mjs` (21 Tests: Manifest, Lint, Import bis zum schemagültigen Bericht, Handy-Format). Ohne Python überspringt der
 Test den Import mit Meldung.
 
 ![Beispiel-Mockup in MockupKitchen (Rastermodus, Filter links)](../mockup/docs/beispiel-mockup.png)
