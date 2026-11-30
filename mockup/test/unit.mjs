@@ -13,7 +13,7 @@ import { verifyVendor, FILES } from "../build.mjs";
 import { lintSpec, shellPalette, formatFindings } from "../lib/lint.mjs";
 import { importMockup, daxRef } from "../lib/import.mjs";
 import { PG } from "../lib/shared.mjs";
-import { hasScalingComma, scalingCommas } from "../../templates/lib/formats.mjs";
+import { hasScalingComma, scalingCommas, scalingCommaWarning } from "../../templates/lib/formats.mjs";
 import { modelFormatWarnings } from "../../app/lib/check.mjs";
 import { addPages } from "../../pbip/lib/report.mjs";
 
@@ -88,21 +88,26 @@ test("lint: skalierende Kommas in formats (FORMAT_SCALING_COMMA), Showcase ohne 
     spec.pages = [page];
     const tile = page.tiles.find(t => t.id === "vorlage");
     tile.formats = { ...tile.formats, "[bubbleSize]": "#,##0.0,", "[bubbleShare]": "#,##0.0" };
-    const hits = lintSpec(spec, { palette }).findings.filter(f => f.code === "FORMAT_SCALING_COMMA");
-    assert.equal(hits.length, 1);
-    assert.equal(hits[0].level, "warn");
-    assert.equal(hits[0].tile, "vorlage");
-    assert.match(hits[0].text, /\[bubbleSize\].*ChartKitchen 1\.58 zeigt sie falsch \(81 statt 81,5\).*displayUnits.*formats gilt nur in der App/);
+    // ChartKitchen ab 1.60 zeigt skalierende Kommas richtig: kein Befund mit dem eingebundenen Stand
+    assert.equal(lintSpec(spec, { palette }).findings.filter(f => f.code === "FORMAT_SCALING_COMMA").length, 0);
+    // mit einem älteren Stand bleibt die Warnung aus Welle 2
+    const old = scalingCommaWarning("#,##0.0,", "chartkitchen", "formats", { versions: { chartkitchen: "1.58.0.0" } });
+    assert.match(old, /ChartKitchen 1\.58 zeigt sie falsch \(81 statt 81,5\).*displayUnits.*formats gilt nur in der App/);
+    assert.equal(scalingCommaWarning("#,##0.0,", "chartkitchen", "formats", { versions: { chartkitchen: "1.60.0.0" } }), null);
+    assert.match(scalingCommaWarning("#,##0.0,", "pnl", "model", { versions: { pnl: "1.10.0.0" } }), /P&L Statement 1\.10 wertet Formatstrings nicht aus/);
 });
 
 test("check --model: skalierende Kommas im Formatstring gebundener Measures als Hinweis", () => {
     const model = { tables: new Map([["Markt", { columns: new Map(), measures: new Set(["Volumen", "Anteil"]),
         formats: new Map([["Volumen", "#,##0.0,"], ["Anteil", "0.0 %"]]), dynamicFormats: new Set() }]]), measureHome: new Map(), relationships: [] };
     const roles = { kind: { category: "Grouping", actual: "Measure", bubbleSize: "Measure" } };
-    const tile = { id: "k", visual: "chartkitchen", bindings: { category: "'Markt'[Land]", actual: "'Markt'[Anteil]", bubbleSize: "'Markt'[Volumen]" } };
-    const w = modelFormatWarnings(tile, model, roles);
+    const ck = { id: "k", visual: "chartkitchen", bindings: { category: "'Markt'[Land]", actual: "'Markt'[Anteil]", bubbleSize: "'Markt'[Volumen]" } };
+    // ChartKitchen ab 1.60 teilt selbst: kein Hinweis
+    assert.deepEqual(modelFormatWarnings(ck, model, roles), []);
+    const tile = { id: "p", visual: "pnl", bindings: { ac: "'Markt'[Volumen]", pl: "'Markt'[Anteil]" } };
+    const w = modelFormatWarnings(tile, model, { kind: { ac: "Measure", pl: "Measure" } });
     assert.equal(w.length, 1, w.join("\n"));
-    assert.match(w[0], /^Rolle bubbleSize, 'Markt'\[Volumen\]: Formatstring „#,##0\.0,“ hat skalierende Kommas\./);
+    assert.match(w[0], /^Rolle ac, 'Markt'\[Volumen\]: Formatstring „#,##0\.0,“ hat skalierende Kommas\./);
     assert.doesNotMatch(w[0], /formats gilt nur in der App/);
 });
 

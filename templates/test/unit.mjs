@@ -258,7 +258,10 @@ ok("Kachel: Sortierspalte und Anzeigenamen wie in der Showcase-Kachel C03", () =
     assert.deepEqual(problems, []);
     assert.deepEqual(tile.bindings, sc.bindings);
     assert.deepEqual(tile.sortBy, sc.sortBy);
-    assert.deepEqual(tile.displayNames, sc.displayNames);
+    // Die Showcase ist englisch (lang: en) mit eigenen Anzeigenamen, auch je Spalte; tile add benennt die Rollen nach
+    // dem Measure im Modell. Gleich sein müssen die Rollen, die einen Namen bekommen.
+    assert.deepEqual(Object.keys(tile.displayNames).sort(), Object.keys(sc.displayNames).filter(k => /^\[\w+\]$/.test(k)).sort());
+    assert.deepEqual(tile.displayNames["[actual]"], "Umsatz AC");
 });
 
 // 6 · Kommandozeile
@@ -326,7 +329,7 @@ ok("tile add ohne --model: Pflichtrollen müssen angegeben sein, Ersatzrollen z�
     assert.equal(t.bindings.levels, undefined);
     assert.equal(t.bindings.account, "'Konto'[KontoID]");
 });
-const NO_AC = /P&L 1\.8\.4 zeichnet ohne AC nichts; AC binden, bis der Berichtsmonat wählbar ist/;
+const NO_AC = /P&L 1\.10 zeichnet ohne Rolle AC nichts; AC binden \(ein leeres AC-Measure genügt/;
 ok("ohne AC: T02E besteht tile add und lint mit Warnung, check und pbip pages (schemagültig), T01A bricht ab", () => {
     const f = path.join(tmp, "ohne-ac.json");
     // ohne Modell: nur Ebenen, PY und FC
@@ -348,7 +351,7 @@ ok("ohne AC: T02E besteht tile add und lint mit Warnung, check und pbip pages (s
     assert.match(noAc[0].text, NO_AC);
     r = run("check", "--spec", f, "--model", MODEL_DIR);
     assert.equal(r.status, 0, r.stdout + r.stderr);
-    assert.match(r.stdout, /0 Probleme/);
+    assert.match(r.stdout, /0 Fehler/);
     // Power-BI-Seite in einer Kopie von „DWG GuV.Report“ (Visuals eingetragen) ohne deren Seiten, am Showcase-Modell
     const rep = path.join(tmp, "OhneAc.Report");
     fs.cpSync(path.join(ROOT, "examples", "DWG GuV.Report"), rep, { recursive: true });
@@ -370,7 +373,7 @@ ok("ohne AC: T02E besteht tile add und lint mit Warnung, check und pbip pages (s
     assert.equal(r.status, 1, r.stdout);
     assert.match(r.stdout, /Pflichtrolle ac/);
     assert.equal(fs.readFileSync(f, "utf8"), before);
-    // mit Modell bindet tile add AC bei T02F weiter (P&L 1.8.4 zeichnet ohne AC noch nichts)
+    // mit Modell bindet tile add AC bei T02F weiter (P&L verlangt die Rolle AC weiter)
     const page = () => ({ name: "x", tiles: [] });
     let t = buildTile({ spec: { resolution: "fullhd", pages: [page()] }, page: page(),
         template: findTemplate(cat, "T02F"), model, measure: "Umsatz", given: { levels: ["'Kunde'[Kanal]", "'Kunde'[Kunde]"] } });

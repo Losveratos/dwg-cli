@@ -161,7 +161,7 @@
       ],
       "group": "Budapest BI Forum",
       "description": "The custom visual takes AC, PL and PY in its own data roles and draws both variances (ΔPL and ΔPY) with the IBCS notation built in. Free, not Microsoft-certified: no PDF or PowerPoint export and no subscriptions in the Service.",
-      "background": "#F4F4F1",
+      "background": "#EDECE7",
       "filters": [
         {
           "column": "'dim-datum'[Period Status]",
@@ -472,7 +472,7 @@
       ],
       "group": "Budapest BI Forum",
       "description": "The group statement, actual against prior year and plan over the same ten months. Revenue grew 12.8 percent, but EBITDA came in 5.6 percent below plan. The row comments mark the one-off effects: semiconductor spot buys, ocean freight, runaway cloud cost.",
-      "background": "#F4F4F1",
+      "background": "#EDECE7",
       "filters": [
         {
           "column": "'dim-konten'[Statement]",
@@ -589,7 +589,7 @@
       ],
       "group": "Budapest BI Forum",
       "description": "Where the plan gap sits. Left: revenue against plan per company, so the two companies below plan stand out. Right: the same revenue month by month against prior year. Both tiles use sign-aware measures, because the sign convention lives in the account dimension and only the statement visual applies it on its own.",
-      "background": "#F4F4F1",
+      "background": "#EDECE7",
       "filters": [
         {
           "column": "'dim-datum'[Period Status]",

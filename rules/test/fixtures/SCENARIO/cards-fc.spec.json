@@ -1,0 +1,88 @@
+{
+  "name": "Notation Testfall",
+  "specVersion": 2,
+  "notation": {
+    "entity": "Muster AG",
+    "waive": [
+      {
+        "rule": "SCENARIO",
+        "page": "Umsatz",
+        "tile": "karten-waive",
+        "reason": "FC ist der Hauptwert der Seite"
+      }
+    ]
+  },
+  "pages": [
+    {
+      "width": 1920,
+      "height": 1080,
+      "name": "Umsatz",
+      "tiles": [
+        {
+          "id": "karten",
+          "visual": "chartkitchen",
+          "rect": [
+            24,
+            24,
+            924,
+            500
+          ],
+          "bindings": {
+            "category": "'Produkt'[Sorte]",
+            "actual": "'Fakten'[Umsatz FC]",
+            "previousYear": "'Fakten'[Umsatz PY]"
+          },
+          "objects": {
+            "chart": {
+              "orientation": "cards"
+            }
+          }
+        },
+        {
+          "id": "anzeigename",
+          "visual": "chartkitchen",
+          "rect": [
+            972,
+            24,
+            924,
+            500
+          ],
+          "bindings": {
+            "category": "'Kalender'[Monatsname]",
+            "actual": "'Fakten'[Umsatz FC]"
+          },
+          "sortBy": {
+            "'Kalender'[Monatsname]": "'Kalender'[Monat]"
+          },
+          "displayNames": {
+            "[actual]": "Umsatz AC&FC"
+          },
+          "objects": {
+            "chart": {
+              "orientation": "columns"
+            }
+          }
+        },
+        {
+          "id": "karten-waive",
+          "visual": "chartkitchen",
+          "rect": [
+            24,
+            544,
+            924,
+            500
+          ],
+          "bindings": {
+            "category": "'Produkt'[Sorte]",
+            "actual": "'Fakten'[Umsatz PL]"
+          },
+          "objects": {
+            "chart": {
+              "orientation": "cards"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

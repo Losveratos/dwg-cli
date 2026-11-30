@@ -1,0 +1,50 @@
+{
+  "name": "Notation Testfall",
+  "specVersion": 2,
+  "notation": {
+    "entity": "Muster AG"
+  },
+  "pages": [
+    {
+      "width": 1920,
+      "height": 1080,
+      "name": "Regionen",
+      "tiles": [
+        {
+          "id": "regionen",
+          "visual": "chartkitchen",
+          "rect": [
+            24,
+            24,
+            924,
+            500
+          ],
+          "bindings": {
+            "category": "'Kunde'[Region]",
+            "plan": "'Fakten'[Umsatz AC]",
+            "previousYear": "'Fakten'[Umsatz PY]"
+          },
+          "sortBy": {
+            "'Kunde'[Region]": {
+              "measure": "plan",
+              "desc": true
+            }
+          },
+          "displayNames": {
+            "[plan]": "Umsatz AC",
+            "[previousYear]": "Umsatz PY"
+          },
+          "formats": {
+            "[plan]": "#,##0 \"EUR\""
+          },
+          "objects": {
+            "chart": {
+              "orientation": "bars",
+              "comparisonMode": "py"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

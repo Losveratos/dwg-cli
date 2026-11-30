@@ -1,0 +1,170 @@
+{
+  "name": "Notation Testfall",
+  "specVersion": 2,
+  "notation": {
+    "entity": "Muster AG"
+  },
+  "pages": [
+    {
+      "width": 1920,
+      "height": 1080,
+      "name": "Umsatz",
+      "tiles": [
+        {
+          "id": "vs",
+          "visual": "chartkitchen",
+          "rect": [
+            24,
+            24,
+            924,
+            500
+          ],
+          "bindings": {
+            "category": "'Kalender'[Monatsname]",
+            "actual": "'Fakten'[Umsatz AC vs PL]"
+          },
+          "sortBy": {
+            "'Kalender'[Monatsname]": "'Kalender'[Monat]"
+          },
+          "objects": {
+            "chart": {
+              "orientation": "columns"
+            }
+          }
+        },
+        {
+          "id": "minus",
+          "visual": "chartkitchen",
+          "rect": [
+            972,
+            24,
+            924,
+            500
+          ],
+          "bindings": {
+            "category": "'Kalender'[Monatsname]",
+            "actual": "'Fakten'[Umsatz PL-AC]"
+          },
+          "sortBy": {
+            "'Kalender'[Monatsname]": "'Kalender'[Monat]"
+          },
+          "objects": {
+            "chart": {
+              "orientation": "columns"
+            }
+          }
+        },
+        {
+          "id": "slash",
+          "visual": "chartkitchen",
+          "rect": [
+            24,
+            544,
+            924,
+            500
+          ],
+          "bindings": {
+            "category": "'Kalender'[Monatsname]",
+            "actual": "'Fakten'[Umsatz AC/PL]"
+          },
+          "sortBy": {
+            "'Kalender'[Monatsname]": "'Kalender'[Monat]"
+          },
+          "objects": {
+            "chart": {
+              "orientation": "columns"
+            }
+          }
+        },
+        {
+          "id": "zu",
+          "visual": "chartkitchen",
+          "rect": [
+            972,
+            544,
+            924,
+            500
+          ],
+          "bindings": {
+            "category": "'Kalender'[Monatsname]",
+            "actual": "'Fakten'[Umsatz AC zu PY]"
+          },
+          "sortBy": {
+            "'Kalender'[Monatsname]": "'Kalender'[Monat]"
+          },
+          "objects": {
+            "chart": {
+              "orientation": "columns"
+            }
+          }
+        },
+        {
+          "id": "ggue",
+          "visual": "chartkitchen",
+          "rect": [
+            24,
+            1064,
+            924,
+            500
+          ],
+          "bindings": {
+            "category": "'Kalender'[Monatsname]",
+            "actual": "'Fakten'[Umsatz AC ggü PL]"
+          },
+          "sortBy": {
+            "'Kalender'[Monatsname]": "'Kalender'[Monat]"
+          },
+          "objects": {
+            "chart": {
+              "orientation": "columns"
+            }
+          }
+        },
+        {
+          "id": "prozent",
+          "visual": "chartkitchen",
+          "rect": [
+            972,
+            1064,
+            924,
+            500
+          ],
+          "bindings": {
+            "category": "'Kalender'[Monatsname]",
+            "actual": "'Fakten'[Erreichung AC % PL]"
+          },
+          "sortBy": {
+            "'Kalender'[Monatsname]": "'Kalender'[Monat]"
+          },
+          "objects": {
+            "chart": {
+              "orientation": "columns"
+            }
+          }
+        },
+        {
+          "id": "abw",
+          "visual": "chartkitchen",
+          "rect": [
+            24,
+            1584,
+            924,
+            500
+          ],
+          "bindings": {
+            "category": "'Kalender'[Monatsname]",
+            "actual": "'Fakten'[Umsatz Abw. PL]"
+          },
+          "sortBy": {
+            "'Kalender'[Monatsname]": "'Kalender'[Monat]"
+          },
+          "objects": {
+            "chart": {
+              "orientation": "columns"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

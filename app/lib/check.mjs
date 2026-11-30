@@ -1,8 +1,11 @@
 // dwg check: eine App-Spec ohne Rayfin-App und ohne Bericht prüfen.
 // Struktur (specProblems), Rollen und Bindungen je Kachel (daxQuery wie in generateAppPages), mit Modell auch die Felder.
-// Hinweise (kein Exit 1): feste Zeitfilter (Jahr, Monat, Datum) in pages[].filters und tiles[].filters, die still in
+// Warnungen (Exit 1 nur mit --strict): feste Zeitfilter (Jahr, Monat, Datum) in pages[].filters und tiles[].filters, die still in
 // jeder Abfrage stehen; mit --app fremde Schriften in der Rayfin-App (Links zu Schrift-Diensten); mit Modell
 // skalierende Kommas im Formatstring gebundener Measures (`#,##0.0,`, die Visuals zeigen sie falsch).
+// Alle Meldungen sind Befunde wie bei dwg lint und den Notationsregeln (docs/notation.md, 3.1):
+// { level, code, page, tile, text, hint, patch, rule } mit den Codes SPEC, FIELD, TIME_FILTER, FONT und FORMAT.
+// Die Regeln selbst (--notation, --fix, waive) führt rules/lib/engine.mjs.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -13,9 +16,12 @@ import { scalingCommaWarning } from "../../templates/lib/formats.mjs";
 
 const DIST = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../visuals/dist");
 
+/** Befund im gemeinsamen Format; Meldungen von check haben keinen Patch und keinen Regelbezug */
+export const finding = (level, code, page, tile, text, hint = null) => ({ level, code, page: page ?? null, tile: tile ?? null, text, hint, patch: null, rule: null });
+
 const TIME_TABLE = /^(calendar|calender|kalender|date|dates|datum|zeit|time|periode|period)$/i;
 /** Art eines Zeitfilters nach dem Spaltennamen (deutsche Komposita wie „Geschäftsjahr“ zählen mit), sonst null */
-function timeKind(table, name, dataType) {
+export function timeKind(table, name, dataType) {
     const n = name.toLowerCase();
     if (/(^|[^a-z])(year|fy)([^a-z]|$)|jahr/.test(n)) { return "Jahreswert"; }
     if (/(^|[^a-z])(quarter|qtr)([^a-z]|$)|quartal/.test(n)) { return "Quartalswert"; }
@@ -27,16 +33,19 @@ function timeKind(table, name, dataType) {
 }
 
 const shortValues = values => (values.length > 4 ? `${values.slice(0, 3).map(v => JSON.stringify(v)).join(", ")} … (${values.length} Werte)` : values.map(v => JSON.stringify(v)).join(", "));
+const pageLabel = (page, pi) => (typeof page?.name === "string" && page.name ? `Seite „${page.name}“` : `Seite ${pi + 1}`);
+const pageName = page => (typeof page?.name === "string" && page.name ? page.name : null);
+const tileId = tile => (typeof tile?.id === "string" && tile.id ? tile.id : null);
 
 /**
  * Feste Zeitfilter: gelten immer, stehen still in jeder .dax-Abfrage und lassen sich in der App nicht ändern (dort nur
- * als Chip im Seitenkopf sichtbar). Für einen wählbaren Zeitraum: Slicer mit Vorgabe.
+ * als Chip im Seitenkopf sichtbar). Für einen wählbaren Zeitraum: Slicer mit Vorgabe. Befunde mit Code TIME_FILTER.
  */
-export function fixedTimeFilterWarnings(spec, model = null) {
+export function timeFilterFindings(spec, model = null) {
     const out = [];
     const slicerCols = new Set((Array.isArray(spec?.slicers) ? spec.slicers : []).map(s => s?.column).filter(c => typeof c === "string")
         .map(c => { try { const r = parseRef(c); return `${r.table}|${r.name}`.toLowerCase(); } catch { return c; } }));
-    const look = (filters, at) => {
+    const look = (filters, at, page, tile) => {
         if (!Array.isArray(filters)) { return; }
         for (const f of filters) {
             if (!f || typeof f.column !== "string" || !Array.isArray(f.values) || !f.values.length) { continue; }
@@ -49,54 +58,79 @@ export function fixedTimeFilterWarnings(spec, model = null) {
             const kind = timeKind(ref.table, ref.name, dataType);
             if (!kind) { continue; }
             const head = `${at}, Filter ${f.column} = ${shortValues(f.values)}: fester ${kind}`;
+            let text;
             if (slicerCols.has(`${ref.table}|${ref.name}`.toLowerCase())) {
-                out.push(`${head}, die Spalte ist auch Slicer. Beide gelten zusammen (Schnittmenge), der Slicer kann den festen Wert nicht verlassen. ` +
-                    `Festen Filter streichen und den Wert als default des Slicers setzen.`);
+                text = `${head}, die Spalte ist auch Slicer. Beide gelten zusammen (Schnittmenge), der Slicer kann den festen Wert nicht verlassen. ` +
+                    `Festen Filter streichen und den Wert als default des Slicers setzen.`;
             } else {
                 const label = kind === "Jahreswert" ? "Jahr" : kind === "Monatswert" ? "Monat" : kind === "Quartalswert" ? "Quartal" : ref.name;
-                out.push(`${head}. Er steht still in jeder Abfrage, in der App nur als Chip im Seitenkopf. Soll der Zeitraum wählbar sein: ` +
+                text = `${head}. Er steht still in jeder Abfrage, in der App nur als Chip im Seitenkopf. Soll der Zeitraum wählbar sein: ` +
                     `Slicer mit Vorgabe, slicers: [{ "column": "${f.column}", "label": "${label}", "default": [${f.values.map(v => JSON.stringify(v)).join(", ")}]` +
-                    `${f.values.length > 1 ? ', "multi": true' : ""} }].`);
+                    `${f.values.length > 1 ? ', "multi": true' : ""} }].`;
             }
+            out.push(finding("warn", "TIME_FILTER", page, tile, text));
         }
     };
     for (const [pi, page] of (Array.isArray(spec?.pages) ? spec.pages : []).entries()) {
         if (!page || typeof page !== "object") { continue; }
-        const at = typeof page.name === "string" && page.name ? `Seite „${page.name}“` : `Seite ${pi + 1}`;
-        look(page.filters, at);
-        for (const t of Array.isArray(page.tiles) ? page.tiles : []) { if (t && typeof t === "object") { look(t.filters, `${at}, Kachel ${t.id}`); } }
+        const at = pageLabel(page, pi);
+        look(page.filters, at, pageName(page), null);
+        for (const t of Array.isArray(page.tiles) ? page.tiles : []) { if (t && typeof t === "object") { look(t.filters, `${at}, Kachel ${t.id}`, pageName(page), tileId(t)); } }
     }
     return out;
 }
 
-/** Fremde Schriften in einer Rayfin-App als Hinweise (dwg app page liefert die Schriften lokal mit) */
-export function fontWarnings(appDir) {
-    return foreignFonts(appDir).map(h => `App ${h.file}:${h.line}: Schrift von einem fremden Server (${h.text}). ` +
+/** wie timeFilterFindings, nur die Sätze */
+export const fixedTimeFilterWarnings = (spec, model = null) => timeFilterFindings(spec, model).map(f => f.text);
+
+/** Fremde Schriften in einer Rayfin-App als Warnungen (dwg app page liefert die Schriften lokal mit), Code FONT */
+export function fontFindings(appDir) {
+    return foreignFonts(appDir).map(h => finding("warn", "FONT", null, null, `App ${h.file}:${h.line}: Schrift von einem fremden Server (${h.text}). ` +
         "Jeder Aufruf schickt die IP der Nutzer an den Dienst. `dwg app page` liefert Geist und JetBrains Mono lokal mit und entfernt die Links aus index.html; " +
-        "andere Stellen von Hand auf lokale Dateien umstellen.");
+        "andere Stellen von Hand auf lokale Dateien umstellen."));
 }
 
-/** @returns {{ pages: number, tiles: number, problems: string[], warnings: string[] }} schreibt nichts */
-export async function checkSpecFile(spec, { modelDir } = {}) {
+/** wie fontFindings, nur die Sätze */
+export const fontWarnings = appDir => fontFindings(appDir).map(f => f.text);
+
+/**
+ * Seite und Kachel einer Meldung aus specProblems: deren Sätze beginnen mit „Seite „Name““ bzw. „Seite n“ und
+ * optional „, Kachel id“. Verglichen wird mit den Seiten der Spec, nicht mit einem Muster.
+ */
+function locate(spec, text) {
+    const next = (s, at) => s.startsWith(at) && (s[at.length] === "," || s[at.length] === ":");
+    let best = { page: null, tile: null, len: -1 };
+    for (const [pi, page] of (Array.isArray(spec?.pages) ? spec.pages : []).entries()) {
+        const at = pageLabel(page, pi);
+        if (!next(text, at) || at.length <= best.len) { continue; }
+        best = { page: pageName(page), tile: null, len: at.length };
+        for (const [ti, t] of (Array.isArray(page?.tiles) ? page.tiles : []).entries()) {
+            if (next(text, `${at}, Kachel ${tileId(t) ?? ti + 1}`)) { best.tile = tileId(t); break; }
+        }
+    }
+    return best;
+}
+
+/** @returns {Promise<{ pages: number, tiles: number, findings: object[] }>} schreibt nichts */
+export async function checkSpecFile(spec, { modelDir, model: given } = {}) {
     if (!fs.existsSync(path.join(DIST, "dwg-visuals.js"))) { throw new Error("visuals/dist fehlt: erst `node dwg.mjs visuals build`."); }
     const { daxQuery, ROLES } = await import(pathToFileURL(path.join(DIST, "dwg-visuals.js")).href);
-    const model = modelDir ? readModel(modelDir) : null;
-    const problems = specProblems(spec);
-    const warnings = [];
+    const model = given ?? (modelDir ? readModel(modelDir) : null);
+    const findings = specProblems(spec).map(text => { const at = locate(spec, text); return finding("error", "SPEC", at.page, at.tile, text); });
     const pages = Array.isArray(spec?.pages) ? spec.pages.filter(p => p && typeof p === "object") : [];
     let tiles = 0;
 
     for (const [pi, page] of pages.entries()) {
-        const at = typeof page.name === "string" && page.name ? `Seite „${page.name}“` : `Seite ${pi + 1}`;
+        const at = pageLabel(page, pi), pname = pageName(page);
         const pageFiltersOk = !filterProblems(page.filters, at).length;
         if (model && pageFiltersOk) {
             for (const f of page.filters ?? []) {
-                try { resolveField(model, f.column, "Grouping"); } catch (e) { problems.push(`${at}, Filter: ${e.message}`); }
+                try { resolveField(model, f.column, "Grouping"); } catch (e) { findings.push(finding("error", "FIELD", pname, null, `${at}, Filter: ${e.message}`)); }
             }
         }
         for (const tile of Array.isArray(page.tiles) ? page.tiles : []) {
             tiles++;
-            // Strukturfehler stehen schon in problems; hier nur Kacheln prüfen, die daxQuery nicht an einem TypeError scheitern lassen
+            // Strukturfehler stehen schon in findings; hier nur Kacheln prüfen, die daxQuery nicht an einem TypeError scheitern lassen
             const roles = ROLES[tile?.visual];
             if (!tile || !roles || !tile.bindings || typeof tile.bindings !== "object" || Array.isArray(tile.bindings)) { continue; }
             const tat = `${at}, Kachel ${tile.id}`;
@@ -105,10 +139,10 @@ export async function checkSpecFile(spec, { modelDir } = {}) {
                 daxQuery(tile.visual, tile.bindings, {
                     filters: [...(page.filters ?? []), ...(tile.filters ?? [])], sortBy: tile.sortBy, showItemsWithNoData: tile.showItemsWithNoData,
                 });
-            } catch (e) { problems.push(`${tat}: ${e.message}`); continue; }
+            } catch (e) { findings.push(finding("error", "SPEC", pname, tileId(tile), `${tat}: ${e.message}`)); continue; }
             if (model) {
-                problems.push(...checkFields(tile, model, roles).map(m => `${at}, ${m}`));
-                warnings.push(...modelFormatWarnings(tile, model, roles).map(w => `${tat}, ${w}`));
+                findings.push(...checkFields(tile, model, roles).map(m => finding("error", "FIELD", pname, tileId(tile), `${at}, ${m}`)));
+                findings.push(...modelFormatWarnings(tile, model, roles).map(w => finding("warn", "FORMAT", pname, tileId(tile), `${tat}, ${w}`)));
             }
         }
     }
@@ -116,11 +150,11 @@ export async function checkSpecFile(spec, { modelDir } = {}) {
     if (model) {
         for (const s of slicers) {
             for (const ref of [s?.column, s?.sortBy].filter(r => typeof r === "string")) {
-                try { resolveField(model, ref, "Grouping"); } catch (e) { problems.push(`Slicer „${s.label}“: ${e.message}`); }
+                try { resolveField(model, ref, "Grouping"); } catch (e) { findings.push(finding("error", "FIELD", null, null, `Slicer „${s.label}“: ${e.message}`)); }
             }
         }
     }
-    return { pages: pages.length, tiles, problems, warnings: [...fixedTimeFilterWarnings(spec, model), ...warnings] };
+    return { pages: pages.length, tiles, findings: [...findings, ...timeFilterFindings(spec, model)] };
 }
 
 /** Formatstrings der gebundenen Measures im Modell mit skalierenden Kommas (`#,##0.0,`): das Visual zeigt sie falsch */
@@ -138,8 +172,30 @@ export function modelFormatWarnings(tile, model, roles) {
     return out;
 }
 
-export function formatCheck(r) {
-    const counts = [r.pages != null && `${r.pages} Seiten, ${r.tiles} Kacheln`, `${r.problems.length} Probleme`, `${r.warnings.length} Hinweise`]
-        .filter(Boolean).join(", ");
-    return [...r.problems.map(p => `  ${p}`), ...r.warnings.map(w => `  Hinweis: ${w}`), counts].join("\n");
+/** Zählung ohne Befunde mit Ausnahme (waived), die zählen extra */
+export function countFindings(findings) {
+    const c = { error: 0, warn: 0, info: 0, waived: 0 };
+    for (const f of findings) { if (f.waived) { c.waived++; } else { c[f.level] = (c[f.level] ?? 0) + 1; } }
+    return c;
+}
+
+const LEVEL = { error: "Fehler", warn: "Warnung", info: "Hinweis" };
+
+/** Textausgabe: je Befund Stufe, Code und Satz, darunter der Hinweis; am Ende die Zählung */
+export function formatCheck(r, { notes = [] } = {}) {
+    const counts = r.counts ?? countFindings(r.findings);
+    const lines = [];
+    for (const f of r.findings) {
+        const waived = f.waived ? ` (Ausnahme: ${f.waived})` : "";
+        lines.push(`  ${LEVEL[f.level] ?? f.level} ${f.code}${waived}: ${f.text}`);
+        if (f.hint) { lines.push(`      → ${f.hint}`); }
+    }
+    if (r.fix) {
+        lines.push(`--fix: ${r.fix.applied.length} Patches angewendet${r.fix.rounds > 1 ? ` in ${r.fix.rounds} Runden` : ""}${r.fix.written ? `, ${r.fix.written} geschrieben` : ""}, ${r.fix.skipped.length} übersprungen`);
+        for (const s of r.fix.skipped) { lines.push(`  übersprungen ${s.code}${s.page ? `, Seite „${s.page}“` : ""}${s.tile ? `, Kachel ${s.tile}` : ""}: ${s.reason}`); }
+    }
+    for (const n of notes) { lines.push(n); }
+    lines.push([r.pages != null && `${r.pages} Seiten, ${r.tiles} Kacheln`, `${counts.error} Fehler`, `${counts.warn} Warnungen`, `${counts.info} Hinweise`,
+        counts.waived ? `${counts.waived} mit Ausnahme` : null].filter(Boolean).join(", "));
+    return lines.join("\n");
 }

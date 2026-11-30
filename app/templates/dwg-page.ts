@@ -27,13 +27,19 @@ export interface DwgTileSpec {
   /** feste Filter nur dieser Kachel (wie Visual-Filter in Power BI), zusätzlich zu den Seitenfiltern */
   filters?: DaxFilter[];
   objects?: VisualObjects;
-  sortBy?: Record<string, string>;
+  /** Sortierspalte je gruppierender Spalte oder `{ measure, desc }` (ORDER BY über ein Measure) */
+  sortBy?: Record<string, string | { measure: string; desc?: boolean }>;
   showItemsWithNoData?: boolean;
   displayNames?: Record<string, string>;
   /** Formatstring je Ergebnisspalte, z. B. { "[actual]": "0.0 %" } (nur App; Power BI nimmt den Formatstring des Measures) */
   formats?: Record<string, string>;
   /** Live-Optionen (nur App): einklappbares Panel neben dem Visual, jede Wahl setzt Formatbereich-Objekte ohne neue Abfrage */
   options?: DwgTileOption[];
+  /**
+   * Skalengruppe der Notation (`dwg app page` mit specVersion 2 oder notation-Block, docs/notation.md 4.2):
+   * Kacheln einer Seite mit gleichem `group` sollen denselben Maßstab zeigen; null = keine Gruppe. Nur App.
+   */
+  scale?: { group: string | null; unit: string | null; dir: 'v' | 'h' | null };
 }
 
 /** Eine Live-Option: Knöpfe, jede Wahl überschreibt Teile von `objects` (Reihenfolge der Optionen = Reihenfolge des Mischens) */
@@ -246,10 +252,10 @@ export function fixedFilterChips(page: DwgPageSpec, lang: DwgLang = 'de', locale
   const add = (f: DaxFilter, tile: DwgTileSpec | null) => {
     const column = normColumn(f.column);
     const type = f.type ?? columnType(page.columnTypes, f.column);
-    const key = `${column}|${f.values.map((v) => valueKey(filterValue(v, type), type)).join('|')}`;
+    const key = `${column}|${f.label ?? ''}|${f.values.map((v) => valueKey(filterValue(v, type), type)).join('|')}`;
     const parts = splitColumn(column);
     const chip = chips.get(key) ?? {
-      label: parts ? parts[1] : column,
+      label: f.label?.trim() || (parts ? parts[1] : column),
       values: fixedValuesText(f.values.map((v) => filterValue(v, type)), lang, locale),
       column,
       tiles: [],

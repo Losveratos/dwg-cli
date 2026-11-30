@@ -1,0 +1,16 @@
+[
+  {
+    "level": "warn",
+    "code": "DEMO_FLAG",
+    "page": "dwg Spike",
+    "tile": "umsatz",
+    "patch": [
+      {
+        "op": "replace",
+        "path": "/pages/0/tiles/1/objects/chart/demoFlag",
+        "value": false
+      }
+    ],
+    "waived": "Vorführung"
+  }
+]

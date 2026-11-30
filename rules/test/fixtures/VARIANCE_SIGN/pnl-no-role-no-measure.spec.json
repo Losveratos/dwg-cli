@@ -1,0 +1,64 @@
+{
+  "name": "Regeltest",
+  "specVersion": 2,
+  "notation": {
+    "entity": "Muster AG"
+  },
+  "pages": [
+    {
+      "name": "dwg Spike",
+      "width": 1920,
+      "height": 1700,
+      "background": "#F4F4F1",
+      "filters": [
+        {
+          "column": "'Calender'[Year]",
+          "values": [
+            2026
+          ]
+        }
+      ],
+      "tiles": [
+        {
+          "id": "guv",
+          "visual": "pnl",
+          "rect": [
+            24,
+            862,
+            1872,
+            814
+          ],
+          "showItemsWithNoData": true,
+          "bindings": {
+            "levels": [
+              "'dim-konten'[L1]",
+              "'dim-konten'[L2]",
+              "'dim-konten'[L3]"
+            ],
+            "account": "'dim-konten'[AccountID]",
+            "accountName": "'dim-konten'[Name]",
+            "sortOrder": "'dim-konten'[SortOrder]",
+            "rowType": "'dim-konten'[RowType]",
+            "formulaDef": "'dim-konten'[FormulaDef]",
+            "signConvention": "'dim-konten'[SignConvention]",
+            "displayInvert": "'dim-konten'[DisplayInvert]",
+            "ac": "'fact-guv'[GuV AC]",
+            "py": "'fact-guv'[GuV PY]",
+            "pl": "'fact-guv'[GuV PL]",
+            "fcFy": "'fact-guv'[GuV FC FY]",
+            "plFy": "'fact-guv'[GuV PL FY]"
+          },
+          "objects": {
+            "titleBlock": {
+              "measureLine": "GuV in EUR",
+              "periodLine": "2026"
+            },
+            "style": {
+              "fontPreset": "fullhd"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

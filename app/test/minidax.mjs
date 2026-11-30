@@ -250,7 +250,12 @@ export function createEngine(model) {
         const groups = [], treatas = [], measures = [];
         for (let i = 0; i < args.length; i++) {
             const a = args[i];
-            if (a.startsWith('"')) { measures.push([literal(a), args[++i]]); continue; }
+            if (a.startsWith('"')) {
+                // IGNORE(<Measure>): Spalte ohne Einfluss auf die Zeilenmenge (BLANK-Zeilen werden nur nach den übrigen Measures entfernt)
+                const name = literal(a), expr = args[++i], ig = /^\s*IGNORE\(([\s\S]*)\)\s*$/.exec(expr);
+                measures.push(ig ? [name, ig[1], true] : [name, expr]);
+                continue;
+            }
             const c = call(a);
             if (c?.name === "TREATAS") {
                 const vals = splitTop(c.args[0].trim().replace(/^\{|\}$/g, "")).map(literal);
@@ -276,7 +281,8 @@ export function createEngine(model) {
         const out = [];
         for (const { key, rows: rs } of buckets.values()) {
             const vals = measures.map(([, e]) => evaluate(e, rs));
-            if (measures.length && vals.every(v => v == null)) { continue; }   // wie SUMMARIZECOLUMNS
+            const counted = vals.filter((v, i) => !measures[i][2]);
+            if (counted.length && counted.every(v => v == null)) { continue; }   // wie SUMMARIZECOLUMNS
             out.push([...key, ...vals]);
         }
         return {
@@ -340,10 +346,18 @@ export function createEngine(model) {
                 throw new Error(`Mini-DAX: ${c?.name ?? "Ausdruck"} nicht unterstützt`);
             }
             if (m[2]) {
-                const keys = splitTop(m[2]).map(parseRef).map(r => result.groups.findIndex(g => g.table === r.table && g.col === r.col));
-                if (keys.some(i => i < 0)) { throw new Error("Mini-DAX: ORDER BY auf eine Spalte, die nicht gruppiert ist"); }
+                // <Spalte> oder <[Measure-Spalte]> mit ASC/DESC
+                const keys = splitTop(m[2]).map(item => {
+                    const [, expr, dir] = /^([\s\S]+?)(?:\s+(ASC|DESC))?\s*$/i.exec(item.trim());
+                    const bareName = /^\[((?:[^\]]|\]\])+)\]$/.exec(expr.trim());
+                    const i = bareName
+                        ? result.columns.findIndex(c => c.name === `[${bareName[1]}]`)
+                        : (r => result.groups.findIndex(g => g.table === r.table && g.col === r.col))(parseRef(expr));
+                    if (i < 0) { throw new Error(`Mini-DAX: ORDER BY auf "${expr.trim()}", das nicht im Ergebnis steht`); }
+                    return { i, sign: /^desc$/i.test(dir ?? "") ? -1 : 1 };
+                });
                 const cmp = (a, b) => (a == null ? -1 : b == null ? 1 : typeof a === "number" ? a - b : String(a).localeCompare(String(b)));
-                result.rows.sort((a, b) => { for (const i of keys) { const d = cmp(a[i], b[i]); if (d) { return d; } } return 0; });
+                result.rows.sort((a, b) => { for (const { i, sign } of keys) { const d = cmp(a[i], b[i]); if (d) { return sign * d; } } return 0; });
             }
             return { columns: result.columns, rows: result.rows };
         },

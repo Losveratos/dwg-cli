@@ -1,0 +1,10 @@
+[
+  {
+    "level": "warn",
+    "code": "TIME_VERTICAL",
+    "page": "Test",
+    "tile": "monate",
+    "patch": null,
+    "waived": null
+  }
+]

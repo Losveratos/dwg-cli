@@ -106,6 +106,37 @@ test("Kacheln mit denselben Rechtecken wie in der App, Lauf ist wiederholbar", (
     assert.equal(readJson(path.join(dir, "definition", "pages", "pages.json")).pageOrder.length, before);
 });
 
+test("sortBy nach Measure: ChartKitchen mit gebundener Rolle schreibt query.sortDefinition, sonst Hinweis", () => {
+    const spec = structuredClone(SPEC);
+    spec.pages[0].tiles[0].sortBy = { "'Calender'[Month Name Short]": { measure: "actual", desc: true } };
+    const d = reportCopy();
+    const { created: c, warnings } = addPages(d, spec);
+    const vis = pageVisuals(d, c[0].id).filter(v => v.visual.query?.sortDefinition);
+    assert.equal(vis.length, 1, "nur die Kachel mit Measure-Sortierung");
+    const sd = vis[0].visual.query.sortDefinition;
+    assert.equal(sd.sort.length, 1);
+    assert.equal(sd.sort[0].direction, "Descending");
+    const bound = vis[0].visual.query.queryState.Y?.projections?.[0]?.field ?? Object.values(vis[0].visual.query.queryState).flatMap(r => r.projections).map(p => p.field).find(f => f.Measure);
+    assert.deepEqual(sd.sort[0].field, bound, "sortiert nach dem Measure der Rolle");
+    assert.ok(!warnings.some(w => /sortBy nach Measure/.test(w)), warnings.join(" | "));
+    const r = spawnSync(process.execPath, [path.join(HERE, "validate.mjs"), d], { encoding: "utf8" });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    // aufsteigend
+    const asc = structuredClone(spec);
+    asc.pages[0].tiles[0].sortBy = { "'Calender'[Month Name Short]": { measure: "actual" } };
+    const da = reportCopy();
+    const ca = addPages(da, asc).created;
+    assert.equal(pageVisuals(da, ca[0].id).find(v => v.visual.query?.sortDefinition).visual.query.sortDefinition.sort[0].direction, "Ascending");
+    // nicht gebundenes Measure: Hinweis auf chart.sortMode, keine sortDefinition
+    const free = structuredClone(spec);
+    free.pages[0].tiles[0].sortBy = { "'Calender'[Month Name Short]": { measure: "'Sales Demo'[PL]", desc: true } };
+    const df = reportCopy();
+    const rf = addPages(df, free);
+    assert.ok(rf.warnings.some(w => /Kachel monat: sortBy nach Measure .*gilt nur in der App.*chart\.sortMode \(Brücken und Balken ohne Stapel\)/.test(w)), rf.warnings.join(" | "));
+    assert.ok(!rf.warnings.some(w => /sortByImpact/.test(w)));
+    assert.ok(!pageVisuals(df, rf.created[0].id).some(v => v.visual.query?.sortDefinition));
+});
+
 test("Layout-Vertrag wird auch für Power BI geprüft", () => {
     const bad = structuredClone(SPEC);
     bad.pages[0].tiles[0].rect = [100, 20, 1600, 500];
@@ -180,6 +211,21 @@ test("Datum in Slicer-Startwert und Kachelfilter: datetime'…' wie Desktop, Wer
     assert.equal(filterLit("2026-03-01T10:30:00.000", "dateTime").Literal.Value, "datetime'2026-03-01T10:30:00'");
     assert.equal(filterLit(2026, undefined).Literal.Value, "2026L");
     assert.throws(() => filterLit(2.5, "int64"), /keine ganze Zahl/);
+});
+
+test("Filter-label wird Anzeigename der Filterkarte, Kacheln mit Schatten wie in der App", () => {
+    const spec = structuredClone(SPEC);
+    spec.pages[0].tiles[0].filters = [{ column: "'fact-guv'[Datum]", label: "Date", values: ["2026-03-01"] }];
+    spec.pages[0].tiles[1].filters = [{ column: "'fact-guv'[Datum]", values: ["2026-03-01"] }];
+    const d4 = reportCopy();
+    const { created: c4 } = addPages(d4, spec);
+    const tiles = pageVisuals(d4, c4[0].id).filter(v => v.filterConfig?.filters?.some(f => f.field.Column?.Property === "Datum"));
+    assert.deepEqual(tiles.map(v => v.filterConfig.filters[0].displayName).sort(), ["Date", undefined]);
+    const shadow = tiles[0].visual.visualContainerObjects.dropShadow[0].properties;
+    assert.equal(shadow.show.expr.Literal.Value, "true");
+    assert.equal(shadow.transparency.expr.Literal.Value, `${TILE_FRAME.shadow.transparency}D`);
+    const r = spawnSync(process.execPath, [path.join(HERE, "validate.mjs"), d4], { encoding: "utf8" });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
 });
 
 test("Ergebnis gilt gegen die offiziellen PBIR-Schemas", () => {

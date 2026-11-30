@@ -141,7 +141,7 @@ node dwg.mjs check --spec quickstart/app-spec.json --model "$M"   # structure, r
 node dwg.mjs pbip new --out quickstart/Quickstart.Report --name Quickstart --model "$M" \
   --template "examples/showcase/ZlatyLev Showcase.Report"
 node dwg.mjs pbip register --report quickstart/Quickstart.Report \
-  --pbiviz visuals/pbiviz/chartKitchenByDatenWG.1.58.0.0.pbiviz --pbiviz visuals/pbiviz/pnlByDatenWG.1.8.4.0.pbiviz
+  --pbiviz visuals/pbiviz/chartKitchenByDatenWG.1.60.0.0.pbiviz --pbiviz visuals/pbiviz/pnlByDatenWG.1.10.0.0.pbiviz
 node dwg.mjs pbip pages --report quickstart/Quickstart.Report --spec quickstart/app-spec.json
 node dwg.mjs validate quickstart/Quickstart.Report
 
@@ -166,7 +166,7 @@ node dwg.mjs lint --spec quickstart/app-spec.json
 node dwg.mjs pbip new --out quickstart/Quickstart.Report --name Quickstart --model $M `
   --template "examples/showcase/ZlatyLev Showcase.Report"
 node dwg.mjs pbip register --report quickstart/Quickstart.Report `
-  --pbiviz visuals/pbiviz/chartKitchenByDatenWG.1.58.0.0.pbiviz --pbiviz visuals/pbiviz/pnlByDatenWG.1.8.4.0.pbiviz
+  --pbiviz visuals/pbiviz/chartKitchenByDatenWG.1.60.0.0.pbiviz --pbiviz visuals/pbiviz/pnlByDatenWG.1.10.0.0.pbiviz
 node dwg.mjs pbip pages --report quickstart/Quickstart.Report --spec quickstart/app-spec.json
 node dwg.mjs validate quickstart/Quickstart.Report
 
@@ -191,7 +191,7 @@ clear (several measure families, a structure axis), it stops and lists candidate
 | `pbip new`, `pbip register`, `pbip pages` | create a PBIP report, register the `.pbiviz`, write the pages |
 | `validate [<X.Report>]` | validate a report against the PBIR schemas |
 | `lint --spec … [--strict] [--json]` | pixel grid and accessibility |
-| `check --spec … [--model …] [--app …] [--json] [--strict]` | check a spec without an app or a report: structure, filters, roles and bindings per tile, with `--model` also the fields; exit 1 on problems. Hints: fixed year, month or date filters (a slicer with a default is usually better), with `--app` fonts loaded from third-party servers |
+| `check --spec … [--model …] [--report …] [--app …] [--notation] [--data …] [--json] [--strict] [--fix] [--only CODE,…]` | check a spec without an app or a report: structure (`SPEC`), roles and bindings per tile, with `--model` also the fields (`FIELD`); warnings for fixed year, month or date filters (`TIME_FILTER`, a slicer with a default is usually better) and, with `--app`, fonts loaded from third-party servers (`FONT`). `--notation` adds the notation rules (specs with `specVersion` 2 or a `notation` block; `--report`/`--app` for rules on the report and the app code, also without `--spec`), `--fix` applies their patches and writes the spec once. Findings with `code`, `page`, `tile`, `patch`; exit 0 without errors (`--strict`: without warnings), 1 on findings, 2 on call or read errors |
 | `mockup build`, `mockup import --in … --out …` | MockupKitchen building blocks and import |
 
 Run `node dwg.mjs` for the full help.
@@ -215,7 +215,7 @@ Measures must be model measures for Power BI; free DAX expressions work in the a
 | Folder | |
 | --- | --- |
 | `dwg.mjs`, `install.mjs` | CLI entry and installer |
-| `visuals/` | adapter `@dwg/visuals` (original ChartKitchen and P&L code outside Power BI, `daxQuery()`), committed `dist/` incl. `templates.json`, matching `.pbiviz` in `visuals/pbiviz/` (currently ChartKitchen 1.58.0.0 and P&L Statement 1.8.4.0, 47 templates) |
+| `visuals/` | adapter `@dwg/visuals` (original ChartKitchen and P&L code outside Power BI, `daxQuery()`), committed `dist/` incl. `templates.json`, matching `.pbiviz` in `visuals/pbiviz/` (currently ChartKitchen 1.60.0.0 and P&L Statement 1.10.0.0, 47 templates) |
 | `templates/` | template catalog, field suggestions, `tile add` |
 | `app/` | Fabric App generator and templates (`DwgPage`, `DwgShell`, `DwgVisual`), browser harness, Mini-DAX |
 | `pbip/` | PBIP/PBIR generator, schema validation with the PBIR schemas in `pbip/schemas/` (from microsoft/json-schemas, MIT), parity test (Power BI vs. app) |

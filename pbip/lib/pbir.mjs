@@ -82,8 +82,9 @@ export function objects(spec = {}) {
     return out;
 }
 
+/** Feld im Format von queryState und Filtern; Bericht-Measures (reportExtensions.json) mit `Schema: "extension"` */
 export function fieldExpr(f) {
-    return { [f.node]: { Expression: { SourceRef: { Entity: f.table } }, Property: f.name } };
+    return { [f.node]: { Expression: { SourceRef: f.schema ? { Schema: f.schema, Entity: f.table } : { Entity: f.table } }, Property: f.name } };
 }
 
 /**
@@ -112,9 +113,10 @@ export function queryState(roles, { showAll = false, displayNames = {}, drillRol
 }
 
 /** Kategorischer Filter „Spalte in (Werte)“, wie ihn der Filterbereich anlegt */
-export function categoricalFilter(col, values) {
+export function categoricalFilter(col, values, label) {
     return {
         name: newName(),
+        ...(label ? { displayName: label } : {}),
         field: fieldExpr(col),
         type: "Categorical",
         filter: {
@@ -134,13 +136,20 @@ export function categoricalFilter(col, values) {
 }
 
 /**
- * Kachelrahmen wie in der App (DwgPage: 8 px Innenabstand, 1 px Rand #E1DFD6, Radius 9, weiße Fläche). Ohne diese
- * Angaben gilt der Innenabstand des Themes (Fluent2: 16/14/16/16 px), die Visuals bekämen in Power BI eine kleinere
- * Fläche als in der App: KPI-Karten 104 statt 116 px hoch, dann fällt die zweite Δ-Zeile weg.
+ * Kachelrahmen wie in der App (DwgShell: 8 px Innenabstand, 1 px Rand #D9D6CC, Radius 9, weiße Fläche, dezenter
+ * Schatten wie TILE_SHADOW dort). Ohne diese Angaben gilt der Innenabstand des Themes (Fluent2: 16/14/16/16 px), die
+ * Visuals bekämen in Power BI eine kleinere Fläche als in der App: KPI-Karten 104 statt 116 px hoch, dann fällt die
+ * zweite Δ-Zeile weg. Der Schatten liegt außen und ändert die Fläche nicht.
  */
-export const TILE_FRAME = { padding: 8, border: "#E1DFD6", radius: 9, background: "#FFFFFF" };
+export const TILE_FRAME = {
+    padding: 8, border: "#D9D6CC", radius: 9, background: "#FFFFFF",
+    shadow: { color: "#1F2328", transparency: 90, distance: 1, blur: 6, angle: 90 },
+};
 
-export function visualContainer({ name, rect, z, tabOrder, visualType, state, objs, title, subtitle, filters }) {
+/** Seitengrund der App (DwgShell, hell) und Vorschlag für `pages[].background`: warmes, leicht graues Off-White */
+export const PAGE_BACKGROUND = "#EDECE7";
+
+export function visualContainer({ name, rect, z, tabOrder, visualType, state, objs, title, subtitle, filters, sortDefinition }) {
     const [x, y, width, height] = rect;
     const f = TILE_FRAME;
     // Containertitel nicht sichtbar, wie in der App (dort nur aria-label): sichtbare Titel stehen im Visual selbst
@@ -150,7 +159,11 @@ export function visualContainer({ name, rect, z, tabOrder, visualType, state, ob
         padding: [{ properties: { top: lit(f.padding), bottom: lit(f.padding), left: lit(f.padding), right: lit(f.padding) } }],
         border: [{ properties: { show: lit(true), color: { solid: { color: lit(f.border) } }, width: lit(1), radius: lit(f.radius) } }],
         background: [{ properties: { show: lit(true), color: { solid: { color: lit(f.background) } }, transparency: lit(0) } }],
-        dropShadow: [{ properties: { show: lit(false) } }],
+        dropShadow: [{ properties: {
+            show: lit(true), color: { solid: { color: lit(f.shadow.color) } }, position: lit("Outer"), preset: lit("Custom"),
+            transparency: lit(f.shadow.transparency), shadowDistance: lit(f.shadow.distance), shadowBlur: lit(f.shadow.blur),
+            shadowSpread: lit(0), angle: lit(f.shadow.angle),
+        } }],
     };
     if (subtitle) { container.subTitle = [{ properties: { show: lit(false), text: lit(subtitle) } }]; }
     const visual = {
@@ -159,7 +172,7 @@ export function visualContainer({ name, rect, z, tabOrder, visualType, state, ob
         position: { x, y, z, width, height, tabOrder },
         visual: {
             visualType,
-            query: { queryState: state },
+            query: { ...(sortDefinition ? { sortDefinition } : {}), queryState: state },
             objects: objs,
             visualContainerObjects: container,
             drillFilterOtherVisuals: true,
@@ -208,7 +221,7 @@ export function notBlankFilter(col) {
 const solid = color => ({ solid: { color: lit(color) } });
 
 /** Rahmen und Fläche wie die Slicer im Demo-Report (ruhig, ohne Schatten) */
-function quietContainer(border = "#E1DFD6") {
+function quietContainer(border = TILE_FRAME.border) {
     return {
         title: [{ properties: { show: lit(false) } }],
         background: [{ properties: { show: lit(true), color: solid("#FFFFFF"), transparency: lit(0) } }],

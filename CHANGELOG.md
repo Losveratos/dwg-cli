@@ -2,6 +2,75 @@
 
 ## Unreleased
 
+- **Shared scale per unit in Power BI (notation package 2.5b, 29.11.2026).** `dwg scale snapshot --spec <file>
+  [--report <X.Report>]` renders the tiles of every scale group in the parity harness the way Power BI hands them to
+  the visual (throwaway report from the spec, container viewport, start context from slicer defaults, page and tile
+  filters), measures them (K3) and runs the solver loop up to four measurements, injecting through the new roles
+  `scaleMax`/`scaleVarMax` (K1) like Power BI. It writes `<spec>.scale.json` with a factor per tile on the group's
+  reference value R (largest single value of the value roles in the group's queries) and the remaining findings (case
+  5/6). `dwg pbip pages` picks the file up next to a notation spec (`--scale`, `--no-scale`), writes one report measure
+  per tile and role to `definition/reportExtensions.json` (`IF ( NOT ISBLANK ( <first value measure> ), f * R )`, R via
+  `ALLSELECTED` over all category and sort columns of the group, so the scale follows slicers) and binds it with
+  `Schema: "extension"`; `fixedMin` stays a static object. Stale snapshots (tile fingerprint changed) are not bound.
+  `dwg validate` checks report measures against the vendored reportExtension 1.0.0 schema and the model. The parity
+  harness is shared (`pbip/lib/jobs.mjs`, `pbip/lib/harness.mjs`), recomputes scale report measures and checks equal px
+  per unit (finding 5). Example spec: "Negative Werte" equal after two measurements, the other groups equal on the
+  base axis but with case 6 from the visuals. The solver no longer injects `fixedVarMax` into a P&L tile whose variance
+  is magnified (path `reduced`): its phantom labels shrank the whole group to a third. Path and lens are compared per
+  visual. Not yet checked in Power BI Desktop. Tests: `pbip/test/scale.mjs`, `pbip/test/scale-run.mjs`.
+- **Page-wide scale in the app (notation package 2.5a, 29.11.2026).** Tiles of a scale group (`tiles[].scale` from
+  `applyNotation`, only for notation specs) share one scale per unit at runtime: `app/templates/dwg-scale.ts`
+  (`ScaleCoordinator`) collects the scale marks (K3) after each render, measurement 1 is hidden (at most 1.5 s), then
+  `solveGroup` injects `fixedMax`/`fixedVarMax`/`fixedMin` and follows up to four measurements. Solutions are kept per
+  slicer context; a click selection freezes the scale and measures again if a tile drifts. ChartKitchen pads its domain
+  by 2 % per side, so the solver now works on unpadded values (`unpadded`). Problems that remain (lens jump, narrow
+  variance panel) are reported per tile (`data-dwg-scale-state`, console). Tests: `app/test/scale-coord.mjs`,
+  `app/test/scale-e2e.mjs` (example spec `specs/notation.json`, real visuals). After the review: a remembered solution
+  whose check fails is dropped and measured again, a changed display drops all remembered solutions of the group, the
+  follow-up has a deadline, every new click selection gets its own remeasurements (then a finding), padding follows
+  `data-kind`, the P&L waterfall view counts as base, the report measure DAX checks the relationship path and uses
+  only the top level of drill roles; the browser tests pin the expected findings per page.
+- **Showcase on ChartKitchen 1.60 and P&L 1.10 (29.11.2026).** The main tiles carry the new template switches from the
+  catalog (C02, C13, C14 to C16 `highlightTarget`, C18, C23, C24, C25; every P&L template `reportMonth`, the forecast
+  templates `minuend`; 11A `treeFill`). C14 highlights "Praha Premium 13°" with an ellipse around the variance, 11A
+  rings `ROI@2026`. `showcase-spec.mjs` checks highlight addresses (`row@period[@scenario]`, ChartKitchen categories)
+  and that P&L tiles in millions or thousands keep their own decimals. Report regenerated.
+- **Visuals: ChartKitchen 1.60.0.0 (from 1.58.0.0, includes 1.59) and P&L 1.10.0.0 (from 1.8.4.0, includes 1.9) (29.11.2026).**
+  Adapter, `.pbiviz` and example reports from Kitchen 9a6248f. New in the visuals: ellipse around single numbers
+  (`chart.highlightTarget`, addresses in `chart.highlight` and `columns.highlight` such as `ROI@2026`), reporting month
+  in P&L (`columns.reportMonth`), `columns.treeFill`, scale marks `<g data-icd="scale">` (K3), roles
+  `scaleMax`/`scaleVarMax` (K1) and `fixedMin` (K2) in both visuals. Follow-ups in dwg: the warning about scaling
+  commas (`FORMAT_SCALING_COMMA`, `dwg check` code `FORMAT`) only fires for ChartKitchen before 1.60 (1.60 divides
+  itself and takes the decimals from the format; P&L still ignores format strings); the P&L warning without AC no longer
+  says "until the reporting month is selectable". `tileAxes` reads `data-panel` (base = `main`, Δ = `abs` in
+  ChartKitchen, `delta`/`bridge` in P&L; marks with an axis break do not count); `solveGroup` pins a negative minimum
+  from measurement 1 as `fixedMin` instead of reporting case 6 "negative values", `scaleObjects` writes it.
+- **`dwg check` speaks findings; rule engine for the notation layer (package 2.2, `docs/notation.md` 3.1).** Every
+  message of `dwg check` is a finding like in `dwg lint` (`level`, `code`, `page`, `tile`, `text`, `hint`, plus `patch`,
+  `rule`, `waived`): codes `SPEC`, `FIELD`, `TIME_FILTER` and `FONT` (both warnings, so `--strict` fails on
+  them as before), same sentences as before. `--json` is now
+  `{ pages, tiles, findings, counts: { error, warn, info, waived } }` (was `problems`/`warnings`). New options
+  `--notation` (rules from `rules/lib/rules/<CODE>.mjs`, only for specs with `specVersion` 2 or a `notation` block),
+  `--report`, `--data`, `--fix` (applies all JSON patches, RFC 6902 in `rules/lib/patch.mjs`, writes the spec, checks
+  again), `--only CODE,…`; exceptions in `notation.waive` need a `reason`. Exit codes: 0 no errors (`--strict`: no
+  warnings either), 1 findings above the threshold, 2 call or read errors (was 1).
+  `--json` also carries `notes`. Unknown options and unknown `--only` codes exit 2. `--fix` runs up to ten rounds and
+  writes once, never when the patches create new `SPEC`/`FIELD` errors. Unused exceptions are reported as
+  `WAIVE_UNUSED`; crashed rules cannot be waived. A rule may declare `scope: ["report", "app"]`; files starting with
+  `_` in the rule folder are helpers.
+  Tests: `rules/test/engine.mjs` and the fixture runner `rules/test/run.mjs`, both in `npm test`.
+- **Showcase in English, calmer page background (27.11.2026).** `specs/showcase.json` gets `lang: "en"` (controls in
+  English, visuals in `en-US`), English page names, navigation groups, descriptions, chart titles, measure display
+  names and slicer labels; bound columns get English display names (`displayNames` per field, the model stays German).
+  Data values (beers, regions, channels, P&L accounts, month names) stay as in the model. New optional `label` on page
+  and tile filters: text of the fixed filter chip in the app and display name of the filter card in Power BI. Look:
+  the shell paints a warm light gray page background `#edece7` (was `#f4f4f1`), the filter panel sits on it like the
+  slicers in Power BI, tiles stay white with a stronger border `#d9d6cc` and a soft shadow; PBIP writes the same frame
+  (`TILE_FRAME` with drop shadow) and the showcase pages and theme use the same background. All apps built with the
+  shell get the new look; the example specs (GuV, Budapest, Spike) and the GuV example report use the same background.
+  Accent `#a84a22` instead of `#c25a2d` (WCAG AA: 4.8:1 as text on the page background, 5.7:1 for white on accent). The showcase report is regenerated (all pages new, English names). `showcase-e2e.mjs` reads
+  the navigation and the sort chip in the language of the spec.
+
 - **English apps, visual locale and live options per tile (27.11.2026, from the Budapest demo).** The spec gets
   `lang` (`de` default, `en`) for all controls of `DwgShell` and `DwgPage` (filter panel and bar, page menu, top bar,
   messages, `aria-label`s; one text table `uiText` in `dwg-page.ts`) and `locale` for the visuals: ChartKitchen and

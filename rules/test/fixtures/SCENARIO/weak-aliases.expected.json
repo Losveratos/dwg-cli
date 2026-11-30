@@ -1,0 +1,23 @@
+[
+  {
+    "level": "info",
+    "code": "SCENARIO",
+    "page": "Umsatz",
+    "tile": "bu",
+    "patch": null
+  },
+  {
+    "level": "info",
+    "code": "SCENARIO",
+    "page": "Umsatz",
+    "tile": "soll",
+    "patch": null
+  },
+  {
+    "level": "error",
+    "code": "SCENARIO",
+    "page": "Umsatz",
+    "tile": "bu-stark",
+    "patch": null
+  }
+]

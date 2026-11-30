@@ -78,6 +78,36 @@ test("daxQuery mit tabellenqualifizierten Measures", () => {
     assert.equal(q.bindings.category, "Calender[Month Name Short]");
 });
 
+test("daxQuery: sortBy nach Measure (Rolle, Referenz, auf- und absteigend)", () => {
+    const b = { category: "'Kalender'[Monat]", actual: "[Umsatz AC]", previousYear: "'S'[Umsatz PY]" };
+    const col = "'Kalender'[Monat]";
+    const desc = daxQuery("chartkitchen", b, { sortBy: { [col]: { measure: "actual", desc: true } } });
+    assert.match(desc.query, /ORDER BY \[actual\] DESC, 'Kalender'\[Monat\]$/);
+    assert.doesNotMatch(desc.query, /dwgSort/);
+    assert.match(daxQuery("chartkitchen", b, { sortBy: { [col]: { measure: "actual" } } }).query, /ORDER BY \[actual\], 'Kalender'\[Monat\]$/);
+    // Verweis auf ein gebundenes Measure → dessen Spalte
+    assert.match(daxQuery("chartkitchen", b, { sortBy: { [col]: { measure: "'S'[Umsatz PY]", desc: true } } }).query, /ORDER BY \[previousYear\] DESC,/);
+    // nicht gebundenes Measure → Zusatzspalte, Bindungen unverändert
+    const x = daxQuery("chartkitchen", b, { sortBy: { [col]: { measure: "[Marge]", desc: true } } });
+    assert.match(x.query, /"dwgSort1", IGNORE\(\[Marge\]\)/);
+    assert.match(x.query, /ORDER BY \[dwgSort1\] DESC, 'Kalender'\[Monat\]$/);
+    assert.deepEqual(x.bindings, daxQuery("chartkitchen", b).bindings);
+    // heutige Form unverändert
+    assert.match(daxQuery("chartkitchen", b, { sortBy: { [col]: "'Kalender'[MonatNr]" } }).query, /ORDER BY 'Kalender'\[MonatNr\]$/);
+    // Name der Zusatzspalte kollidiert nicht mit dem bloßen Namen einer Gruppenspalte
+    const clash = daxQuery("chartkitchen", { category: "'S'[dwgSort1]", actual: "[U]" }, { sortBy: { "'S'[dwgSort1]": { measure: "[Marge]" } } });
+    assert.match(clash.query, /"dwgSort1_", IGNORE\(\[Marge\]\)/);
+    // nur die innerste gruppierende Spalte darf nach einem Measure sortieren
+    const lv = { levels: ["'K'[L1]", "'K'[L2]"], ac: "[AC]" };
+    assert.match(daxQuery("pnl", lv, { sortBy: { "'K'[L2]": { measure: "ac", desc: true } } }).query, /ORDER BY 'K'\[L1\], \[ac\] DESC, 'K'\[L2\]$/);
+    assert.throws(() => daxQuery("pnl", lv, { sortBy: { "'K'[L1]": { measure: "ac" } } }), /nur für die innerste gruppierende Spalte \('K'\[L2\]\).*Visual-Optionen/);
+    assert.throws(() => daxQuery("chartkitchen", { ...b, series: "'S'[Ser]" }, { sortBy: { [col]: { measure: "actual" } } }), /innerste/);
+    // Fehler
+    assert.throws(() => daxQuery("chartkitchen", b, { sortBy: { [col]: { measure: "" } } }), /"measure" fehlt/);
+    assert.throws(() => daxQuery("chartkitchen", b, { sortBy: { [col]: { measure: "umsatz" } } }), /weder eine gebundene Measure-Rolle/);
+    assert.throws(() => daxQuery("chartkitchen", b, { sortBy: { [col]: { measure: "actual", desc: "ja" } } }), /"desc" muss true oder false sein/);
+});
+
 test("daxQuery P&L: levels als Liste, ADDMISSINGITEMS für Formelzeilen", () => {
     const q = daxQuery("pnl", {
         levels: ["'Konten'[Ebene 1]", "'Konten'[Ebene 2]"], rowType: "'Konten'[Zeilentyp]", ac: "[AC]",

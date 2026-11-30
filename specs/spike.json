@@ -6,7 +6,7 @@
       "name": "dwg Spike",
       "width": 1920,
       "height": 1700,
-      "background": "#F4F4F1",
+      "background": "#EDECE7",
       "filters": [
         { "column": "'Calender'[Year]", "values": [2026] }
       ],

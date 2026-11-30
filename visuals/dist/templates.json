@@ -1,7 +1,7 @@
 {
   "versions": {
-    "chartkitchen": "1.58.0.0",
-    "pnl": "1.8.4.0"
+    "chartkitchen": "1.60.0.0",
+    "pnl": "1.10.0.0"
   },
   "templates": [
     {
@@ -934,7 +934,8 @@
           "scatterArrows": false,
           "scatterPlay": false,
           "scatterTypeTitle": false,
-          "scatterScenarioTag": false
+          "scatterScenarioTag": false,
+          "scatterPathDeltaXColor": "emph"
         },
         "labels": {
           "roundedZero": "plain"
@@ -1052,10 +1053,13 @@
           "showRelativeVariance": false,
           "dualVariance": false,
           "waterfallStyle": false,
-          "panelTypeTitles": false
+          "panelTypeTitles": false,
+          "stackHighlightMarks": "arrowShare",
+          "restRowSort": "rank"
         },
         "labels": {
-          "roundedZero": "plain"
+          "roundedZero": "plain",
+          "restItalic": "all"
         }
       },
       "roles": [
@@ -1162,7 +1166,8 @@
           "panelTypeTitles": false
         },
         "labels": {
-          "roundedZero": "plain"
+          "roundedZero": "plain",
+          "restItalic": "all"
         }
       },
       "roles": [
@@ -1537,7 +1542,8 @@
           "tableSort": "dabs_desc",
           "gridLines": "none",
           "cumulative": false,
-          "topN": 0
+          "topN": 0,
+          "highlightTarget": "delta"
         },
         "labels": {
           "roundedZero": "plain"
@@ -1633,7 +1639,8 @@
           "tableSort": "drel_desc",
           "gridLines": "none",
           "cumulative": false,
-          "topN": 0
+          "topN": 0,
+          "highlightTarget": "deltaPct"
         },
         "labels": {
           "roundedZero": "plain"
@@ -1729,7 +1736,8 @@
           "tableSort": "ac_desc",
           "gridLines": "none",
           "cumulative": false,
-          "topN": 0
+          "topN": 0,
+          "highlightTarget": "value"
         },
         "labels": {
           "roundedZero": "plain"
@@ -2027,7 +2035,9 @@
           "scatterPath": "off",
           "scatterPlay": false,
           "scatterTypeTitle": false,
-          "scatterScenarioTag": false
+          "scatterScenarioTag": false,
+          "multiplesSharedAxes": "rowcol",
+          "scatterTotalLayer": "front"
         },
         "scale": {
           "xRefLine": "1"
@@ -2164,7 +2174,8 @@
           "scatterArrows": false,
           "scatterShapes": false,
           "scatterTypeTitle": false,
-          "scatterScenarioTag": false
+          "scatterScenarioTag": false,
+          "multiplesSharedAxes": "rowcol"
         },
         "scale": {
           "refLine": "0",
@@ -2379,7 +2390,8 @@
           "template": "C13",
           "templateApplied": "C13",
           "multiplesTotal": true,
-          "multiplesSameScale": true
+          "multiplesSameScale": true,
+          "varianceTagAt": "zero"
         },
         "labels": {
           "roundedZero": "plain"
@@ -2501,7 +2513,8 @@
           "sortBlock": "ytd",
           "keepBlockOrder": false,
           "blockKind": "ytd",
-          "leftBlockKind": "month"
+          "leftBlockKind": "month",
+          "reportMonth": "ac"
         },
         "numbers": {
           "decimals": 0,
@@ -2719,7 +2732,8 @@
           "sortBlock": "ytd",
           "keepBlockOrder": false,
           "blockKind": "ytd",
-          "leftBlockKind": "month"
+          "leftBlockKind": "month",
+          "reportMonth": "ac"
         },
         "numbers": {
           "decimals": 0,
@@ -2937,7 +2951,8 @@
           "sortBlock": "ytd",
           "keepBlockOrder": true,
           "blockKind": "ytd",
-          "leftBlockKind": "month"
+          "leftBlockKind": "month",
+          "reportMonth": "ac"
         },
         "numbers": {
           "decimals": 0,
@@ -3155,7 +3170,8 @@
           "sortBlock": "ytd",
           "keepBlockOrder": false,
           "blockKind": "ytd",
-          "leftBlockKind": "month"
+          "leftBlockKind": "month",
+          "reportMonth": "ac"
         },
         "numbers": {
           "decimals": 0,
@@ -3373,7 +3389,8 @@
           "sortBlock": "ytd",
           "keepBlockOrder": true,
           "blockKind": "ytd",
-          "leftBlockKind": "month"
+          "leftBlockKind": "month",
+          "reportMonth": "ac"
         },
         "numbers": {
           "decimals": 0,
@@ -3591,7 +3608,8 @@
           "sortBlock": "period",
           "keepBlockOrder": true,
           "blockKind": "ytd",
-          "leftBlockKind": "month"
+          "leftBlockKind": "month",
+          "reportMonth": "ac"
         },
         "numbers": {
           "decimals": 0,
@@ -3809,7 +3827,8 @@
           "sortBlock": "ytd",
           "keepBlockOrder": true,
           "blockKind": "ytd",
-          "leftBlockKind": "month"
+          "leftBlockKind": "month",
+          "reportMonth": "ac"
         },
         "numbers": {
           "decimals": 0,
@@ -4027,7 +4046,8 @@
           "sortBlock": "period",
           "keepBlockOrder": true,
           "blockKind": "ytd",
-          "leftBlockKind": "month"
+          "leftBlockKind": "month",
+          "reportMonth": "minuend"
         },
         "numbers": {
           "decimals": 0,
@@ -4245,7 +4265,8 @@
           "sortBlock": "ytd",
           "keepBlockOrder": true,
           "blockKind": "ytd",
-          "leftBlockKind": "month"
+          "leftBlockKind": "month",
+          "reportMonth": "minuend"
         },
         "numbers": {
           "decimals": 0,
@@ -4463,7 +4484,8 @@
           "sortBlock": "ytd",
           "keepBlockOrder": true,
           "blockKind": "ytd",
-          "leftBlockKind": "month"
+          "leftBlockKind": "month",
+          "reportMonth": "minuend"
         },
         "numbers": {
           "decimals": 0,
@@ -4681,7 +4703,8 @@
           "sortBlock": "ytd",
           "keepBlockOrder": false,
           "blockKind": "ytd",
-          "leftBlockKind": "month"
+          "leftBlockKind": "month",
+          "reportMonth": "minuend"
         },
         "numbers": {
           "decimals": 1,
@@ -4899,7 +4922,8 @@
           "sortBlock": "ytd",
           "keepBlockOrder": false,
           "blockKind": "ytd",
-          "leftBlockKind": "month"
+          "leftBlockKind": "month",
+          "reportMonth": "minuend"
         },
         "numbers": {
           "decimals": 2,
@@ -5117,7 +5141,8 @@
           "sortBlock": "ytd",
           "keepBlockOrder": false,
           "blockKind": "ytd",
-          "leftBlockKind": "month"
+          "leftBlockKind": "month",
+          "reportMonth": "minuend"
         },
         "numbers": {
           "decimals": 2,
@@ -5335,7 +5360,8 @@
           "sortBlock": "ytd",
           "keepBlockOrder": false,
           "blockKind": "ytd",
-          "leftBlockKind": "month"
+          "leftBlockKind": "month",
+          "reportMonth": "ac"
         },
         "numbers": {
           "decimals": 1,
@@ -5553,7 +5579,8 @@
           "sortBlock": "ytd",
           "keepBlockOrder": false,
           "blockKind": "ytd",
-          "leftBlockKind": "month"
+          "leftBlockKind": "month",
+          "reportMonth": "ac"
         },
         "numbers": {
           "decimals": 1,
@@ -5771,7 +5798,8 @@
           "sortBlock": "ytd",
           "keepBlockOrder": false,
           "blockKind": "ytd",
-          "leftBlockKind": "month"
+          "leftBlockKind": "month",
+          "reportMonth": "ac"
         },
         "numbers": {
           "decimals": 2,
@@ -5989,7 +6017,8 @@
           "sortBlock": "ytd",
           "keepBlockOrder": false,
           "blockKind": "ytd",
-          "leftBlockKind": "month"
+          "leftBlockKind": "month",
+          "reportMonth": "ac"
         },
         "numbers": {
           "decimals": 2,
@@ -6207,7 +6236,8 @@
           "sortBlock": "ytd",
           "keepBlockOrder": false,
           "blockKind": "ytd",
-          "leftBlockKind": "month"
+          "leftBlockKind": "month",
+          "reportMonth": "ac"
         },
         "numbers": {
           "decimals": 0,
@@ -6428,7 +6458,8 @@
           "sortBlock": "ytd",
           "keepBlockOrder": false,
           "blockKind": "ytd",
-          "leftBlockKind": "month"
+          "leftBlockKind": "month",
+          "reportMonth": "ac"
         },
         "numbers": {
           "decimals": 0,
@@ -6649,7 +6680,8 @@
           "sortBlock": "ytd",
           "keepBlockOrder": false,
           "blockKind": "ytd",
-          "leftBlockKind": "month"
+          "leftBlockKind": "month",
+          "reportMonth": "ac"
         },
         "numbers": {
           "decimals": 0,
@@ -6867,7 +6899,8 @@
           "sortBlock": "ytd",
           "keepBlockOrder": false,
           "blockKind": "fy",
-          "leftBlockKind": "month"
+          "leftBlockKind": "month",
+          "reportMonth": "ac"
         },
         "numbers": {
           "decimals": 0,
@@ -7106,7 +7139,8 @@
           "sortBlock": "ytd",
           "keepBlockOrder": false,
           "blockKind": "ytd",
-          "leftBlockKind": "month"
+          "leftBlockKind": "month",
+          "reportMonth": "ac"
         },
         "numbers": {
           "decimals": 0,
@@ -7302,7 +7336,8 @@
           "treeCard": "months",
           "treeStatus": false,
           "treeLevel": 0,
-          "treeAllLabels": true
+          "treeAllLabels": true,
+          "treeFill": true
         },
         "state": {
           "uiState": "{\"view\":\"tree\",\"treeV\":2}"

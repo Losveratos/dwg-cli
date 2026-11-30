@@ -1,0 +1,104 @@
+{
+  "name": "Notation Testfall",
+  "specVersion": 2,
+  "notation": {
+    "entity": "Muster AG",
+    "scaling": "m"
+  },
+  "pages": [
+    {
+      "width": 1920,
+      "height": 1080,
+      "name": "Kosten",
+      "tiles": [
+        {
+          "id": "umsatz",
+          "visual": "chartkitchen",
+          "rect": [
+            24,
+            24,
+            924,
+            500
+          ],
+          "bindings": {
+            "category": "'Kalender'[Monatsname]",
+            "actual": "'Fakten'[Umsatz AC]"
+          },
+          "sortBy": {
+            "'Kalender'[Monatsname]": "'Kalender'[Monat]"
+          },
+          "title": "Nettoumsatz",
+          "objects": {
+            "chart": {
+              "orientation": "columns"
+            },
+            "ibcsTitle": {
+              "kpi": "Umsatz je Monat",
+              "period": "2026"
+            },
+            "labels": {
+              "displayUnits": "none"
+            }
+          }
+        },
+        {
+          "id": "guv",
+          "visual": "pnl",
+          "rect": [
+            972,
+            24,
+            924,
+            500
+          ],
+          "bindings": {
+            "levels": [
+              "'Konto'[L1]",
+              "'Konto'[L2]"
+            ],
+            "ac": "'Fakten'[GuV AC]",
+            "py": "'Fakten'[GuV PY]"
+          },
+          "objects": {
+            "titleBlock": {
+              "unitLine": "Brauerei",
+              "measureLine": "GuV",
+              "periodLine": "2026"
+            },
+            "numbers": {
+              "scaling": "none"
+            }
+          }
+        },
+        {
+          "id": "gleich",
+          "visual": "chartkitchen",
+          "rect": [
+            24,
+            544,
+            924,
+            500
+          ],
+          "bindings": {
+            "category": "'Kalender'[Monatsname]",
+            "actual": "'Fakten'[DB AC]"
+          },
+          "sortBy": {
+            "'Kalender'[Monatsname]": "'Kalender'[Monat]"
+          },
+          "objects": {
+            "chart": {
+              "orientation": "columns"
+            },
+            "labels": {
+              "roundedZero": "plain",
+              "labelAc": "AC"
+            },
+            "colors": {
+              "actualColor": "#404040"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

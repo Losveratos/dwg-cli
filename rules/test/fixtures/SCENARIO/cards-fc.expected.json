@@ -1,0 +1,24 @@
+[
+  {
+    "level": "error",
+    "code": "SCENARIO",
+    "page": "Umsatz",
+    "tile": "karten",
+    "patch": null
+  },
+  {
+    "level": "error",
+    "code": "SCENARIO",
+    "page": "Umsatz",
+    "tile": "anzeigename",
+    "patch": null
+  },
+  {
+    "level": "error",
+    "code": "SCENARIO",
+    "page": "Umsatz",
+    "tile": "karten-waive",
+    "patch": null,
+    "waived": "FC ist der Hauptwert der Seite"
+  }
+]

@@ -1,0 +1,101 @@
+{
+  "name": "Notation Testfall",
+  "specVersion": 2,
+  "notation": {
+    "entity": "Muster AG"
+  },
+  "pages": [
+    {
+      "width": 1920,
+      "height": 1080,
+      "name": "Umsatz",
+      "tiles": [
+        {
+          "id": "delta",
+          "visual": "chartkitchen",
+          "rect": [
+            24,
+            24,
+            924,
+            500
+          ],
+          "bindings": {
+            "category": "'Kalender'[Monatsname]",
+            "actual": "'Fakten'[Umsatz Δ PL]"
+          },
+          "sortBy": {
+            "'Kalender'[Monatsname]": "'Kalender'[Monat]"
+          },
+          "objects": {
+            "chart": {
+              "orientation": "columns"
+            }
+          }
+        },
+        {
+          "id": "fy",
+          "visual": "chartkitchen",
+          "rect": [
+            972,
+            24,
+            924,
+            500
+          ],
+          "bindings": {
+            "category": "'Kalender'[Monatsname]",
+            "actual": "'Fakten'[Umsatz AC]",
+            "forecast": "'Fakten'[Umsatz FC FY]"
+          },
+          "sortBy": {
+            "'Kalender'[Monatsname]": "'Kalender'[Monat]"
+          },
+          "objects": {
+            "chart": {
+              "orientation": "columns"
+            }
+          }
+        },
+        {
+          "id": "guv",
+          "visual": "pnl",
+          "rect": [
+            24,
+            544,
+            924,
+            500
+          ],
+          "bindings": {
+            "levels": [
+              "'Konto'[L1]",
+              "'Konto'[L2]"
+            ],
+            "ac": "'Fakten'[GuV AC]",
+            "fcFy": "'Fakten'[GuV FC FY]",
+            "plFy": "'Fakten'[GuV PL FY]"
+          },
+          "objects": {}
+        },
+        {
+          "id": "guv-ohne-fy",
+          "visual": "pnl",
+          "rect": [
+            972,
+            544,
+            924,
+            500
+          ],
+          "bindings": {
+            "levels": [
+              "'Konto'[L1]",
+              "'Konto'[L2]"
+            ],
+            "ac": "'Fakten'[GuV AC]",
+            "plFy": "'Fakten'[GuV PL]",
+            "fc": "'Fakten'[GuV FC FY]"
+          },
+          "objects": {}
+        }
+      ]
+    }
+  ]
+}

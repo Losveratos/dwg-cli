@@ -1,0 +1,30 @@
+[
+  {
+    "level": "error",
+    "code": "SCENARIO",
+    "page": "Regionen",
+    "tile": "regionen",
+    "patch": [
+      {
+        "op": "move",
+        "from": "/pages/0/tiles/0/bindings/plan",
+        "path": "/pages/0/tiles/0/bindings/actual"
+      },
+      {
+        "op": "move",
+        "from": "/pages/0/tiles/0/displayNames/[plan]",
+        "path": "/pages/0/tiles/0/displayNames/[actual]"
+      },
+      {
+        "op": "move",
+        "from": "/pages/0/tiles/0/formats/[plan]",
+        "path": "/pages/0/tiles/0/formats/[actual]"
+      },
+      {
+        "op": "replace",
+        "path": "/pages/0/tiles/0/sortBy/'Kunde'[Region]/measure",
+        "value": "actual"
+      }
+    ]
+  }
+]

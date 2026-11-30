@@ -1,0 +1,16 @@
+[
+  {
+    "level": "warn",
+    "code": "TIME_VERTICAL",
+    "page": "Test",
+    "tile": "tage",
+    "patch": [
+      {
+        "op": "replace",
+        "path": "/pages/0/tiles/0/objects/chart/orientation",
+        "value": "columns"
+      }
+    ],
+    "waived": null
+  }
+]

@@ -1,0 +1,143 @@
+{
+  "name": "Notation Testfall",
+  "specVersion": 2,
+  "notation": {
+    "entity": "Muster AG"
+  },
+  "pages": [
+    {
+      "width": 1920,
+      "height": 1080,
+      "name": "Umsatz",
+      "tiles": [
+        {
+          "id": "monate",
+          "visual": "chartkitchen",
+          "rect": [
+            24,
+            24,
+            924,
+            500
+          ],
+          "bindings": {
+            "category": "'Kalender'[Monatsname]",
+            "actual": "'Fakten'[Umsatz AC]"
+          },
+          "sortBy": {
+            "'Kalender'[Monatsname]": "'Kalender'[Monat]"
+          },
+          "objects": {
+            "chart": {
+              "orientation": "columns"
+            }
+          }
+        },
+        {
+          "id": "dollar",
+          "visual": "chartkitchen",
+          "rect": [
+            972,
+            24,
+            924,
+            500
+          ],
+          "bindings": {
+            "category": "'Kalender'[Monatsname]",
+            "actual": "'Fakten'[Umsatz AC]"
+          },
+          "sortBy": {
+            "'Kalender'[Monatsname]": "'Kalender'[Monat]"
+          },
+          "formats": {
+            "[actual]": "$#,##0"
+          },
+          "objects": {
+            "chart": {
+              "orientation": "columns"
+            }
+          }
+        },
+        {
+          "id": "karten",
+          "visual": "chartkitchen",
+          "rect": [
+            24,
+            544,
+            924,
+            500
+          ],
+          "bindings": {
+            "category": "'Produkt'[Sorte]",
+            "actual": "'Fakten'[Umsatz AC]"
+          },
+          "objects": {
+            "chart": {
+              "orientation": "cards"
+            }
+          }
+        },
+        {
+          "id": "streu",
+          "visual": "chartkitchen",
+          "rect": [
+            972,
+            544,
+            924,
+            500
+          ],
+          "bindings": {
+            "category": "'Kunde'[Kunde]",
+            "actual": "'Fakten'[Umsatz AC]",
+            "xValue": "'Fakten'[Absatz hl AC]"
+          },
+          "objects": {
+            "chart": {
+              "orientation": "scatter"
+            }
+          }
+        },
+        {
+          "id": "guv",
+          "visual": "pnl",
+          "rect": [
+            24,
+            1064,
+            924,
+            500
+          ],
+          "bindings": {
+            "levels": [
+              "'Konto'[L1]",
+              "'Konto'[L2]"
+            ],
+            "ac": "'Fakten'[GuV AC]",
+            "py": "'Fakten'[GuV PY]"
+          },
+          "objects": {}
+        },
+        {
+          "id": "lupe",
+          "visual": "chartkitchen",
+          "rect": [
+            972,
+            1064,
+            924,
+            500
+          ],
+          "bindings": {
+            "category": "'Kunde'[Region]",
+            "actual": "'Fakten'[DB AC]"
+          },
+          "measure": {
+            "scaleGroup": false
+          },
+          "objects": {
+            "chart": {
+              "orientation": "bars"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

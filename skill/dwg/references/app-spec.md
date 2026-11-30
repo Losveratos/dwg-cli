@@ -11,8 +11,8 @@ Navigation `specs/showcase.json` (Abschnitt „App-Rahmen“ unten).
   "pages": [{
     "name": "Übersicht",
     "width": 1920, "height": 1080,
-    "background": "#F4F4F1",
-    "filters": [{ "column": "'Calender'[Year]", "values": [2026] }],
+    "background": "#EDECE7",
+    "filters": [{ "column": "'Calender'[Year]", "label": "Year", "values": [2026] }],
     "tiles": [{
       "id": "umsatz",
       "visual": "chartkitchen",
@@ -36,12 +36,13 @@ Navigation `specs/showcase.json` (Abschnitt „App-Rahmen“ unten).
 | Feld | Bedeutung |
 | --- | --- |
 | `pages[].width/height` | Seitengröße in Pixeln wie in Power BI; die App skaliert auf die Breite, unter 900 px stapelt sie |
-| `pages[].filters` | feste Seitenfilter (`TREATAS` in der App, Seitenfilter in Power BI). Die App zeigt feste Filter als nicht klickbare Chips im Seitenkopf. Für wählbare Zeiträume besser ein Slicer mit `default`; `dwg check` weist auf feste Jahres-, Monats- und Datumswerte hin |
+| `pages[].filters` | feste Seitenfilter (`TREATAS` in der App, Seitenfilter in Power BI). Die App zeigt feste Filter als nicht klickbare Chips im Seitenkopf. Für wählbare Zeiträume besser ein Slicer mit `default`; `dwg check` weist auf feste Jahres-, Monats- und Datumswerte hin. Optional `label`: Beschriftung im Chip und auf der Filterkarte in Power BI (Standard: Spaltenname, z. B. für englische Apps auf einem deutschen Modell) |
 | `tiles[].visual` | `chartkitchen` oder `pnl` |
 | `tiles[].rect` | `[x, y, Breite, Höhe]` in Seitenpixeln |
 | `tiles[].bindings` | Rolle → Feld. Spalten immer mit Tabelle: `'Tabelle'[Spalte]`. Kennzahlen: Modell-Measure `'Tabelle'[Measure]` (Pflicht für Power BI) oder ein DAX-Ausdruck (nur App) |
 | `tiles[].filters` | feste Filter nur dieser Kachel, zusätzlich zu den Seitenfiltern (App: TREATAS in dieser Abfrage, Chip im Seitenkopf mit „nur <Kachel>“; Power BI: Visual-Filter), z. B. nur die echten GuV-Blöcke einer Kontendimension |
 | `tiles[].sortBy` | Sortierspalte je gruppierender Spalte (App: ORDER BY; Power BI: muss im Modell als „Nach Spalte sortieren“ stehen) |
+| `tiles[].sortBy` mit Measure | `{ "'T'[Spalte]": { "measure": "actual", "desc": true } }`: ORDER BY über ein Measure, nur für die innerste (letzte) gruppierende Spalte (bei äußeren Ebenen, z. B. P&L `levels` oder ChartKitchen mit `series`, stattdessen die Visual-Optionen nutzen: `chart.sortMode`, `columns.sort`). `measure` ist eine gebundene Measure-Rolle (`actual`, ohne Klammern) oder ein Measure-Verweis (`[Umsatz AC]`, `'T'[Umsatz AC]`); ein nicht gebundenes Measure kommt als Zusatzspalte `IGNORE(…)` in die Abfrage und ändert die Zeilenmenge nicht. `desc` sortiert absteigend. Power BI: ChartKitchen mit gebundener Rolle bekommt eine `query.sortDefinition` (in Desktop noch nicht gegengeprüft); P&L und nicht gebundene Measures nur einen Hinweis, dort bestimmt `columns.sort` bzw. `chart.sortMode` die Reihenfolge |
 | `tiles[].showItemsWithNoData` | Elemente ohne Daten behalten (App: ADDMISSINGITEMS, mit Filtern in CALCULATETABLE, aufgefüllt wird nur innerhalb der Filter; Power BI: `showAll`), z. B. GuV-Formelzeilen |
 | `tiles[].displayNames` | Anzeigename je Ergebnisspalte; Measure-Spalten heißen im Ergebnis wie die Rolle, z. B. `[actual]` |
 | `tiles[].objects` | Formatbereich-Objekte des Visuals, Namen wie in `capabilities.json` bzw. PBIR `visual.json` |

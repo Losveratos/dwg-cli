@@ -1,0 +1,1068 @@
+{
+  "name": "Notationsschicht Vorführung",
+  "about": "Beispielspec der Notationsschicht und Abnahmespec für die seitenweite Skala: Hausbegriffe, Währung, Farben und Berichtseinheit stehen einmal im Block notation, die Skala je Einheit entsteht seitenweise aus den Kennzahlen der Kacheln. Fünf Seiten zeigen gemeinsame Skalen senkrecht und waagrecht, Kosten und Quoten, negative Werte und einen Begriff, den eine Seite überschreibt. Daten: synthetischer Brauerei-Datensatz (Modell ZlatyLev Showcase), Ist bis August 2026. Alle Zahlen sind Demodaten.",
+  "specVersion": 2,
+  "notation": {
+    "entity": "Muster Holding · Konzern",
+    "currency": "EUR",
+    "terms": {
+      "AC": "Ist",
+      "PY": "VJ",
+      "PL": "Budget",
+      "FC": "Prognose"
+    },
+    "colors": {
+      "preset": "blueOrange"
+    },
+    "scaling": "m",
+    "scale": "page",
+    "waive": [
+      {
+        "rule": "SCALE_MIXED",
+        "page": "Kosten und Quote",
+        "reason": "Der Verlauf der Kosten (Säulen) und die Struktur des Wareneinsatzes (Balken) stehen bewusst nebeneinander; Höhe und Breite der Kacheln sind unabhängig, ein gemeinsamer Maßstab ist nicht herzustellen."
+      }
+    ]
+  },
+  "resolution": "fullhd",
+  "visualHeaders": true,
+  "footer": "Synthetische Demodaten. Beispielspec der Notationsschicht, keine reale Berichtseinheit.",
+  "slicers": [
+    {
+      "column": "'Kalender'[Jahr]",
+      "label": "Jahr",
+      "default": [
+        2026
+      ],
+      "multi": false
+    },
+    {
+      "column": "'Kunde'[Region]",
+      "label": "Region",
+      "default": [],
+      "multi": true
+    },
+    {
+      "column": "'Kunde'[Kanal]",
+      "label": "Kanal",
+      "default": [],
+      "multi": true,
+      "sortBy": "'Kunde'[Kanal Sort]"
+    },
+    {
+      "column": "'Produkt'[Sorte]",
+      "label": "Sorte",
+      "default": [],
+      "multi": true,
+      "sortBy": "'Produkt'[Sorte Sort]"
+    }
+  ],
+  "pages": [
+    {
+      "name": "Skala je Einheit",
+      "group": "Notation · Skala",
+      "description": "Gleiche Einheit heißt gleicher Maßstab: Die beiden Säulenkacheln in EUR und der Wasserfall teilen eine Skala, obwohl sie verschieden hoch sind und verschiedene Daten zeigen. Die Lupe unten links ist ausgenommen und hat ihre eigene Skala. Die Anteile rechts sind 100-%-Säulen und bilden keine Gruppe mit den EUR-Kacheln.",
+      "width": 1920,
+      "height": 1080,
+      "background": "#F4F4F1",
+      "tiles": [
+        {
+          "id": "umsatz",
+          "visual": "chartkitchen",
+          "rect": [
+            327,
+            123,
+            510,
+            438
+          ],
+          "bindings": {
+            "category": "'Kalender'[Monatsname]",
+            "actual": "'Fakten'[Umsatz AC]",
+            "previousYear": "'Fakten'[Umsatz PY]"
+          },
+          "sortBy": {
+            "'Kalender'[Monatsname]": "'Kalender'[Monat]"
+          },
+          "filters": [
+            {
+              "column": "'Kalender'[Ist]",
+              "values": [
+                true
+              ]
+            }
+          ],
+          "displayNames": {
+            "[actual]": "Umsatz AC",
+            "[previousYear]": "Umsatz PY"
+          },
+          "objects": {
+            "chart": {
+              "template": "C03",
+              "templateApplied": "C03",
+              "orientation": "columns",
+              "comparisonMode": "py",
+              "showAbsoluteVariance": true,
+              "showRelativeVariance": true,
+              "dualVariance": false,
+              "waterfallStyle": false,
+              "pinStyle": "round",
+              "chipMenu": true
+            },
+            "ibcsTitle": {
+              "show": true,
+              "kpi": "Nettoumsatz je Monat",
+              "period": "Jan..Aug 2026 (YTD)"
+            },
+            "labels": {
+              "fontPreset": "fullhd"
+            }
+          },
+          "measure": {
+            "unit": "EUR"
+          }
+        },
+        {
+          "id": "deckungsbeitrag",
+          "visual": "chartkitchen",
+          "rect": [
+            855,
+            123,
+            510,
+            300
+          ],
+          "bindings": {
+            "category": "'Kalender'[Monatsname]",
+            "actual": "'Fakten'[DB AC]",
+            "previousYear": "'Fakten'[DB PY]"
+          },
+          "sortBy": {
+            "'Kalender'[Monatsname]": "'Kalender'[Monat]"
+          },
+          "filters": [
+            {
+              "column": "'Kalender'[Ist]",
+              "values": [
+                true
+              ]
+            }
+          ],
+          "displayNames": {
+            "[actual]": "DB AC",
+            "[previousYear]": "DB PY"
+          },
+          "objects": {
+            "chart": {
+              "template": "C03",
+              "templateApplied": "C03",
+              "orientation": "columns",
+              "comparisonMode": "py",
+              "showAbsoluteVariance": true,
+              "showRelativeVariance": true,
+              "dualVariance": false,
+              "waterfallStyle": false,
+              "pinStyle": "round",
+              "chipMenu": true
+            },
+            "ibcsTitle": {
+              "show": true,
+              "kpi": "Deckungsbeitrag je Monat",
+              "period": "Jan..Aug 2026 (YTD)"
+            },
+            "labels": {
+              "fontPreset": "fullhd"
+            }
+          },
+          "measure": {
+            "unit": "EUR"
+          }
+        },
+        {
+          "id": "bruecke",
+          "visual": "chartkitchen",
+          "rect": [
+            855,
+            441,
+            510,
+            576
+          ],
+          "bindings": {
+            "category": "'Konto'[L1]",
+            "actual": "'Fakten'[GuV ± AC]",
+            "previousYear": "'Fakten'[GuV ± PY]"
+          },
+          "sortBy": {
+            "'Konto'[L1]": "'Konto'[L1 Sort]"
+          },
+          "filters": [
+            {
+              "column": "'Kalender'[Ist]",
+              "values": [
+                true
+              ]
+            }
+          ],
+          "displayNames": {
+            "[actual]": "GuV ± AC",
+            "[previousYear]": "GuV ± PY"
+          },
+          "objects": {
+            "chart": {
+              "template": "C12",
+              "templateApplied": "C12",
+              "orientation": "waterfall",
+              "comparisonMode": "auto",
+              "showAbsoluteVariance": true,
+              "showRelativeVariance": true,
+              "dualVariance": false,
+              "pinStyle": "round",
+              "chipMenu": true,
+              "bridgeBreak": false
+            },
+            "ibcsTitle": {
+              "show": true,
+              "kpi": "Ergebnisbrücke vom Vorjahr zum Ist",
+              "period": "Jan..Aug 2026 (YTD)"
+            },
+            "labels": {
+              "fontPreset": "fullhd"
+            }
+          },
+          "measure": {
+            "unit": "EUR"
+          }
+        },
+        {
+          "id": "lupe",
+          "visual": "chartkitchen",
+          "rect": [
+            327,
+            579,
+            510,
+            438
+          ],
+          "bindings": {
+            "category": "'Kalender'[Monatsname]",
+            "actual": "'Fakten'[EBIT AC]",
+            "previousYear": "'Fakten'[EBIT PY]"
+          },
+          "sortBy": {
+            "'Kalender'[Monatsname]": "'Kalender'[Monat]"
+          },
+          "filters": [
+            {
+              "column": "'Kalender'[Ist]",
+              "values": [
+                true
+              ]
+            }
+          ],
+          "displayNames": {
+            "[actual]": "EBIT AC",
+            "[previousYear]": "EBIT PY"
+          },
+          "objects": {
+            "chart": {
+              "template": "C03",
+              "templateApplied": "C03",
+              "orientation": "columns",
+              "comparisonMode": "py",
+              "showAbsoluteVariance": true,
+              "showRelativeVariance": true,
+              "dualVariance": false,
+              "waterfallStyle": false,
+              "pinStyle": "round",
+              "chipMenu": true
+            },
+            "ibcsTitle": {
+              "show": true,
+              "kpi": "EBIT je Monat (Lupe)",
+              "period": "Jan..Aug 2026 (YTD)"
+            },
+            "labels": {
+              "fontPreset": "fullhd"
+            }
+          },
+          "measure": {
+            "unit": "EUR",
+            "scaleGroup": false
+          }
+        },
+        {
+          "id": "anteile",
+          "visual": "chartkitchen",
+          "rect": [
+            1383,
+            123,
+            510,
+            894
+          ],
+          "bindings": {
+            "category": "'Kalender'[Monatsname]",
+            "actual": "'Fakten'[Umsatz AC]",
+            "series": "'Produkt'[Sorte]"
+          },
+          "sortBy": {
+            "'Kalender'[Monatsname]": "'Kalender'[Monat]",
+            "'Produkt'[Sorte]": "'Produkt'[Sorte Sort]"
+          },
+          "filters": [
+            {
+              "column": "'Kalender'[Ist]",
+              "values": [
+                true
+              ]
+            }
+          ],
+          "displayNames": {
+            "[actual]": "Umsatz AC"
+          },
+          "objects": {
+            "chart": {
+              "template": "C01",
+              "templateApplied": "C01",
+              "orientation": "columns",
+              "comparisonMode": "auto",
+              "showAbsoluteVariance": false,
+              "showRelativeVariance": false,
+              "dualVariance": false,
+              "waterfallStyle": false,
+              "pinStyle": "round",
+              "chipMenu": true,
+              "panelTypeTitles": false,
+              "stackNormalize": "pct100"
+            },
+            "ibcsTitle": {
+              "show": true,
+              "kpi": "Umsatzanteile der Sorten je Monat",
+              "period": "Jan..Aug 2026 (YTD)"
+            },
+            "labels": {
+              "fontPreset": "fullhd"
+            }
+          },
+          "measure": {
+            "unit": "EUR"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Waagrecht",
+      "group": "Notation · Skala",
+      "description": "Waagrechte Maßstäbe: Die Planrechnung 12G und 12H stehen nebeneinander, darunter Balken mit langen und mit kurzen Kategorienamen. Alle vier Kacheln zeigen EUR mit waagrechter Wertachse und bilden eine Gruppe; die langen Namen kosten Platz, dürfen den Maßstab aber nicht verschieben.",
+      "width": 1920,
+      "height": 1080,
+      "background": "#F4F4F1",
+      "tiles": [
+        {
+          "id": "guv-12g",
+          "visual": "pnl",
+          "rect": [
+            327,
+            123,
+            774,
+            480
+          ],
+          "bindings": {
+            "levels": [
+              "'Konto'[L1]",
+              "'Konto'[L2]"
+            ],
+            "account": "'Konto'[KontoID]",
+            "accountName": "'Konto'[Konto]",
+            "sortOrder": "'Konto'[SortOrder]",
+            "rowType": "'Konto'[RowType]",
+            "formulaDef": "'Konto'[FormulaDef]",
+            "signConvention": "'Konto'[SignConvention]",
+            "displayInvert": "'Konto'[DisplayInvert]",
+            "varianceInvert": "'Konto'[VarianceInvert]",
+            "comment": "'Konto'[Kommentar]",
+            "ac": "'Fakten'[GuV AC]",
+            "py": "'Fakten'[GuV PY]",
+            "pl": "'Fakten'[GuV PL]",
+            "fc": "'Fakten'[GuV FC]",
+            "fcFy": "'Fakten'[GuV FC FY]",
+            "plFy": "'Fakten'[GuV PL FY]"
+          },
+          "showItemsWithNoData": true,
+          "objects": {
+            "titleBlock": {
+              "measureLine": "GuV, Jahresausblick gegen Vorjahr",
+              "periodLine": "2026 Ist und Prognose gegen VJ"
+            },
+            "columns": {
+              "template": "12G",
+              "templateApplied": "12G",
+              "minuend": "ac",
+              "showPY": true,
+              "showPL": false,
+              "showMinuend": true,
+              "valueCascade": true,
+              "dPyAbs": false,
+              "dPyBar": true,
+              "dPyWaterfall": false,
+              "dPyPct": false,
+              "dPyPin": true,
+              "dPlAbs": false,
+              "dPlBar": false,
+              "dPlWaterfall": false,
+              "dPlPct": false,
+              "dPlPin": false,
+              "secondBlock": false,
+              "structureSubtotals": true,
+              "structureTotal": false,
+              "showPctRows": false,
+              "thresholds": false,
+              "scenarioMarks": true,
+              "chartLabels": true,
+              "capBars": false,
+              "sort": "cat",
+              "sortBlock": "ytd",
+              "keepBlockOrder": false,
+              "blockKind": "fy",
+              "leftBlockKind": "month"
+            },
+            "numbers": {
+              "decimals": 2,
+              "pctDecimals": 1
+            },
+            "hierarchy": {
+              "defaultLevel": 2
+            },
+            "toolbar": {
+              "show": true,
+              "showLegend": true,
+              "foldable": true,
+              "startFolded": true
+            },
+            "style": {
+              "fontPreset": "fullhd",
+              "density": "compact"
+            }
+          },
+          "measure": {
+            "unit": "EUR"
+          }
+        },
+        {
+          "id": "guv-12h",
+          "visual": "pnl",
+          "rect": [
+            1119,
+            123,
+            774,
+            480
+          ],
+          "bindings": {
+            "levels": [
+              "'Konto'[L1]",
+              "'Konto'[L2]"
+            ],
+            "account": "'Konto'[KontoID]",
+            "accountName": "'Konto'[Konto]",
+            "sortOrder": "'Konto'[SortOrder]",
+            "rowType": "'Konto'[RowType]",
+            "formulaDef": "'Konto'[FormulaDef]",
+            "signConvention": "'Konto'[SignConvention]",
+            "displayInvert": "'Konto'[DisplayInvert]",
+            "varianceInvert": "'Konto'[VarianceInvert]",
+            "comment": "'Konto'[Kommentar]",
+            "ac": "'Fakten'[GuV AC]",
+            "py": "'Fakten'[GuV PY]",
+            "pl": "'Fakten'[GuV PL]"
+          },
+          "showItemsWithNoData": true,
+          "objects": {
+            "titleBlock": {
+              "measureLine": "GuV, Budget gegen Vorjahr",
+              "periodLine": "2026 Budget gegen VJ"
+            },
+            "columns": {
+              "template": "12H",
+              "templateApplied": "12H",
+              "minuend": "pl",
+              "showPY": true,
+              "showPL": false,
+              "showMinuend": true,
+              "valueCascade": true,
+              "dPyAbs": false,
+              "dPyBar": true,
+              "dPyWaterfall": false,
+              "dPyPct": false,
+              "dPyPin": true,
+              "dPlAbs": false,
+              "dPlBar": false,
+              "dPlWaterfall": false,
+              "dPlPct": false,
+              "dPlPin": false,
+              "secondBlock": false,
+              "structureSubtotals": true,
+              "structureTotal": false,
+              "showPctRows": false,
+              "thresholds": false,
+              "scenarioMarks": true,
+              "chartLabels": true,
+              "capBars": false,
+              "sort": "cat",
+              "sortBlock": "ytd",
+              "keepBlockOrder": false,
+              "blockKind": "ytd",
+              "leftBlockKind": "month"
+            },
+            "numbers": {
+              "decimals": 2,
+              "pctDecimals": 1
+            },
+            "hierarchy": {
+              "defaultLevel": 2
+            },
+            "toolbar": {
+              "show": true,
+              "showLegend": true,
+              "foldable": true,
+              "startFolded": true
+            },
+            "style": {
+              "fontPreset": "fullhd",
+              "density": "compact"
+            }
+          },
+          "measure": {
+            "unit": "EUR"
+          }
+        },
+        {
+          "id": "produkte",
+          "visual": "chartkitchen",
+          "rect": [
+            327,
+            621,
+            774,
+            396
+          ],
+          "bindings": {
+            "category": "'Produkt'[Produkt]",
+            "actual": "'Fakten'[Umsatz AC]",
+            "plan": "'Fakten'[Umsatz PL]"
+          },
+          "sortBy": {
+            "'Produkt'[Produkt]": "'Produkt'[Produkt Sort]"
+          },
+          "filters": [
+            {
+              "column": "'Kalender'[Ist]",
+              "values": [
+                true
+              ]
+            }
+          ],
+          "displayNames": {
+            "[actual]": "Umsatz AC",
+            "[plan]": "Umsatz PL"
+          },
+          "objects": {
+            "chart": {
+              "template": "C04",
+              "templateApplied": "C04",
+              "orientation": "bars",
+              "comparisonMode": "plan",
+              "showAbsoluteVariance": true,
+              "showRelativeVariance": true,
+              "dualVariance": false,
+              "waterfallStyle": false,
+              "pinStyle": "round",
+              "chipMenu": true
+            },
+            "ibcsTitle": {
+              "show": true,
+              "kpi": "Nettoumsatz je Bier",
+              "period": "Jan..Aug 2026 (YTD)"
+            },
+            "labels": {
+              "fontPreset": "fullhd"
+            }
+          },
+          "measure": {
+            "unit": "EUR"
+          }
+        },
+        {
+          "id": "kanaele",
+          "visual": "chartkitchen",
+          "rect": [
+            1119,
+            621,
+            774,
+            396
+          ],
+          "bindings": {
+            "category": "'Kunde'[Kanal]",
+            "actual": "'Fakten'[Umsatz AC]",
+            "plan": "'Fakten'[Umsatz PL]"
+          },
+          "sortBy": {
+            "'Kunde'[Kanal]": "'Kunde'[Kanal Sort]"
+          },
+          "filters": [
+            {
+              "column": "'Kalender'[Ist]",
+              "values": [
+                true
+              ]
+            }
+          ],
+          "displayNames": {
+            "[actual]": "Umsatz AC",
+            "[plan]": "Umsatz PL"
+          },
+          "objects": {
+            "chart": {
+              "template": "C04",
+              "templateApplied": "C04",
+              "orientation": "bars",
+              "comparisonMode": "plan",
+              "showAbsoluteVariance": true,
+              "showRelativeVariance": true,
+              "dualVariance": false,
+              "waterfallStyle": false,
+              "pinStyle": "round",
+              "chipMenu": true
+            },
+            "ibcsTitle": {
+              "show": true,
+              "kpi": "Nettoumsatz je Kanal",
+              "period": "Jan..Aug 2026 (YTD)"
+            },
+            "labels": {
+              "fontPreset": "fullhd"
+            }
+          },
+          "measure": {
+            "unit": "EUR"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Kosten und Quote",
+      "group": "Notation · Wertung",
+      "description": "Kosten sind wie Erlöse gerechnet, aber umgekehrt gewertet: Ein Anstieg der Kosten färbt sich schlecht. Die Marge ist eine Quote, ihre Abweichung steht in Prozentpunkten (pp), nicht in Prozent. Beides leitet die Notation aus measure.good und measure.kind ab, die Kacheln schreiben keine Farben und keine Einheit.",
+      "width": 1920,
+      "height": 1080,
+      "background": "#F4F4F1",
+      "tiles": [
+        {
+          "id": "kosten",
+          "visual": "chartkitchen",
+          "rect": [
+            327,
+            123,
+            774,
+            894
+          ],
+          "bindings": {
+            "category": "'Kalender'[Monatsname]",
+            "actual": "'Fakten'[Kosten AC]",
+            "previousYear": "'Fakten'[Kosten PY]"
+          },
+          "sortBy": {
+            "'Kalender'[Monatsname]": "'Kalender'[Monat]"
+          },
+          "filters": [
+            {
+              "column": "'Kalender'[Ist]",
+              "values": [
+                true
+              ]
+            }
+          ],
+          "displayNames": {
+            "[actual]": "Kosten AC",
+            "[previousYear]": "Kosten PY"
+          },
+          "objects": {
+            "chart": {
+              "template": "C03",
+              "templateApplied": "C03",
+              "orientation": "columns",
+              "comparisonMode": "py",
+              "showAbsoluteVariance": true,
+              "showRelativeVariance": true,
+              "dualVariance": false,
+              "waterfallStyle": false,
+              "pinStyle": "round",
+              "chipMenu": true
+            },
+            "ibcsTitle": {
+              "show": true,
+              "kpi": "Betriebskosten je Monat",
+              "period": "Jan..Aug 2026 (YTD)"
+            },
+            "labels": {
+              "fontPreset": "fullhd"
+            }
+          },
+          "measure": {
+            "unit": "EUR",
+            "kind": "flow",
+            "good": "down"
+          }
+        },
+        {
+          "id": "marge",
+          "visual": "chartkitchen",
+          "rect": [
+            1119,
+            123,
+            774,
+            438
+          ],
+          "bindings": {
+            "category": "'Kunde'[Kanal]",
+            "actual": "'Fakten'[DB-Marge % AC]",
+            "plan": "'Fakten'[DB-Marge % PL]"
+          },
+          "sortBy": {
+            "'Kunde'[Kanal]": "'Kunde'[Kanal Sort]"
+          },
+          "filters": [
+            {
+              "column": "'Kalender'[Ist]",
+              "values": [
+                true
+              ]
+            }
+          ],
+          "displayNames": {
+            "[actual]": "DB-Marge % AC",
+            "[plan]": "DB-Marge % PL"
+          },
+          "objects": {
+            "chart": {
+              "template": "C04",
+              "templateApplied": "C04",
+              "orientation": "bars",
+              "comparisonMode": "plan",
+              "showAbsoluteVariance": true,
+              "showRelativeVariance": true,
+              "dualVariance": false,
+              "waterfallStyle": false,
+              "pinStyle": "round",
+              "chipMenu": true
+            },
+            "ibcsTitle": {
+              "show": true,
+              "kpi": "Deckungsbeitragsmarge je Kanal",
+              "period": "Jan..Aug 2026 (YTD)"
+            },
+            "labels": {
+              "fontPreset": "fullhd"
+            }
+          },
+          "measure": {
+            "kind": "ratio",
+            "good": "up"
+          }
+        },
+        {
+          "id": "wareneinsatz",
+          "visual": "chartkitchen",
+          "rect": [
+            1119,
+            579,
+            774,
+            438
+          ],
+          "bindings": {
+            "category": "'Produkt'[Sorte]",
+            "actual": "'Fakten'[Wareneinsatz AC]",
+            "plan": "'Fakten'[Wareneinsatz PL]"
+          },
+          "sortBy": {
+            "'Produkt'[Sorte]": "'Produkt'[Sorte Sort]"
+          },
+          "filters": [
+            {
+              "column": "'Kalender'[Ist]",
+              "values": [
+                true
+              ]
+            }
+          ],
+          "displayNames": {
+            "[actual]": "Wareneinsatz AC",
+            "[plan]": "Wareneinsatz PL"
+          },
+          "objects": {
+            "chart": {
+              "template": "C04",
+              "templateApplied": "C04",
+              "orientation": "bars",
+              "comparisonMode": "plan",
+              "showAbsoluteVariance": true,
+              "showRelativeVariance": true,
+              "dualVariance": false,
+              "waterfallStyle": false,
+              "pinStyle": "round",
+              "chipMenu": true
+            },
+            "ibcsTitle": {
+              "show": true,
+              "kpi": "Wareneinsatz je Sorte",
+              "period": "Jan..Aug 2026 (YTD)"
+            },
+            "labels": {
+              "fontPreset": "fullhd"
+            }
+          },
+          "measure": {
+            "unit": "EUR",
+            "good": "down"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Negative Werte",
+      "group": "Notation · Skala",
+      "description": "Ein Jahresanfang mit Verlust: Januar und Februar liegen im EBIT unter null. Beide Säulenkacheln teilen eine EUR-Skala mit Platz unter der Nulllinie. Ob der Maßstab die negativen Werte trägt, zeigt erst die Laufzeit; statisch gibt es dazu keinen Befund.",
+      "width": 1920,
+      "height": 1080,
+      "background": "#F4F4F1",
+      "tiles": [
+        {
+          "id": "ebit",
+          "visual": "chartkitchen",
+          "rect": [
+            327,
+            123,
+            774,
+            894
+          ],
+          "bindings": {
+            "category": "'Kalender'[Monatsname]",
+            "actual": "'Fakten'[EBIT AC]",
+            "previousYear": "'Fakten'[EBIT PY]"
+          },
+          "sortBy": {
+            "'Kalender'[Monatsname]": "'Kalender'[Monat]"
+          },
+          "filters": [
+            {
+              "column": "'Kalender'[Ist]",
+              "values": [
+                true
+              ]
+            }
+          ],
+          "displayNames": {
+            "[actual]": "EBIT AC",
+            "[previousYear]": "EBIT PY"
+          },
+          "objects": {
+            "chart": {
+              "template": "C03",
+              "templateApplied": "C03",
+              "orientation": "columns",
+              "comparisonMode": "py",
+              "showAbsoluteVariance": true,
+              "showRelativeVariance": true,
+              "dualVariance": false,
+              "waterfallStyle": false,
+              "pinStyle": "round",
+              "chipMenu": true
+            },
+            "ibcsTitle": {
+              "show": true,
+              "kpi": "EBIT je Monat",
+              "period": "Jan..Aug 2026 (YTD)"
+            },
+            "labels": {
+              "fontPreset": "fullhd"
+            }
+          },
+          "measure": {
+            "unit": "EUR"
+          }
+        },
+        {
+          "id": "umsatz",
+          "visual": "chartkitchen",
+          "rect": [
+            1119,
+            123,
+            774,
+            894
+          ],
+          "bindings": {
+            "category": "'Kalender'[Monatsname]",
+            "actual": "'Fakten'[Umsatz AC]",
+            "previousYear": "'Fakten'[Umsatz PY]"
+          },
+          "sortBy": {
+            "'Kalender'[Monatsname]": "'Kalender'[Monat]"
+          },
+          "filters": [
+            {
+              "column": "'Kalender'[Ist]",
+              "values": [
+                true
+              ]
+            }
+          ],
+          "displayNames": {
+            "[actual]": "Umsatz AC",
+            "[previousYear]": "Umsatz PY"
+          },
+          "objects": {
+            "chart": {
+              "template": "C03",
+              "templateApplied": "C03",
+              "orientation": "columns",
+              "comparisonMode": "py",
+              "showAbsoluteVariance": true,
+              "showRelativeVariance": true,
+              "dualVariance": false,
+              "waterfallStyle": false,
+              "pinStyle": "round",
+              "chipMenu": true
+            },
+            "ibcsTitle": {
+              "show": true,
+              "kpi": "Nettoumsatz je Monat",
+              "period": "Jan..Aug 2026 (YTD)"
+            },
+            "labels": {
+              "fontPreset": "fullhd"
+            }
+          },
+          "measure": {
+            "unit": "EUR"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Plan statt Budget",
+      "group": "Notation · Begriffe",
+      "description": "Diese Seite sagt „Plan“, wo die Spec „Budget“ sagt: pages[].notation überschreibt den Hausbegriff nur für diese Seite, alle anderen Seiten behalten „Budget“. Die Kacheln tragen keinen eigenen Begriff.",
+      "width": 1920,
+      "height": 1080,
+      "background": "#F4F4F1",
+      "notation": {
+        "terms": {
+          "PL": "Plan"
+        }
+      },
+      "tiles": [
+        {
+          "id": "regionen",
+          "visual": "chartkitchen",
+          "rect": [
+            327,
+            123,
+            774,
+            894
+          ],
+          "bindings": {
+            "category": "'Kunde'[Region]",
+            "actual": "'Fakten'[Umsatz AC]",
+            "plan": "'Fakten'[Umsatz PL]"
+          },
+          "filters": [
+            {
+              "column": "'Kalender'[Ist]",
+              "values": [
+                true
+              ]
+            }
+          ],
+          "displayNames": {
+            "[actual]": "Umsatz AC",
+            "[plan]": "Umsatz PL"
+          },
+          "objects": {
+            "chart": {
+              "template": "C04",
+              "templateApplied": "C04",
+              "orientation": "bars",
+              "comparisonMode": "plan",
+              "showAbsoluteVariance": true,
+              "showRelativeVariance": true,
+              "dualVariance": false,
+              "waterfallStyle": false,
+              "pinStyle": "round",
+              "chipMenu": true
+            },
+            "ibcsTitle": {
+              "show": true,
+              "kpi": "Nettoumsatz je Region",
+              "period": "Jan..Aug 2026 (YTD)"
+            },
+            "labels": {
+              "fontPreset": "fullhd"
+            }
+          },
+          "measure": {
+            "unit": "EUR"
+          }
+        },
+        {
+          "id": "sorten",
+          "visual": "chartkitchen",
+          "rect": [
+            1119,
+            123,
+            774,
+            894
+          ],
+          "bindings": {
+            "category": "'Produkt'[Sorte]",
+            "actual": "'Fakten'[DB AC]",
+            "plan": "'Fakten'[DB PL]"
+          },
+          "sortBy": {
+            "'Produkt'[Sorte]": "'Produkt'[Sorte Sort]"
+          },
+          "filters": [
+            {
+              "column": "'Kalender'[Ist]",
+              "values": [
+                true
+              ]
+            }
+          ],
+          "displayNames": {
+            "[actual]": "DB AC",
+            "[plan]": "DB PL"
+          },
+          "objects": {
+            "chart": {
+              "template": "C04",
+              "templateApplied": "C04",
+              "orientation": "bars",
+              "comparisonMode": "plan",
+              "showAbsoluteVariance": true,
+              "showRelativeVariance": true,
+              "dualVariance": false,
+              "waterfallStyle": false,
+              "pinStyle": "round",
+              "chipMenu": true
+            },
+            "ibcsTitle": {
+              "show": true,
+              "kpi": "Deckungsbeitrag je Sorte",
+              "period": "Jan..Aug 2026 (YTD)"
+            },
+            "labels": {
+              "fontPreset": "fullhd"
+            }
+          },
+          "measure": {
+            "unit": "EUR"
+          }
+        }
+      ]
+    }
+  ]
+}

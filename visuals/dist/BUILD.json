@@ -1,7 +1,7 @@
 {
   "versions": {
-    "chartkitchen": "1.58.0.0",
-    "pnl": "1.8.4.0"
+    "chartkitchen": "1.60.0.0",
+    "pnl": "1.10.0.0"
   },
-  "kitchenCommit": "536970c"
+  "kitchenCommit": "9a6248f"
 }

@@ -37,7 +37,7 @@ Einen fremden Skill gleichen Namens ersetzt er nur mit `--force`. Für Claude De
 | Ordner | Inhalt |
 | --- | --- |
 | [`dwg.mjs`](../dwg.mjs) | einziger Einstieg: `visuals build`, `app page`, `pbip …`, `validate`, `lint`, `check`, `mockup build`, `mockup import`, `templates`, `tile add` |
-| [`visuals/`](../visuals) | Adapter `@visuals`: ChartKitchen und P&L außerhalb von Power BI, `daxQuery()`. `dist/` ist committet. Eingebunden sind derzeit ChartKitchen 1.58.0.0 und P&L Statement 1.8.4.0 (`dwg doctor` prüft den Stand) |
+| [`visuals/`](../visuals) | Adapter `@visuals`: ChartKitchen und P&L außerhalb von Power BI, `daxQuery()`. `dist/` ist committet. Eingebunden sind derzeit ChartKitchen 1.60.0.0 und P&L Statement 1.10.0.0 (`dwg doctor` prüft den Stand) |
 | [`app/`](../app) | Generator für Rayfin-Apps und Vorlagen (`DwgPage`, `DwgVisual`, `dwg-page.ts`), Browser-Test mit Mock-Konnektor |
 | [`pbip/`](../pbip) | Generator für PBIP/PBIR und Schema-Prüfung |
 | [`templates/`](../templates) | Template-Katalog lesen (`dwg templates`), Feldvorschläge aus dem Modell und `dwg tile add`; Katalog `visuals/dist/templates.json` erzeugt `visuals build` |
@@ -107,6 +107,8 @@ npm run test:all
 | `objects` | DataView `metadata.objects` | `visual.objects` als Literale |
 | `filters` (Seite) | TREATAS in jeder Abfrage | Seitenfilter im Filterbereich |
 | `filters` (Kachel) | TREATAS nur in dieser Abfrage | Visual-Filter |
+| `filters[].label` | Beschriftung des festen Filter-Chips (Standard: Spaltenname) | Anzeigename der Filterkarte |
+| `pages[].background` | nicht genutzt: die Shell malt ihren Seitengrund #EDECE7, Kacheln weiß mit Rand #D9D6CC und Schatten | Seitenhintergrund; Kachelrahmen wie in der App (`TILE_FRAME` in `pbip/lib/pbir.mjs`) |
 | Klick in einer Kachel | TREATAS für die anderen Kacheln, Filter-Chip | Querfilter von Power BI |
 | `sortBy` | ORDER BY | nur Prüfung: „Nach Spalte sortieren" muss im Modell stehen |
 | `formats` (Kachel) | Formatstring je Measure-Rolle (`[actual]`); ohne Eintrag gilt mit `--model` der Formatstring des Measures aus dem TMDL | Formatstring des Measures im Modell |
@@ -140,12 +142,11 @@ Schlüssel `[rolle]`), wie Power BI sie dem Visual mitgibt: `#,##0` zeigt unter 
 8978. Ein Eintrag in `formats` der Kachel geht vor, unter `[rolle]` oder unter dem Measure in jeder Schreibweise
 (`'T'[M]`, `T[M]`, `[M]`). Ohne `--model` gilt nur `formats` der Spec.
 
-**Skalierende Kommas** (`#,##0.0,` in Tausend, `#,##0,,` in Millionen) zeigt ChartKitchen 1.58 falsch: 81 statt 81,5.
-`dwg lint` warnt bei solchen Einträgen in `formats` (`FORMAT_SCALING_COMMA`), `dwg check --model` bei Formatstrings
-gebundener Measures. Ausweg: Formatstring ohne Kommas am Ende und die Einheit dem Visual überlassen (automatisch K/M,
-mit `labels.unitSuffix: false` ohne Kürzel, die Einheit dann in Titel oder Beschreibung) oder die Kennzahl im Modell
-skalieren. `formats` gilt ohnehin nur in der App, Power BI nimmt den Formatstring des Measures. `labels.displayUnits`
-hilft nur, wenn alle Kennzahlen der Kachel dieselbe Einheit haben: es gilt auch für Achsen und Prozentwerte.
+**Skalierende Kommas** (`#,##0.0,` in Tausend, `#,##0,,` in Millionen) zeigt ChartKitchen ab 1.60 richtig: 81,5 für
+81 512, mit den Dezimalen aus dem Format. Bis 1.59 zeigte es 81; mit einem solchen älteren Stand warnen `dwg lint`
+(`FORMAT_SCALING_COMMA`, Einträge in `formats`) und `dwg check --model` (Formatstrings gebundener Measures). P&L wertet
+Formatstrings nicht aus, die Einheit kommt aus `numbers.scaling`; dafür bleibt der Hinweis. `formats` gilt ohnehin nur
+in der App, Power BI nimmt den Formatstring des Measures.
 
 **Grenze:** Dynamische Formatstrings (`formatStringDefinition`, DAX je Zelle) wertet die App nicht aus, die Werte
 erscheinen dort ohne Format. `app page --model` meldet solche Measures als Hinweis. Ausweg: ein festes Format im
@@ -277,30 +278,42 @@ node dwg.mjs mockup import --in mockup-spec.json --out specs/vertrieb.json \
   zweite Farbtabelle.
 - Gleiche Befunde auf vielen Seiten stehen einmal mit Seitenliste.
 
-**`dwg check --spec <datei> [--model <X.SemanticModel>] [--app <Rayfin-App>] [--json] [--strict]`** prüft eine App-Spec,
-ohne dass eine Rayfin-App oder ein Bericht dafür nötig ist. Je Problem eine Zeile mit Seite und Kachel, danach die
-Hinweise, am Ende „n Seiten, m Kacheln, k Probleme, h Hinweise“. Exit 1 bei Problemen, mit `--strict` auch bei Hinweisen;
-`--json` liefert `{ pages, tiles, problems, warnings }`. Geprüft wird:
-- *Aufbau* (`checkSpec`): `pages` und `tiles` sind Listen, jede Seite hat einen `name`, jede Kachel eine `id` (je Seite
+**`dwg check --spec <datei> [--model <X.SemanticModel>] [--report <X.Report>] [--app <Rayfin-App>] [--notation]
+[--data <pfad>] [--json] [--strict] [--fix] [--only CODE,…]`** prüft eine App-Spec, ohne dass eine Rayfin-App oder ein
+Bericht dafür nötig ist. Jede Meldung ist ein Befund wie bei `dwg lint` (`level`, `code`, `page`, `tile`, `text`, `hint`,
+dazu `patch`, `rule` und bei Ausnahmen `waived`, siehe `docs/notation.md` 3.1): je Befund eine Zeile „Stufe CODE: Satz“,
+am Ende „n Seiten, m Kacheln, e Fehler, w Warnungen, h Hinweise“. Exit 0 ohne Fehler (mit `--strict` auch ohne
+Warnungen), Exit 1 bei Befunden über der Schwelle, Exit 2 bei Aufruf- oder Lesefehlern (Datei fehlt, JSON kaputt, Modell
+nicht lesbar, unbekannte Option oder unbekannter Code bei `--only`). `--json` liefert
+`{ pages, tiles, findings, counts: { error, warn, info, waived }, notes }`. `--only` zeigt nur die genannten Codes
+(groß oder klein geschrieben); SPEC-Fehler bleiben stehen, wenn ihretwegen Regeln übersprungen wurden. `--notation`
+schaltet die Notationsregeln aus `rules/lib/rules/` zu (Dateien mit `_` am Anfang sind Hilfsmodule); sie prüfen nur
+Specs mit `specVersion` 2 oder `notation`-Block, Regeln für Bericht und App-Code nur mit `--report` bzw. `--app` (beides
+auch ohne `--spec`). Ausnahmen stehen in `notation.waive` (`rule`, optional `page`, `tile`, Pflicht `reason`; in
+`pages[].notation.waive` ohne `page`); der Befund bleibt mit `waived` stehen und sperrt nicht. Abbrüche von Regeln lassen
+sich nicht ausnehmen. Eine Ausnahme ohne Treffer meldet `WAIVE_UNUSED` (Hinweis). `--fix` wendet die Patches der Befunde
+an und prüft erneut, solange Patches greifen (höchstens zehn Runden), und schreibt die Spec einmal am Ende; entstehen
+dabei neue SPEC- oder FIELD-Fehler, schreibt es nichts (Exit 1). Geprüft wird ohne `--notation`:
+- *Aufbau* (`checkSpec`, Code `SPEC`): `pages` und `tiles` sind Listen, jede Seite hat einen `name`, jede Kachel eine `id` (je Seite
   eindeutig), ein `visual` aus `chartkitchen` oder `pnl` (genau so klein geschrieben) und `bindings` als Objekt;
-  `filters` auf Seite und Kachel sind Listen von `{ "column": "'T'[Spalte]", "values": [mindestens ein Wert] }`; dazu
+  `filters` auf Seite und Kachel sind Listen von `{ "column": "'T'[Spalte]", "values": [mindestens ein Wert], "label"?: Text }`; dazu
   Slicer, Auflösung, Seitenkennungen und `rect` im Inhaltsbereich.
 - *Rollen und Bindungen* je Kachel mit `daxQuery` aus dem Adapter, derselbe Aufruf wie in `dwg app page`, nur ohne zu
   schreiben: unbekannte Rollen, falsche Anzahl Felder, ungültige Spaltenreferenzen.
-- *Felder* (nur mit `--model`): Bindungen, Filter und Slicer müssen im Modell vorkommen.
-- *Hinweis feste Zeitfilter*: `pages[].filters` oder `tiles[].filters` auf Jahr, Quartal, Monat, Woche oder Datum
+- *Felder* (nur mit `--model`, Code `FIELD`): Bindungen, Filter und Slicer müssen im Modell vorkommen.
+- *Warnung feste Zeitfilter* (`TIME_FILTER`): `pages[].filters` oder `tiles[].filters` auf Jahr, Quartal, Monat, Woche oder Datum
   (nach dem Spaltennamen, mit `--model` auch `dateTime`-Spalten) stehen still in jeder Abfrage und lassen sich in der App
-  nicht ändern; dort erscheinen sie nur als Chip im Seitenkopf. Der Hinweis nennt den passenden Slicer mit Vorgabe
+  nicht ändern; dort erscheinen sie nur als Chip im Seitenkopf. Die Warnung nennt den passenden Slicer mit Vorgabe
   (`slicers[].default`). Ist die Spalte schon Slicer, gelten beide zusammen und der Slicer kommt nicht über den festen
   Wert hinaus. Flags wie `'Kalender'[Ist] = true` und Szenario-Filter gelten nicht als feste Zeitfilter.
-- *Hinweis fremde Schriften* (mit `--app`, geht auch ohne `--spec`): Verweise auf Schrift-Dienste (Google Fonts, Typekit
+- *Warnung fremde Schriften* (`FONT`, mit `--app`, geht auch ohne `--spec`): Verweise auf Schrift-Dienste (Google Fonts, Typekit
   u. a.) in `index.html` und unter `src/` der App.
 
 `dwg app page` ruft denselben Aufbau-Test und zeigt bei ungültigen Specs diese Meldungen.
 
 Stand der Beispiel-Specs: ohne Fehler. Showcase: die Kartenzeile (2/12, 1566 × 134 px) liegt 1 px unter der
-Warnschwelle für die Höhe (135 px bei Full HD). Alle Apps: weiße Schrift auf dem Akzent #C25A2D hat 4,4:1 statt 4,5:1
-(aktive Seite, gewählte Slicer-Werte).
+Warnschwelle für die Höhe (135 px bei Full HD). Farben des App-Rahmens ohne Befund (Akzent #A84A22: weiße Schrift
+5,7:1, Akzent als Text auf dem Seitengrund #EDECE7 4,8:1).
 
 **`dwg mockup import`** liest `mockup-spec.json` (specVersion 3) und lässt den Konverter des Skills laufen; dwg übernimmt
 dessen Ergebnis je Kachel, statt die Zuordnung nachzubauen:
@@ -339,10 +352,10 @@ und EN aus den Sprachressourcen, dazu die Datenrollen als Pflicht, empfohlen ode
 Schaltern ab (Vergleich mit dem Vorjahr → PY Pflicht, zweiter Block → Periode empfohlen, GuV-Statement → Kontologik
 empfohlen); geprüft gegen die abgenommenen Showcase-Kacheln. Derselbe Katalog ist für MockupKitchen gedacht.
 AC ist überall Pflicht, außer bei den Forecast-Strukturtabellen T01D, T02E und T02F (Minuend FC): dort ist AC empfohlen.
-Sie zeigen den Forecast im Monats- und YTD-Block; ist später der Berichtsmonat wählbar, zeigt das Visual FC auch ohne
-AC. `tile add` bindet AC weiter, wenn das Modell eine Ist-Kennzahl im Stamm hat; den Stamm nimmt es aus `--measure`, aus
-AC oder ersatzweise aus der Minuend-Rolle (`--fc 'Fakten'[Umsatz FC]` → „umsatz“). P&L 1.8.4 zeichnet ohne AC noch keine
-Tabelle (Hinweis „AC (Ist)“ im Visual): fehlt AC trotzdem, warnen `tile add` und `dwg lint` (Code `PNL_NO_AC`, Warnung,
+Sie zeigen den Forecast im Monats- und YTD-Block; seit P&L 1.9 ist der Berichtsmonat wählbar (`columns.reportMonth`, die
+FC-Vorlagen schreiben `minuend`), ohne AC-Daten folgt er FC. `tile add` bindet AC weiter, wenn das Modell eine Ist-Kennzahl im Stamm hat; den Stamm nimmt es aus `--measure`, aus
+AC oder ersatzweise aus der Minuend-Rolle (`--fc 'Fakten'[Umsatz FC]` → „umsatz“). Die Rolle AC bleibt im Visual Pflicht
+(Hinweis „AC (Ist)“, ein leeres AC-Measure genügt): fehlt sie trotzdem, warnen `tile add` und `dwg lint` (Code `PNL_NO_AC`, Warnung,
 kein Fehler; mit `--strict` Exit 1). Die FC-Statements T03B, T04D und T04E behalten AC als Pflicht.
 Bei den Scatter-Templates (C10, C18, C23, C24) heißt die Rolle `series` „Serie“: sie färbt oder gruppiert die Punkte und
 stapelt nichts. C24 führt sie optional und nie mit demselben Feld wie `category` (sonst doppelte, gekürzte Namen); `tile add`

@@ -6,7 +6,7 @@
       "name": "GuV Statement",
       "width": 1920,
       "height": 1080,
-      "background": "#F4F4F1",
+      "background": "#EDECE7",
       "filters": [
         {
           "column": "'Calender'[Year]",
@@ -96,7 +96,7 @@
       "name": "GuV Baum",
       "width": 1920,
       "height": 1080,
-      "background": "#F4F4F1",
+      "background": "#EDECE7",
       "filters": [
         {
           "column": "'Calender'[Year]",

@@ -1,0 +1,18 @@
+[
+  {
+    "level": "error",
+    "code": "CHART_TYPE",
+    "page": "Anteile",
+    "tile": "v-torte",
+    "patch": null,
+    "waived": "Tacho und Torte nur im Prototyp, Ablösung in Q1"
+  },
+  {
+    "level": "error",
+    "code": "CHART_TYPE",
+    "page": "Kennzahlen",
+    "tile": "v-tacho",
+    "patch": null,
+    "waived": "Tacho und Torte nur im Prototyp, Ablösung in Q1"
+  }
+]

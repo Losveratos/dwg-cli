@@ -1,0 +1,16 @@
+[
+  {
+    "level": "error",
+    "code": "CHART_TYPE",
+    "page": "Anteile",
+    "tile": "v-torte",
+    "patch": null
+  },
+  {
+    "level": "error",
+    "code": "CHART_TYPE",
+    "page": "Kennzahlen",
+    "tile": "v-tacho",
+    "patch": null
+  }
+]

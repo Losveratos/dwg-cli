@@ -1,7 +1,7 @@
 // dwg app: schreibt Seiten aus einer App-Spec in eine Rayfin-App (React + Vite).
 // Ziel in der App (alles unter packages/frontend/src, bei jedem Lauf ersetzt):
 //   vendor/dwg-visuals/   Adapter-Build (@visuals, ChartKitchen + P&L)
-//   dwg/                  DwgVisual.tsx, DwgPage.tsx, DwgShell.tsx, dwg-page.ts (+ Test)
+//   dwg/                  DwgVisual.tsx, DwgPage.tsx, DwgShell.tsx, dwg-page.ts (+ Test), dwg-scale.ts (Skala je Seite)
 //   dwg/pages/<slug>.ts   Seiten-Spec als TypeScript, <slug>.dax alle Abfragen zum Prüfen
 //   dwg/apps/<slug>.ts    ganze Spec für DwgShell: Slicer (Filter-Panel), Seiten in Navigationsreihenfolge
 //   vendor/dwg-pixelgrid/ Pixelraster (layout/pixelgrid.mjs) für die Shell
@@ -17,6 +17,9 @@ import { valueProblem } from "../../pbip/lib/pbir.mjs";
 import { zones as gridZones, inside, DWG_CHROME } from "../../layout/pixelgrid.mjs";
 import { installFonts } from "./fonts.mjs";
 import { PAGES_DAX, visibleFiltersOf, writeFabscanConfig } from "./fabscan.mjs";
+import { isNotationSpec, notationProblems } from "../../notation/lib/source.mjs";
+import { applyNotation } from "../../notation/lib/apply.mjs";
+import { loadCatalog } from "../../templates/lib/catalog.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DIST = path.resolve(HERE, "../../visuals/dist");
@@ -71,7 +74,7 @@ export const VISUALS = ["chartkitchen", "pnl"];
 
 const isObject = v => v != null && typeof v === "object" && !Array.isArray(v);
 
-/** Filterliste einer Seite oder Kachel: Liste von { column: "'T'[Spalte]", values: [mindestens ein Wert] } */
+/** Filterliste einer Seite oder Kachel: Liste von { column: "'T'[Spalte]", values: [mindestens ein Wert], label?: Beschriftung } */
 export function filterProblems(filters, where) {
     if (filters == null) { return []; }
     if (!Array.isArray(filters)) { return [`${where}: filters muss eine Liste sein ([{ "column": "'T'[Spalte]", "values": [...] }]).`]; }
@@ -82,6 +85,7 @@ export function filterProblems(filters, where) {
         if (typeof f.column !== "string" || !COLUMN_RX.test(f.column)) { problems.push(`${at}: column muss eine Spalte mit Tabelle sein ('Tabelle'[Spalte]).`); }
         if (!Array.isArray(f.values)) { problems.push(`${at}: values fehlt oder ist keine Liste (mindestens ein Wert, z. B. [2026]).`); }
         else if (!f.values.length) { problems.push(`${at}: values ist leer (mindestens ein Wert, sonst ergibt sich ungültiges DAX).`); }
+        if (f.label != null && (typeof f.label !== "string" || !f.label.trim())) { problems.push(`${at}: label muss ein Text sein (Beschriftung im Filter-Chip bzw. auf der Filterkarte).`); }
     });
     return problems;
 }
@@ -142,6 +146,8 @@ export function specProblems(spec) {
     if (spec.locale != null && (typeof spec.locale !== "string" || !LOCALE_RX.test(spec.locale))) {
         problems.push(`locale „${spec.locale}“ ist kein Gebietsschema wie de-DE oder en-US.`);
     }
+    // Notation (docs/notation.md, 2.3 und 2.4): specVersion, notation, pages[].notation, tiles[].measure
+    problems.push(...notationProblems(spec));
     if (!Array.isArray(spec.pages)) { problems.push("pages fehlt oder ist keine Liste."); return problems; }
     const shell = isShellSpec(spec);
     const ids = new Map();
@@ -173,6 +179,23 @@ export function specProblems(spec) {
             if (!isObject(t.bindings)) { problems.push(`${tat}: bindings fehlt oder ist kein Objekt ({ "rolle": "'Tabelle'[Feld]" }).`); }
             problems.push(...filterProblems(t.filters, tat));
             problems.push(...optionProblems(t.options, tat));
+            if (t.sortBy != null) {
+                if (!isObject(t.sortBy)) { problems.push(`${tat}: sortBy muss ein Objekt sein ({ "'T'[Spalte]": "'T'[Sortierspalte]" }).`); }
+                else {
+                    const byMeasure = Object.values(t.sortBy).filter(isObject).length;
+                    if (byMeasure > 1) { problems.push(`${tat}: sortBy nach Measure geht nur für die innerste gruppierende Spalte, nicht für ${byMeasure} Spalten (für äußere Ebenen die Visual-Optionen nutzen: chart.sortMode, columns.sort).`); }
+                    for (const [c, v] of Object.entries(t.sortBy)) {
+                        if (!COLUMN_RX.test(c)) { problems.push(`${tat}: sortBy-Schlüssel ${c} muss eine Spalte mit Tabelle sein.`); }
+                        else if (isObject(v)) {
+                            if (typeof v.measure !== "string" || !v.measure.trim()) { problems.push(`${tat}: sortBy für ${c}: measure fehlt (Rolle wie "actual" oder Measure wie "[Umsatz AC]").`); }
+                            if (v.desc != null && typeof v.desc !== "boolean") { problems.push(`${tat}: sortBy für ${c}: desc muss true oder false sein.`); }
+                            const extra = Object.keys(v).filter(k => k !== "measure" && k !== "desc");
+                            if (extra.length) { problems.push(`${tat}: sortBy für ${c}: „${extra.join(", ")}“ gibt es nicht (measure, desc).`); }
+                        }
+                        else if (typeof v !== "string" || !COLUMN_RX.test(v)) { problems.push(`${tat}: sortBy für ${c} muss eine Sortierspalte mit Tabelle sein oder { "measure": …, "desc": true }.`); }
+                    }
+                }
+            }
             const [x, y, tw, th] = t.rect ?? [];
             if (![x, y, tw, th].every(Number.isFinite)) { problems.push(`${tat}: rect braucht [x, y, Breite, Höhe].`); continue; }
             if (layout && !inside(layout, t.rect)) {
@@ -272,6 +295,18 @@ export function checkFields(tile, model, roles) {
             catch (e) { problems.push(`Kachel ${tile.id}, Rolle ${role}: ${e.message}`); }
         }
     }
+    // sortBy nach Measure: Rolle (actual) gilt ohne Prüfung, sonst muss der Verweis ein Measure des Modells sein
+    for (const [col, s] of Object.entries(tile.sortBy ?? {})) {
+        const m = isObject(s) && typeof s.measure === "string" ? s.measure.trim() : "";
+        if (!m || (roles.kind[m] === "Measure" && tile.bindings[m] != null)) { continue; }
+        try { parseRef(m); } catch { problems.push(`Kachel ${tile.id}, sortBy ${col}: „${m}“ ist weder eine gebundene Measure-Rolle noch ein Measure-Verweis.`); continue; }
+        try { resolveField(model, m, "Measure"); }
+        catch (e) {
+            const role = /^\[(.+)\]$/.exec(m)?.[1];
+            const hint = role && roles.kind[role] === "Measure" && tile.bindings[role] != null ? ` Die gebundene Rolle heißt ${role} (ohne Klammern).` : "";
+            problems.push(`Kachel ${tile.id}, sortBy ${col}: ${e.message}${hint}`);
+        }
+    }
     for (const f of tile.filters ?? []) { problems.push(...checkValues(`Kachel ${tile.id}, Filter`, model, f.column, f.values)); }
     return problems;
 }
@@ -288,8 +323,15 @@ export async function generateAppPages({ appDir, spec, connector, model: modelDi
     }
 
     checkSpec(spec);
+    // Notation (docs/notation.md, 2.5): Einheit, Titel und Skalengruppen kommen aus dem Modell; ohne Modell wären App
+    // und Bericht (pbip pages liest das Modell immer) verschieden
+    if (isNotationSpec(spec) && !modelDir) {
+        throw new Error("Die Spec hat eine Notation (specVersion 2 oder notation-Block): dwg app page braucht dann --model <X.SemanticModel> " +
+            "(Einheiten, Titel und Skalengruppen kommen aus den Formatstrings des Modells, wie im Power-BI-Bericht).");
+    }
     const { daxQuery, ROLES } = await import(pathToFileURL(path.join(DIST, "dwg-visuals.js")).href);
     const model = modelDir ? readModel(modelDir) : null;
+    if (isNotationSpec(spec)) { spec = applyNotation(spec, loadCatalog(), model).spec; }
     const problems = [];
     const notes = [];               // Hinweise ohne Abbruch (dynamischer Formatstring)
     const written = [];
@@ -355,10 +397,11 @@ export async function generateAppPages({ appDir, spec, connector, model: modelDi
             filters: page.filters ?? [],
             ...(Object.keys(columnTypes).length ? { columnTypes } : {}),
             tiles: page.tiles.map(t => {
-                const { id, visual, rect, title, subtitle, bindings, filters, objects, sortBy, showItemsWithNoData, displayNames, options } = t;
+                const { id, visual, rect, title, subtitle, bindings, filters, objects, sortBy, showItemsWithNoData, displayNames, options, scale } = t;
                 // Kachel-formats, ergänzt um die Formatstrings der Measures aus dem Modell (mit --model)
                 const formats = tileFormats(t, model, ROLES[t.visual], notes);
-                return Object.fromEntries(Object.entries({ id, visual, rect, title, subtitle, bindings, filters, objects, sortBy, showItemsWithNoData, displayNames, formats, options })
+                // scale: Skalengruppe aus applyNotation (nur mit Notation, nur App)
+                return Object.fromEntries(Object.entries({ id, visual, rect, title, subtitle, bindings, filters, objects, sortBy, showItemsWithNoData, displayNames, formats, options, scale })
                     .filter(([, v]) => v !== undefined));
             }),
         };
