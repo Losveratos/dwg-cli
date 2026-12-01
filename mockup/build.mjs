@@ -78,8 +78,14 @@ function gitInfo(dir) {
     const run = args => spawnSync("git", ["-C", dir, ...args], { encoding: "utf8" });
     const head = run(["rev-parse", "HEAD"]), branch = run(["rev-parse", "--abbrev-ref", "HEAD"]);
     const dirty = run(["status", "--porcelain", "--", ...new Set(FILES.map(f => f.from))]);
+    // losgelöster Checkout (eigener Worktree auf origin/main, CI): Namen eines Zweigs, der auf denselben Commit zeigt
+    let name = branch.stdout.trim();
+    if (name === "HEAD") {
+        const refs = run(["for-each-ref", "--points-at", "HEAD", "--format=%(refname:short)", "refs/remotes", "refs/heads"]).stdout.split(/\r?\n/).map(x => x.trim()).filter(x => x && !x.endsWith("/HEAD"));
+        name = refs.find(r => /(^|\/)main$/.test(r)) ?? refs[0] ?? "HEAD";
+    }
     return head.status === 0
-        ? { commit: head.stdout.trim(), branch: branch.stdout.trim(), dirty: dirty.stdout.trim() !== "" }
+        ? { commit: head.stdout.trim(), branch: name, dirty: dirty.stdout.trim() !== "" }
         : { commit: null, branch: null, dirty: null };
 }
 

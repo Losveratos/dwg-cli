@@ -1,8 +1,8 @@
 {
   "note": "Erzeugt von `dwg mockup build`. Quelle ist das Kitchen-Repo (PowerBI-Kitchen-), nicht von Hand ändern.",
   "kitchen": {
-    "branch": "claude/pixelgrid-base",
-    "commit": "cddc6778175ca2162f1834b1d559184863a20130",
+    "branch": "origin/main",
+    "commit": "e9e810f21debc5992a6cefae6fdcd18c4175ff12",
     "dirty": false
   },
   "files": {
@@ -23,8 +23,8 @@
     },
     "mockup/vendor/gridcheck.js": {
       "from": "assets/mockup/gridcheck.js",
-      "sourceSha256": "6eb1b830ea595983ad092fd5ecc6077d3102c9b560641b49c4d2d1432078613f",
-      "sha256": "6eb1b830ea595983ad092fd5ecc6077d3102c9b560641b49c4d2d1432078613f"
+      "sourceSha256": "544af481969c3c7b9641bdfc0669120f1e142336e4d448994260878f678e4796",
+      "sha256": "544af481969c3c7b9641bdfc0669120f1e142336e4d448994260878f678e4796"
     },
     "mockup/vendor/a11y.js": {
       "from": "assets/mockup/a11y.js",
@@ -33,18 +33,18 @@
     },
     "mockup/vendor/skill/scripts/mockup_spec.py": {
       "from": ".claude/skills/mockup-to-powerbi/scripts/mockup_spec.py",
-      "sourceSha256": "676c3c57db8d48d3cc586e791c30a5866be997dd6da5c4b917ab7ae932dca2a3",
-      "sha256": "676c3c57db8d48d3cc586e791c30a5866be997dd6da5c4b917ab7ae932dca2a3"
+      "sourceSha256": "402bdeb9ef60cf429055131efc48a8dfb179412095a7e4c2d7480b9c72bcc4f8",
+      "sha256": "402bdeb9ef60cf429055131efc48a8dfb179412095a7e4c2d7480b9c72bcc4f8"
     },
     "mockup/vendor/skill/scripts/mockup_to_pbir.py": {
       "from": ".claude/skills/mockup-to-powerbi/scripts/mockup_to_pbir.py",
-      "sourceSha256": "62e5b27bb4a5e227fcbd7ddc4665eb848d00e92c8bffe75e15a427f69b065947",
-      "sha256": "62e5b27bb4a5e227fcbd7ddc4665eb848d00e92c8bffe75e15a427f69b065947"
+      "sourceSha256": "89634f624eb80114fee0ec4dc230f2656e431cf90dd66a1ed909931d56dcfb62",
+      "sha256": "89634f624eb80114fee0ec4dc230f2656e431cf90dd66a1ed909931d56dcfb62"
     },
     "mockup/vendor/skill/references/mockup-spec.schema.json": {
       "from": ".claude/skills/mockup-to-powerbi/references/mockup-spec.schema.json",
-      "sourceSha256": "a385a62c0c662318b8c691864ddf5e733e83abc2dc022afa6a9784554a46f9b6",
-      "sha256": "a385a62c0c662318b8c691864ddf5e733e83abc2dc022afa6a9784554a46f9b6"
+      "sourceSha256": "b98933e1d285ea4b9fc380e3ade30033a1fd0c99e0d415b9d7a07e702d06f363",
+      "sha256": "b98933e1d285ea4b9fc380e3ade30033a1fd0c99e0d415b9d7a07e702d06f363"
     }
   }
 }

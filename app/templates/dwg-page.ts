@@ -42,6 +42,8 @@ export interface DwgTileSpec {
   scale?: { group: string | null; unit: string | null; dir: 'v' | 'h' | null };
   /** Visual-Wechsel (MockupKitchen ab 0.8.1): Name der gezeigten Fassung im Schalter der Kachel */
   switchLabel?: string;
+  /** Platz der Kachel selbst im Schalter (MockupKitchen switchIndex, Standard 0); sie ist beim Laden gewählt */
+  switchIndex?: number;
   /** weitere Fassungen derselben Kachel am selben Platz (eigene Abfrage beim Wechsel) */
   alternatives?: DwgTileAlternative[];
 }
@@ -165,6 +167,8 @@ export interface DwgAppSpec {
   navigation?: DwgNavigation;
   /** gespeicherte Filter als Chip-Zeile unter dem Seitenkopf */
   savedFilters?: DwgSavedFilter[];
+  /** false: keine Chip-Zeile (MockupKitchen ab 0.13), gespeicherte Filter im Filter-Panel bzw. Burger-Menü */
+  chipRow?: false;
   /** Querfilter per Klick in ein Visual (Standard: an) */
   crossFilter?: boolean;
   slicers: DwgSlicerSpec[];
@@ -640,22 +644,33 @@ export function findPage(app: DwgAppSpec, hash: string): DwgPageSpec {
   return app.pages.find((p) => pageId(p) === id) ?? app.pages[0];
 }
 
+/** Platz der Kachel selbst im Schalter (switchIndex, auf 0 bis Zahl der Fassungen begrenzt) */
+export function switchIndexOf(tile: DwgTileSpec): number {
+  const n = tile.alternatives?.length ?? 0;
+  const i = tile.switchIndex ?? 0;
+  return Number.isInteger(i) ? Math.min(Math.max(i, 0), n) : 0;
+}
+
 /**
- * Kachel in der gewählten Fassung (Visual-Wechsel): 0 = die Kachel selbst, n = alternatives[n - 1] an Lage und id der
- * Kachel; Optionen gelten nur für die erste Fassung.
+ * Kachel in der gewählten Fassung (Visual-Wechsel): Position im Schalter wie in MockupKitchen. Auf `switchIndex` steht
+ * die Kachel selbst, davor und danach alternatives in ihrer Reihenfolge, an Lage und id der Kachel; Optionen gelten
+ * nur für die Kachel selbst.
  */
 export function tileVariant(tile: DwgTileSpec, index: number): DwgTileSpec {
-  const a = index > 0 ? tile.alternatives?.[index - 1] : undefined;
+  const own = switchIndexOf(tile);
+  const a = index === own ? undefined : tile.alternatives?.[index < own ? index : index - 1];
   if (!a) return tile;
   const { label: _label, ...rest } = a;
   void _label;
   return { id: tile.id, rect: tile.rect, ...rest };
 }
 
-/** Namen der Fassungen im Schalter einer Kachel; leer ohne Visual-Wechsel */
+/** Namen der Fassungen im Schalter einer Kachel (Reihenfolge wie in MockupKitchen); leer ohne Visual-Wechsel */
 export function variantLabels(tile: DwgTileSpec, fallback: string): string[] {
   if (!tile.alternatives?.length) return [];
-  return [tile.switchLabel || fallback, ...tile.alternatives.map((a) => a.label)];
+  const labels = tile.alternatives.map((a) => a.label);
+  labels.splice(switchIndexOf(tile), 0, tile.switchLabel || fallback);
+  return labels;
 }
 
 /** Hauptseite einer Ansicht (erste Seite ihrer viewGroup), sonst die Seite selbst */

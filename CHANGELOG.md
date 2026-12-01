@@ -2,6 +2,32 @@
 
 ## Unreleased
 
+- **MockupKitchen 0.10 to 0.13.2 (01.12.2026).** `dwg mockup build` takes gridcheck.js and the skill converter from
+  Kitchen main e9e810f (0.13.2; the manifest names `origin/main` for a detached checkout). The converter now gets the
+  mockup spec as exported: the copy with `footer`/`off` for `tabs`/`burger` is gone, since the skill handles tabs,
+  burger, saved filters and phone itself since Kitchen 0.13.0; alternatives of a visual switch are still added as extra
+  tiles because the converter builds the shown one only. `dwg mockup import` reads: chip row off
+  (`app.shell.chipRow: false`, `zones.chips.on: false`) as the new spec field `chipRow: false` (no chip row reserved,
+  phone tiles now pixel equal to the mockup instead of 82 px lower and 16 to 42 px shorter; saved filters stay in the
+  burger, in landscape at the top of the filter panel or next to the page title); `switchIndex` as the new tile field
+  `switchIndex` (switch order as in the mockup, shown variant selected on load; if dwg cannot build the shown variant
+  the tile starts with the first buildable one, with a hint); `pages[].pixelFree` and `visuals[].pixelFree` as
+  `pixelFree` on page and tile (position from `cell`, from `rect` when there is no cell, no rounding to 1/24) and
+  `dwg lint` skips the grid checks there like MockupKitchen (overlap and content area still apply); `meta.skill`
+  (hint only for an unknown value or `mockup-to-powerbi` with target app); warnings `SAVED_FILTER_*` and `BOOKMARKS_*`
+  are not repeated, dwg says itself what it drops. `--in` also takes the MockupKitchen export ZIP
+  (`<Name>-fabric-app-export.zip`, stored or deflate). Converter hints about features newer than ChartKitchen 1.47 are
+  dropped (dwg ships 1.61). New real exports from MockupKitchen 0.13.2 under `mockup/test/mk0132/` (app landscape with
+  burger with and without chip row, phone with and without chip row, free page and tile, export ZIP; generator
+  `erzeugen.mjs`), 9 new tests in `mockup/test/unit.mjs`, browser test `app/test/mockup-0132.mjs` in `npm test`
+  (phone tiles pixel equal on all pages, chip row, burger, switch order).
+- **CI.** New job „MockupKitchen-Bausteine aktuell“: checks out Kitchen main (sparse) and runs `mockup build --check`
+  against it, so a newer Kitchen stand never goes unnoticed. `app/test/scale-e2e.mjs` was red on Linux since 29.11.:
+  after a click selection the P&L tile `guv-12h` (not frozen, label space in its domain) ended 0.4 % below the target
+  scale with the Linux fonts, under 1 px over its short axis; the test took the smallest measured scale as reference
+  and so put 1.4 px on the long ChartKitchen axis of `kanaele`. After a selection the test now checks against the
+  coordinator's target scale like DwgPage does (`data-dwg-scale-state` carries `s:`).
+
 - **Both lint findings fixed (29.11.2026, rebased on the accent #A84A22 from main).** Text in active states sits on
   the tinted `accentSoft`, which `dwg lint` never checked: #A84A22 there over the page background #EDECE7 is only
   4.24:1. `palette()` in `DwgShell.tsx` gets `accentStrong` (light #A14720, hue of #A84A22, darker; white on it

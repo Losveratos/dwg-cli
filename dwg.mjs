@@ -13,7 +13,7 @@
 //   node dwg.mjs check --spec <app-spec.json> [--model <X.SemanticModel>] [--report <X.Report>] [--app <Rayfin-App>]
 //                      [--notation] [--data <pfad>] [--json] [--strict] [--fix] [--only CODE,…]   Spec ohne App und Bericht prüfen
 //   node dwg.mjs mockup build [--kitchen <pfad>] [--check]          Pixelraster, Prüfungen, Skill-Konverter holen
-//   node dwg.mjs mockup import --in <mockup-spec.json> --out <app-spec.json> [--model <Y.SemanticModel>]
+//   node dwg.mjs mockup import --in <mockup-spec.json | Export-ZIP> --out <app-spec.json> [--model <Y.SemanticModel>]
 //   node dwg.mjs templates [<ID>] [--visual chartkitchen|pnl] [--lang en] [--json]  Template-Katalog
 //   node dwg.mjs tile add --spec <datei> --page <Seite> --template <ID> [--model <Y.SemanticModel>] …  Kachel anlegen
 import { spawnSync } from "node:child_process";
@@ -73,7 +73,7 @@ const HELP = `dwg · eine App-Spec für Fabric App und Power BI
                                          2 bei Aufruf- oder Lesefehlern
   mockup build [--kitchen <pfad>] [--check]
                                          Pixelraster, Prüfungen und Skill-Konverter aus dem Kitchen-Repo holen
-  mockup import --in <mockup-spec.json> --out <app-spec.json> [--model <Y.SemanticModel>] [--width 1920 --height 1080]
+  mockup import --in <mockup-spec.json | Export-ZIP> --out <app-spec.json> [--model <Y.SemanticModel>] [--width 1920 --height 1080]
                                          MockupKitchen-Export in eine App-Spec übersetzen, Nicht-Abbildbares als Hinweis
   templates [<ID>] [--visual chartkitchen|pnl] [--lang en] [--json]
                                          Templates von ChartKitchen und P&L: Zweck, Pflicht- und Kannrollen, Einstellungen

@@ -8,10 +8,12 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import zlib from "node:zlib";
 import { fileURLToPath } from "node:url";
 import { verifyVendor, FILES } from "../build.mjs";
 import { lintSpec, shellPalette, formatFindings } from "../lib/lint.mjs";
-import { importMockup, daxRef, skillInput } from "../lib/import.mjs";
+import { importMockup, daxRef, skillInput, buildSpec, runSkill, readMockupInput } from "../lib/import.mjs";
+import { layoutOf } from "../../app/lib/app.mjs";
 import { PG } from "../lib/shared.mjs";
 import { hasScalingComma, scalingCommas, scalingCommaWarning } from "../../templates/lib/formats.mjs";
 import { modelFormatWarnings } from "../../app/lib/check.mjs";
@@ -275,19 +277,19 @@ if (!python) {
         assert.deepEqual(top.alternatives[0].sortBy, { "'Produkt'[Sorte]": "'Produkt'[Sorte Sort]" });
     });
 
-    test("import: Eingang des Konverters ohne tabs/burger, Fassungen als eigene Kacheln", () => {
+    test("import: Eingang des Konverters mit tabs/burger wie exportiert (Skill ab Kitchen 0.13), Fassungen zusätzlich als Kacheln", () => {
         const m = readJson(HANDY);
         const s = skillInput(m);
-        assert.equal(s.zones.footer.navPosition, "footer");
-        assert.equal(s.zones.header.navPosition, "off");
+        assert.equal(s.zones.footer.navPosition, "tabs", "keine Umgehung mehr");
+        assert.deepEqual(s.app, m.app);
         const ov = s.pages[0].visuals;
         assert.equal(ov.length, m.pages[0].visuals.length + 1);
         const alt = ov.find(v => /__alt1$/.test(v.id));
         assert.equal(alt.kind, "table");
         assert.equal(alt.roles.rows[0].ref, "Produkt.Sorte");
         assert.equal(alt.roles.rows[0].kind, "column");
-        assert.ok(ov.every(v => v.alternatives === undefined));
-        assert.equal(m.zones.footer.navPosition, "tabs", "Original bleibt");
+        assert.equal(ov.find(v => v.alternatives?.length)?.alternatives.length, 1, "Fassungen bleiben an der Kachel");
+        assert.equal(alt.alternatives, undefined);
     });
 
     test("import: Querformat mit gespeicherten Filtern und Tab-Leiste, customVisualProps der P&L", () => {
@@ -328,6 +330,157 @@ if (!python) {
         const ok = lintSpec(handy.spec, { palette });
         assert.equal(ok.counts.error, 0, formatFindings(ok));
         assert.ok(!codes(ok).some(c => /^A11Y_TILE_SMALL|A11Y_FONT/.test(c)), formatFindings(ok));
+    });
+
+    // ---------------------------------------------------------------- MockupKitchen 0.10 bis 0.13.2 (echte Exporte)
+    const MK13 = path.join(HERE, "mk0132");
+    const mk = f => readJson(path.join(MK13, f));
+    const imp = {};
+    for (const f of ["app-quer-burger", "app-quer-ohne-chips", "handy-chips", "handy-ohne-chips", "frei"]) { imp[f] = importMockup({ input: path.join(MK13, `${f}.json`), modelDir: MODEL }); }
+    const zipped = importMockup({ input: path.join(MK13, "handy-ohne-chips-fabric-app-export.zip"), modelDir: MODEL });
+    const tileId = v => v.stableId || v.id.replace(/^mk_/, "");
+
+    test("import 0.13.2: alle Exporte ohne Befund in dwg lint (0/0/0), Version und meta.skill wie exportiert", () => {
+        for (const [f, r] of Object.entries(imp)) {
+            const m = mk(`${f}.json`);
+            assert.equal(m.meta.version, "0.13.2", f);
+            assert.equal(m.meta.skill, "dwg mockup import", f);
+            const l = lintSpec(r.spec);
+            assert.deepEqual(l.counts, { error: 0, warn: 0, info: 0 }, `${f}\n${formatFindings(l)}`);
+            assert.ok(!r.hints.some(h => /meta\.skill/.test(h)), f);
+            assert.ok(!r.hints.some(h => /erst ab ChartKitchen/.test(h)), `${f}: Hinweise für ältere ChartKitchen-Versionen entfallen`);
+        }
+    });
+
+    test("import 0.13.2: Export-ZIP aus MockupKitchen gibt dieselbe App-Spec wie die Spec darin", () => {
+        assert.deepEqual(zipped.spec, imp["handy-ohne-chips"].spec);
+        assert.deepEqual(zipped.hints, imp["handy-ohne-chips"].hints);
+    });
+
+    test("import 0.13.2: Handy-Rechtecke pixelgleich zum Mockup, mit und ohne Chip-Zeile", () => {
+        for (const f of ["handy-chips", "handy-ohne-chips"]) {
+            for (const mp of mk(`${f}.json`).pages) {
+                const ap = imp[f].spec.pages.find(p => p.name === mp.name);
+                for (const v of mp.visuals) { assert.deepEqual(ap.tiles.find(t => t.id === tileId(v)).rect, [v.rect.x, v.rect.y, v.rect.w, v.rect.h], `${f} ${mp.name} ${v.title}`); }
+            }
+        }
+        // ohne Chip-Zeile liegen die Karten 82 px höher und sind 16 px höher als mit
+        const first = f => imp[f].spec.pages[0].tiles[0].rect;
+        assert.deepEqual(first("handy-chips"), [52, 284, 472, 245]);
+        assert.deepEqual(first("handy-ohne-chips"), [52, 202, 472, 261]);
+    });
+
+    test("import 0.13.2: Chip-Zeile aus (app.shell.chipRow, zones.chips.on) → chipRow false, gespeicherte Filter bleiben", () => {
+        assert.equal(imp["handy-chips"].spec.chipRow, undefined);
+        assert.equal(imp["handy-ohne-chips"].spec.chipRow, false);
+        assert.equal(imp["app-quer-burger"].spec.chipRow, undefined);
+        assert.equal(imp["app-quer-ohne-chips"].spec.chipRow, false);
+        assert.deepEqual(imp["handy-ohne-chips"].spec.savedFilters.map(v => v.name), ["Helles Lager", "Lager"]);
+        assert.deepEqual(imp["app-quer-ohne-chips"].spec.savedFilters.map(v => v.name), ["Prag", "2025"]);
+        // nur über zones.chips.on (Ziel Power BI schreibt kein app.shell)
+        const m = mk("handy-ohne-chips.json");
+        delete m.app.shell.chipRow;
+        assert.equal(m.zones.chips.on, false);
+        assert.equal(buildSpec(m, new Map(), {}).spec.chipRow, false);
+        // Querformat: Kacheln im Raster ohne Chip-Zeile, gleicher Inhalt wie ohne gespeicherte Filter
+        const quer = imp["app-quer-ohne-chips"].spec, noSaved = { ...quer, savedFilters: undefined, chipRow: undefined };
+        assert.deepEqual(layoutOf(quer, quer.pages[0]).content, layoutOf(noSaved, quer.pages[0]).content);
+        assert.notDeepEqual(layoutOf(imp["app-quer-burger"].spec, quer.pages[0]).content, layoutOf(noSaved, quer.pages[0]).content);
+    });
+
+    test("import 0.13.2: Visual-Wechsel mit switchIndex (Tabelle | Balken | Linie, Balken gezeigt)", () => {
+        const v = mk("handy-chips.json").pages[0].visuals.find(x => x.alternatives);
+        assert.equal(v.switchIndex, 1);
+        const t = imp["handy-chips"].spec.pages[0].tiles.find(x => x.id === tileId(v));
+        assert.equal(t.switchLabel, "Balken");
+        assert.equal(t.switchIndex, 1);
+        assert.deepEqual(t.alternatives.map(a => a.label), ["Tabelle", "Linie"]);
+        assert.equal(t.objects.chart.orientation, "bars");
+        assert.deepEqual(t.alternatives.map(a => a.objects.chart.orientation), ["table", "line"]);
+        // gezeigte Fassung nicht baubar: die erste baubare wird die Kachel, mit Hinweis
+        const m = mk("handy-chips.json");
+        const bars = m.pages[0].visuals.find(x => x.alternatives);
+        const slots = new Map([...runSkill(m)].filter(([id]) => id !== bars.id));
+        const r = buildSpec(m, slots, {});
+        const t2 = r.spec.pages[0].tiles.find(x => x.id === tileId(bars));
+        assert.equal(t2.switchLabel, "Tabelle");
+        assert.equal(t2.switchIndex, undefined);
+        assert.deepEqual(t2.alternatives.map(a => a.label), ["Linie"]);
+        assert.ok(r.hints.some(h => /startet mit der Fassung „Tabelle“/.test(h)), r.hints.join("\n"));
+    });
+
+    test("import 0.13.2: pixelFree je Seite und Kachel in die App-Spec, Lage aus cell bündig mit den Nachbarn", () => {
+        const s = imp.frei.spec, m = mk("frei.json");
+        const guv = s.pages.find(p => p.name === "GuV"), monat = s.pages.find(p => p.name === "Monat");
+        assert.equal(guv.pixelFree, undefined);
+        assert.equal(monat.pixelFree, true);
+        const bridge = m.pages[0].visuals.find(v => v.pixelFree);
+        const free = guv.tiles.find(t => t.pixelFree);
+        assert.equal(free.id, tileId(bridge));
+        assert.equal(guv.tiles.filter(t => t.pixelFree).length, 1);
+        assert.ok(monat.tiles.every(t => t.pixelFree));
+        // Brücke unten bündig mit der Karte darunter (Zwischenraum genau g)
+        const below = guv.tiles.find(t => t.rect[1] > free.rect[1] && t.rect[0] === free.rect[0]);
+        assert.equal(below.rect[1] - (free.rect[1] + free.rect[3]), layoutOf(s, guv).g);
+        assert.ok(!imp.frei.hints.some(h => /nicht im Raster/.test(h)), "kein Hinweis zur Rundung auf 1/24");
+    });
+
+    test("lint: frei liegende Kachel bzw. Seite (pixelFree) ohne Rasterbefund, Überlappung und Lage gelten weiter", () => {
+        const base = clone(imp["handy-ohne-chips"].spec);
+        const p = base.pages[0];
+        p.tiles[0].rect = [p.tiles[0].rect[0] + 2, p.tiles[0].rect[1], p.tiles[0].rect[2] - 2, p.tiles[0].rect[3]];
+        const grid = c => c === "OFF_LATTICE" || c === "EDGE_NEAR_X" || c === "EDGE_NEAR_Y" || c === "GUTTER_MISMATCH" || c === "NOT_FLUSH";
+        assert.ok(codes(lintSpec(base, { palette })).some(grid), "2 px daneben ohne pixelFree: Rasterbefund");
+        const tileFree = clone(base);
+        tileFree.pages[0].tiles[0].pixelFree = true;
+        assert.ok(!codes(lintSpec(tileFree, { palette })).some(grid), formatFindings(lintSpec(tileFree, { palette })));
+        const pageFree = clone(base);
+        pageFree.pages[0].pixelFree = true;
+        assert.ok(!codes(lintSpec(pageFree, { palette })).some(grid));
+        const out = clone(pageFree);
+        out.pages[0].tiles[0].rect = [10, 202, 472, 261];
+        assert.ok(codes(lintSpec(out, { palette })).includes("OUTSIDE_CONTENT"), "auch frei im Inhaltsbereich");
+        out.pages[0].tiles[0].rect = [52, 202, 600, 261];
+        assert.ok(codes(lintSpec(out, { palette })).includes("OVERLAP"));
+    });
+
+    test("import 0.13.2: meta.skill und SAVED_FILTER_* (dwg meldet selbst, was es weglässt)", () => {
+        const m = mk("app-quer-burger.json");
+        m.meta.skill = "mockup-to-powerbi";
+        m.app.shell.savedFilters.push({ id: "x", name: "", filters: "", parsed: [] });
+        m.issues.push({ level: "warn", code: "SAVED_FILTER_EMPTY", text: "Gespeicherter Filter 3 ist leer", page: null, visual: null },
+            { level: "warn", code: "BOOKMARKS_SAVED_FILTERS", text: "Lesezeichen von Hand", page: null, visual: null });
+        const r = buildSpec(m, new Map(), {});
+        assert.ok(r.hints.some(h => /meta\.skill nennt mockup-to-powerbi/.test(h)));
+        assert.ok(r.hints.some(h => /Gespeicherter Filter ohne Namen/.test(h)), "eigener Hinweis von dwg");
+        assert.ok(!r.hints.some(h => /ist leer|Lesezeichen von Hand/.test(h)), "Mockup-Warnung nicht doppelt");
+        m.meta.skill = "etwas-anderes";
+        assert.ok(buildSpec(m, new Map(), {}).hints.some(h => /meta\.skill „etwas-anderes“ kennt dwg nicht/.test(h)));
+    });
+
+    test("import: ZIP mit Deflate und Unterordner, ZIP ohne Spec mit klarer Meldung", () => {
+        const spec = Buffer.from(fs.readFileSync(path.join(MK13, "handy-ohne-chips.json"), "utf8"), "utf8");
+        const zip = entries => {
+            const parts = [], dir = [];
+            let off = 0;
+            for (const [name, data, deflate] of entries) {
+                const body = deflate ? zlib.deflateRawSync(data) : data, n = Buffer.from(name, "utf8");
+                const head = Buffer.alloc(30); head.writeUInt32LE(0x04034b50, 0); head.writeUInt16LE(deflate ? 8 : 0, 8);
+                head.writeUInt32LE(body.length, 18); head.writeUInt32LE(data.length, 22); head.writeUInt16LE(n.length, 26);
+                const cd = Buffer.alloc(46); cd.writeUInt32LE(0x02014b50, 0); cd.writeUInt16LE(deflate ? 8 : 0, 10);
+                cd.writeUInt32LE(body.length, 20); cd.writeUInt32LE(data.length, 24); cd.writeUInt16LE(n.length, 28); cd.writeUInt32LE(off, 42);
+                parts.push(head, n, body); dir.push(cd, n); off += 30 + n.length + body.length;
+            }
+            const cdBuf = Buffer.concat(dir), end = Buffer.alloc(22);
+            end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(entries.length, 8); end.writeUInt16LE(entries.length, 10);
+            end.writeUInt32LE(cdBuf.length, 12); end.writeUInt32LE(off, 16);
+            return Buffer.concat([...parts, cdBuf, end]);
+        };
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dwg-zip-"));
+        fs.writeFileSync(path.join(dir, "a.zip"), zip([["export/AGENT-BRIEF.md", Buffer.from("x"), true], ["export/mockup-spec.json", spec, true]]));
+        assert.deepEqual(readMockupInput(path.join(dir, "a.zip")), JSON.parse(spec.toString("utf8")));
+        fs.writeFileSync(path.join(dir, "b.zip"), zip([["AGENT-BRIEF.md", Buffer.from("x"), false]]));
+        assert.throws(() => readMockupInput(path.join(dir, "b.zip")), /im ZIP fehlt mockup-spec\.json/);
     });
 }
 

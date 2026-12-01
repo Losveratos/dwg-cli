@@ -28,7 +28,7 @@ zu öffnen oder das Repo zu klonen. Ohne Repo kannst du Specs entwerfen und erkl
 | Templates | `templates/`, `visuals/dist/templates.json` | `dwg templates` (47 Templates: 24 ChartKitchen, 23 P&L einschließlich der Ansichtsvorlage 11A ROI-Baum, Rollen Pflicht/empfohlen/optional), `dwg tile add` (Kachel aus Template, Feldvorschläge aus dem TMDL) |
 | App-Generator | `app/` | `dwg app page` schreibt Adapter, `DwgPage`/`DwgShell` und die Seiten in eine Rayfin-App |
 | PBIP-Generator | `pbip/` | `dwg pbip new` · `register` · `pages`, `dwg validate` gegen die offiziellen PBIR-Schemas |
-| MockupKitchen-Bausteine | `mockup/`, `layout/` | `dwg lint --spec` (Pixelraster, Barrierefreiheit), `dwg mockup import` (mockup-spec.json aus MockupKitchen bis 0.9 → App-Spec, auch Handy-Format), `dwg mockup build` (aus dem Kitchen-Repo holen; nicht von Hand ändern) |
+| MockupKitchen-Bausteine | `mockup/`, `layout/` | `dwg lint --spec` (Pixelraster, Barrierefreiheit), `dwg mockup import` (mockup-spec.json oder Export-ZIP aus MockupKitchen bis 0.13.2 → App-Spec, auch Handy-Format), `dwg mockup build` (aus dem Kitchen-Repo holen; nicht von Hand ändern, `--check` läuft in der CI) |
 | Beispiele | `specs/`, `examples/` | `spike.json`, `guv.json`, `showcase.json` (jedes Template eine Seite) mit Modellen und Berichten |
 
 ## Voraussetzungen
@@ -76,11 +76,17 @@ je Kachel (`alternatives`, Schalter oben rechts, jede Fassung fragt neu ab) und 
 
 ## Ablauf E · Mockup aus MockupKitchen, auch fürs Handy
 
-1. **Import:** `node dwg.mjs mockup import --in mockup-spec.json --out <spec> --model <X>.SemanticModel`.
-   Liest MockupKitchen bis 0.9: Rollen und Formatbereich (`chartKitchenProps`, `customVisualProps`) über den Konverter
-   des Skills mockup-to-powerbi, dazu `meta.target`, `app.shell` (Navigation, Filter, gespeicherte Filter, Querfilter),
-   `zones.chips.views`, `zones.footer.navPosition: "tabs"`, Ansichten (`viewGroup`) und Visual-Wechsel (`alternatives`).
-   Die Hinweise am Ende lesen: was dwg nicht bauen kann (native Visuals, Text, Sprungziele), steht dort.
+1. **Import:** `node dwg.mjs mockup import --in mockup-spec.json --out <spec> --model <X>.SemanticModel`. Statt der
+   Spec geht auch das ZIP aus MockupKitchen („Alles als ZIP herunterladen“, `<Name>-fabric-app-export.zip`).
+   Liest MockupKitchen bis 0.13.2: Rollen und Formatbereich (`chartKitchenProps`, `customVisualProps`) über den Konverter
+   des Skills mockup-to-powerbi (kennt Tabs, Burger, gespeicherte Filter und Handy selbst), dazu `meta.target`,
+   `meta.skill`, `app.shell` (Navigation, Filter, gespeicherte Filter, Chip-Zeile, Querfilter), `zones.chips`,
+   `zones.footer.navPosition: "tabs"`, Ansichten (`viewGroup`), Visual-Wechsel (`alternatives`, `switchIndex`: die
+   gezeigte Fassung bleibt an ihrem Platz im Schalter und ist beim Laden gewählt) und das Pixelraster je Seite und
+   Kachel (`pixelFree`). Chip-Zeile aus (`app.shell.chipRow: false` bzw. `zones.chips.on: false`) wird `chipRow: false`:
+   keine Zeile über den Kacheln, die Filter stehen im Burger bzw. im Filter-Panel.
+   Die Hinweise am Ende lesen: was dwg nicht bauen kann (native Visuals, Text, Sprungziele), steht dort. Warnungen
+   `SAVED_FILTER_*` und `BOOKMARKS_*` aus dem Mockup meldet dwg nicht doppelt, es sagt selbst, was es weglässt.
 2. **Handy-Format** (Vorlage „Handy · Übersicht“, `canvas.base: 400`): die Spec bekommt `resolution: "phone"`, Seiten
    1080 × 1920, die Rechtecke bleiben wie im Mockup (Raster mit Basisbreite 400, Faktor 2,7: Kopf und Tab-Leiste 151,
    Rand 52, Zwischenraum 32, Spaltenschritt 84). Die App zeigt die Seite auf Gerätebreite skaliert (höchstens 540 px,
@@ -88,7 +94,9 @@ je Kachel (`alternatives`, Schalter oben rechts, jede Fassung fragt neu ab) und 
    und Tab-Leiste. ChartKitchen bekommt automatisch `labels.fontScale` × 2,7, P&L `style.fontPreset: uhd` mit Zoom 160
    (das Visual deckelt bei 2,2) und kein `layout.maximize`.
 3. **Prüfen** wie in Ablauf A (`lint` rechnet Mindestgrößen mit dem Faktor der Seite: Warnung unter 432 × 243 px),
-   dann Ablauf B. Browser-Test des Handy-Formats: `node app/test/phone.mjs` (Screenshots bei 400 und 1920 px).
+   dann Ablauf B. Frei liegende Seiten und Kacheln (`pixelFree`) prüft `lint` nicht gegen das Raster, Überlappung
+   und Inhaltsbereich schon. Browser-Tests: `node app/test/phone.mjs` (Handy, Screenshots bei 400 und 1920 px),
+   `node app/test/mockup-0132.mjs` (echte Exporte aus 0.13.2: Handy pixelgleich mit und ohne Chip-Zeile).
 4. **Ehrlich sagen, was klein wird:** ChartKitchen-Karten und Balken in Kartengröße (472 × 261) zeichnen lesbar, aber
    eng (Beschriftungen um 10 px auf dem Gerät, Balkenwerte können sich überlappen). P&L in Kartengröße zeigt nur zwei
    bis drei Zeilen und läuft in der Kachel; P&L im Handy-Format in voller Breite und hoch planen.
@@ -146,6 +154,8 @@ node dwg.mjs validate "<Name>.Report"
 | `tile add` bricht mit „Pflichtrolle … ohne Feld“ ab | mehrere Kandidaten; `--measure <Stamm>` oder `--<rolle> <feld>` angeben |
 | Abweichung −30 % auf jeder Zeile | Ist YTD gegen Plan Gesamtjahr; „PL bis Ist“-Measure oder `period` binden |
 | `Konnektor "<x>" fehlt` | erst `rayfin connector add` bzw. Block in `rayfin.yml` |
-| `mockup import`: „navPosition 'tabs' is not one of …“ | älteres dwg; ab dieser Fassung übersetzt dwg `tabs`/`burger` vor dem Konverter |
+| `mockup import`: „navPosition 'tabs' is not one of …“ | Skill-Konverter älter als Kitchen 0.13: `node dwg.mjs mockup build --kitchen <Kitchen main>` |
+| `mockup build --check` in der CI rot | im Kitchen-Repo liegt ein neuerer Stand der Bausteine: `node dwg.mjs mockup build --kitchen <Kitchen main>`, `npm test`, committen |
+| Handy-Kacheln 82 px zu tief, niedriger als im Mockup | Chip-Zeile im Mockup aus, App-Spec ohne `chipRow: false` (älteres dwg): neu importieren |
 | Handy-Kacheln „liegen nicht im Inhaltsbereich“ | gespeicherte Filter oder Tabs nachträglich in die Spec geschrieben: sie ändern Kopf bzw. Fuß; im Mockup setzen und neu importieren |
 | P&L im Handy winzig | `layout.maximize` von Hand gesetzt; im Handy-Format weglassen (dwg setzt es dort nicht) |

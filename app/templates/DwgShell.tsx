@@ -17,7 +17,9 @@
 // skaliert (höchstens PHONE_MAX_WIDTH, auf breiten Bildschirmen mittig), senkrecht scrollbar. Kopf mit Burger-Knopf,
 // Seitentitel und Ansichten-Schalter, darunter die Chip-Zeile der gespeicherten Filter, unten die Tab-Leiste (bis zu
 // fünf Seiten). Das Burger-Menü liegt über der Seite: alle Seiten, gespeicherte Filter, Slicer.
-// Gespeicherte Filter (app.savedFilters) stehen auch im Querformat als Chip-Zeile unter dem Seitenkopf; Ansichten
+// Gespeicherte Filter (app.savedFilters) stehen auch im Querformat als Chip-Zeile unter dem Seitenkopf; mit
+// app.chipRow false (MockupKitchen ab 0.13) ohne Zeile: im Handy nur im Burger, im Querformat oben im Filter-Panel
+// bzw. ohne Panel neben dem Seitentitel. Ansichten
 // (Seiten mit gleicher viewGroup) sind eine Seite mit Umschalter, die Filter bleiben beim Wechsel.
 // Sprache der Bedienelemente aus `app.lang` (Standard de, en möglich), Gebietsschema der Visuals aus `app.locale`
 // (Standard aus lang: de-DE bzw. en-US), an ChartKitchen und P&L durchgereicht.
@@ -363,10 +365,12 @@ interface PanelProps {
   onCollapse: () => void;
   collapseRef: Ref<HTMLButtonElement>;
   loc: Loc;
+  /** gespeicherte Filter im Panel (Chip-Zeile ausgeblendet, app.chipRow false) */
+  saved?: ReactNode;
 }
 
-/** Filter-Panel: Slicer, Zurücksetzen, leere Werte einblenden, Einklappen */
-function FilterPanel({ app, state, setState, defaults, connection, c, k, style, collapsed, onCollapse, collapseRef, loc }: PanelProps) {
+/** Filter-Panel: gespeicherte Filter (ohne Chip-Zeile), Slicer, Zurücksetzen, leere Werte einblenden, Einklappen */
+function FilterPanel({ app, state, setState, defaults, connection, c, k, style, collapsed, onCollapse, collapseRef, loc, saved }: PanelProps) {
   const { t } = loc;
   const [showEmpty, setShowEmpty] = useState(false);
   const changed = app.slicers.some((s) => !sameValues(state[s.column] ?? [], defaults[s.column] ?? []));
@@ -404,6 +408,12 @@ function FilterPanel({ app, state, setState, defaults, connection, c, k, style, 
           <Icon d={ICON_COLLAPSE} size={14 * k} />
         </button>
       </div>
+      {saved && (
+        <section aria-label={t.savedFilters} data-dwg-saved-in-panel="">
+          <h3 style={{ margin: `0 0 ${6 * k}px`, font: `600 ${11 * k}px/${15 * k}px ${FONT}`, color: c.muted }}>{t.savedFilters}</h3>
+          {saved}
+        </section>
+      )}
       {app.slicers.map((s) => (
         <DwgSlicer
           key={s.column}
@@ -574,6 +584,7 @@ function PageHeader({
   style,
   bar,
   views,
+  saved,
   loc,
 }: {
   page: DwgPageSpec;
@@ -585,6 +596,8 @@ function PageHeader({
   bar?: ReactNode;
   /** Schalter der Ansichten dieser Seite */
   views?: ReactNode;
+  /** gespeicherte Filter neben dem Titel (Chip-Zeile ausgeblendet, kein Filter-Panel) */
+  saved?: ReactNode;
   loc: Loc;
 }) {
   return (
@@ -595,6 +608,7 @@ function PageHeader({
         </span>
         {page.group && <span style={{ font: `600 ${11 * k}px/${16 * k}px ${FONT}`, letterSpacing: '0.04em', color: c.accent }}>{page.group}</span>}
         {views && <span style={{ alignSelf: 'center' }}>{views}</span>}
+        {saved && <span style={{ alignSelf: 'center', minWidth: 0 }}>{saved}</span>}
         {!bar && (
           <FixedFilterChips
             page={page}
@@ -1087,6 +1101,10 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
   const current = groups.find((g) => g.pages.includes(root)) ?? groups[0];
   const tabs = (app.navigation ?? (phone ? 'tabs' : 'menu')) === 'tabs' ? tabPages(app.pages) : [];
   const hasPanel = app.slicers.length > 0 && !phone;
+  // Chip-Zeile ausgeblendet (MockupKitchen ab 0.13, app.chipRow false): gespeicherte Filter im Filter-Panel, ohne Panel
+  // neben dem Seitentitel; im Handy nur im Burger-Menü
+  const chipRow = app.chipRow !== false;
+  const savedOff = !chipRow && (app.savedFilters ?? []).length > 0;
   const foot = footer ?? app.footer;
   const narrow = !phone && width > 0 && width < 900;
   const scaled = !phone && !narrow && resolution !== 'responsive' && Boolean(page.zones);
@@ -1573,6 +1591,11 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
               k={scaled ? k : 1.25}
               loc={loc}
               views={views.length ? <ViewSwitch views={views} page={page} c={c} k={scaled ? k * 0.9 : 1} t={t} /> : undefined}
+              saved={
+                savedOff && !hasPanel ? (
+                  <SavedFilterChips app={app} active={activeSaved} onApply={applySaved} c={c} k={scaled ? k * 0.9 : 1} t={t} />
+                ) : undefined
+              }
               bar={
                 collapsed ? (
                   <FilterBar
@@ -1610,6 +1633,11 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
                 onCollapse={() => togglePanel(true)}
                 collapseRef={collapseRef}
                 loc={loc}
+                saved={
+                  savedOff ? (
+                    <SavedFilterChips app={app} active={activeSaved} onApply={applySaved} c={c} k={scaled ? k * 0.85 : 1} t={t} style={{ flexWrap: 'wrap', whiteSpace: 'normal' }} />
+                  ) : undefined
+                }
                 style={
                   scaled && z?.filter
                     ? { ...px(z.filter), padding: m, background: c.bg, borderRight: `1px solid ${c.border}`, overflowY: 'auto' }
@@ -1643,7 +1671,7 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
                   : { gridColumn: oneCol ? '1' : '2', gridRow: narrow ? '3' : '2', padding: narrow ? 12 : '12px 24px 24px', minWidth: 0 }
               }
             >
-              {!scaled && (
+              {!scaled && chipRow && (
                 <SavedFilterChips app={app} active={activeSaved} onApply={applySaved} c={c} k={1} t={t} style={{ flexWrap: 'wrap', whiteSpace: 'normal', marginBottom: 8 }} />
               )}
               <DwgPage
