@@ -1,8 +1,8 @@
 {
   "note": "Erzeugt von `dwg mockup build`. Quelle ist das Kitchen-Repo (PowerBI-Kitchen-), nicht von Hand ändern.",
   "kitchen": {
-    "branch": "claude/quizzical-ardinghelli-bff704",
-    "commit": "c01a41b5097ff2ea1b26e6445072061017e711c9",
+    "branch": "claude/mk10-3b-doku",
+    "commit": "14f9e904e49ca9009737b1583fcdec134d832056",
     "dirty": false
   },
   "files": {
@@ -48,28 +48,28 @@
     },
     "mockup/test/contract/pbi-quer-ansichten-wechsel.mockup-spec.json": {
       "from": "tests/mockup/contract.fixtures/pbi-quer-ansichten-wechsel.mockup-spec.json",
-      "sourceSha256": "0d7158d7c7900863b8123913bc02f35dc590a1de473c795eb901d3b138a1c7f1",
-      "sha256": "0d7158d7c7900863b8123913bc02f35dc590a1de473c795eb901d3b138a1c7f1"
+      "sourceSha256": "11ddfb713c9293d6b7f6129c5f86ca56d61eb2922a1e1bb3689d480b01b2fc7b",
+      "sha256": "11ddfb713c9293d6b7f6129c5f86ca56d61eb2922a1e1bb3689d480b01b2fc7b"
     },
     "mockup/test/contract/pbi-handy.mockup-spec.json": {
       "from": "tests/mockup/contract.fixtures/pbi-handy.mockup-spec.json",
-      "sourceSha256": "fca37a6046ddfaba12edca269629f7c889739a1c8503de5a0faa0cf64369fbac",
-      "sha256": "fca37a6046ddfaba12edca269629f7c889739a1c8503de5a0faa0cf64369fbac"
+      "sourceSha256": "2570accfce43ac580bd831f0cd8900d92f4683aa7e5adac6ac931beead72075d",
+      "sha256": "2570accfce43ac580bd831f0cd8900d92f4683aa7e5adac6ac931beead72075d"
     },
     "mockup/test/contract/app-quer-burger.mockup-spec.json": {
       "from": "tests/mockup/contract.fixtures/app-quer-burger.mockup-spec.json",
-      "sourceSha256": "0b48dc69254a7ae4e93c83cb1f2383298f089739ca8443a0f32d06f60b9008b3",
-      "sha256": "0b48dc69254a7ae4e93c83cb1f2383298f089739ca8443a0f32d06f60b9008b3"
+      "sourceSha256": "b4a4a653ec823339b6f6a8f9325169921936a566ee5f9204bcc57ec290445b1f",
+      "sha256": "b4a4a653ec823339b6f6a8f9325169921936a566ee5f9204bcc57ec290445b1f"
     },
     "mockup/test/contract/app-handy-chips-aus.mockup-spec.json": {
       "from": "tests/mockup/contract.fixtures/app-handy-chips-aus.mockup-spec.json",
-      "sourceSha256": "32bf150ee43348413e67e8c426f677d8c380a64418fb9889c9d106527d10aeb3",
-      "sha256": "32bf150ee43348413e67e8c426f677d8c380a64418fb9889c9d106527d10aeb3"
+      "sourceSha256": "113993fefc2d346e62848d1c745dba00dfe7fef878cf7dbd7e6c780218c7a755",
+      "sha256": "113993fefc2d346e62848d1c745dba00dfe7fef878cf7dbd7e6c780218c7a755"
     },
     "mockup/test/contract/pbi-raster-frei-en.mockup-spec.json": {
       "from": "tests/mockup/contract.fixtures/pbi-raster-frei-en.mockup-spec.json",
-      "sourceSha256": "546365495e40ca3db9f43f7dbfb57f2d7b24a319a4ec9075aca66b23c802f2e6",
-      "sha256": "546365495e40ca3db9f43f7dbfb57f2d7b24a319a4ec9075aca66b23c802f2e6"
+      "sourceSha256": "b5f7a4de65fe024aba0b7dc026d2f6b5085985f88397c7076a3952c7bd934298",
+      "sha256": "b5f7a4de65fe024aba0b7dc026d2f6b5085985f88397c7076a3952c7bd934298"
     }
   }
 }

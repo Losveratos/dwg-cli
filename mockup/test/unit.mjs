@@ -485,7 +485,7 @@ if (!python) {
 
     // ---------------------------------------------------------------- Vertrag specVersion 4 (Golden-Specs aus dem Kitchen-Repo)
     const CON = path.join(HERE, "contract");
-    const HASH = { "pbi-quer-ansichten-wechsel": "1d343ba1", "pbi-handy": "552d2df4", "app-quer-burger": "fb902857", "app-handy-chips-aus": "678cf583", "pbi-raster-frei-en": "b075d453" };
+    const HASH = { "pbi-quer-ansichten-wechsel": "f4f6fed5", "pbi-handy": "ffed029c", "app-quer-burger": "37fe6e5f", "app-handy-chips-aus": "3838bccb", "pbi-raster-frei-en": "347ea5f7" };
     const con = n => readJson(path.join(CON, `${n}.mockup-spec.json`));
     const cimp = Object.fromEntries(CONTRACT.map(n => [n, importMockup({ input: path.join(CON, `${n}.mockup-spec.json`) })]));
 

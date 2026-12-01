@@ -3,8 +3,8 @@
 ## Unreleased
 
 - **specVersion 4 (MockupKitchen 1.0, contract, 01.12.2026).** `dwg mockup build` takes the skill converter (reads 1 to
-  4, hash with views and visual switch from v4) from the Kitchen wave 2a stand (`claude/quizzical-ardinghelli-bff704`
-  c01a41b; the old converter rejects v4) and, new, the five golden specs of the contract
+  4, hash with views and visual switch from v4) from the Kitchen 0.14.0 release stand (`claude/mk10-3b-doku` 14f9e90,
+  contains wave 2a; the old converter rejects v4) and, new, the five golden specs of the contract
   (`tests/mockup/contract.fixtures` → `mockup/test/contract/`, hashes in the manifest, so `--check` and the CI compare
   them too). `dwg mockup import` checks `meta.specVersion` itself before the converter runs: 3 and 4 are read, 1 and 2
   with a hint, 5 and up or a missing version stop with a clear message. `x-*` fields are ignored. 5 new tests: agreed
