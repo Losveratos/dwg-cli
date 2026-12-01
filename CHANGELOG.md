@@ -37,7 +37,23 @@
   scale with the Linux fonts, under 1 px over its short axis; the test took the smallest measured scale as reference
   and so put 1.4 px on the long ChartKitchen axis of `kanaele`. After a selection the test now checks against the
   coordinator's target scale like DwgPage does (`data-dwg-scale-state` carries `s:`).
-
+- **`dwg mockup import`: language, variance colours, slicer labels (01.12.2026, MockupKitchen 0.12.1).** Three gaps
+  from a rehearsal with an English mockup. Language: the import reads `meta.lang`; an English mockup gives `lang:
+  "en"` in the spec (shell and visuals in English, numbers en-US) and the skill converter runs with `--lang en`
+  instead of a fixed `--lang de`. German stays the default and is not written. Colours: the converter writes
+  `colors.goodColor`/`badColor` from `design.varianceColors` as hex text, and the import passed them on. The app hands
+  objects to the visual unchanged, ChartKitchen expects a fill (`{ solid: { color } }`) and drew every variance black.
+  The import now leaves both out. It does not convert to the fill form, because `dwg pbip pages` turns hex text into a
+  fill itself and would write the object as the literal `'[object Object]'`; and the MockupKitchen default (palette
+  teal, #1E8F9E/#D64541) is the default of the visual, so nothing is lost. Another palette is left out too and named in
+  one hint. Slicer labels: the export has no label per slicer; the import looked for `alias` on the slicer entry, where
+  MockupKitchen never writes it. It now takes the alias from the field profile (`fields[].alias`, „Called by the
+  business“), otherwise the column name from the model. dwg does not translate column names; for an English mockup
+  the slicers without an alias are listed in one hint (set an alias in MockupKitchen or `slicers[].label` in the spec).
+  New: `langOf`, `skillArgs` in `mockup/lib/import.mjs`, fixture `mockup/test/beispiel/mockup-spec-en.json` (two
+  pages, C04, C03, T03A, trimmed export), three tests in `mockup/test/unit.mjs`. Browser test with the data set
+  `budapest`: variances red and teal again, shell in English. Still open in the app: hex colours in `objects` reach the
+  visual as text (rendered: black); a notation writes its house colours the same way (read from the code, not rendered).
 - **Both lint findings fixed (29.11.2026, rebased on the accent #A84A22 from main).** Text in active states sits on
   the tinted `accentSoft`, which `dwg lint` never checked: #A84A22 there over the page background #EDECE7 is only
   4.24:1. `palette()` in `DwgShell.tsx` gets `accentStrong` (light #A14720, hue of #A84A22, darker; white on it

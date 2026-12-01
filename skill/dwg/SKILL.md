@@ -86,6 +86,8 @@ je Kachel (`alternatives`, Schalter oben rechts, jede Fassung fragt neu ab) und 
    gezeigte Fassung bleibt an ihrem Platz im Schalter und ist beim Laden gewählt) und das Pixelraster je Seite und
    Kachel (`pixelFree`). Chip-Zeile aus (`app.shell.chipRow: false` bzw. `zones.chips.on: false`) wird `chipRow: false`:
    keine Zeile über den Kacheln, die Filter stehen im Burger bzw. im Filter-Panel.
+   Ein englisches Mockup (`meta.lang: "en"`) ergibt `lang: "en"` in der Spec. Slicer-Etikett ist der Alias des Felds
+   aus der MockupKitchen, sonst der Spaltenname aus dem Modell (dann `slicers[].label` von Hand setzen).
    Die Hinweise am Ende lesen: was dwg nicht bauen kann (native Visuals, Text, Sprungziele), steht dort. Warnungen
    `SAVED_FILTER_*` und `BOOKMARKS_*` aus dem Mockup meldet dwg nicht doppelt, es sagt selbst, was es weglässt.
 2. **Handy-Format** (Vorlage „Handy · Übersicht“, `canvas.base: 400`): die Spec bekommt `resolution: "phone"`, Seiten

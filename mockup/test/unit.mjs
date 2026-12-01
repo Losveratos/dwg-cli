@@ -12,7 +12,7 @@ import zlib from "node:zlib";
 import { fileURLToPath } from "node:url";
 import { verifyVendor, FILES, CONTRACT } from "../build.mjs";
 import { lintSpec, shellPalette, formatFindings } from "../lib/lint.mjs";
-import { importMockup, daxRef, skillInput, buildSpec, runSkill, readMockupInput, checkSpecVersion } from "../lib/import.mjs";
+import { importMockup, daxRef, skillInput, buildSpec, runSkill, readMockupInput, checkSpecVersion, langOf, skillArgs } from "../lib/import.mjs";
 import { layoutOf } from "../../app/lib/app.mjs";
 import { PG } from "../lib/shared.mjs";
 import { hasScalingComma, scalingCommas, scalingCommaWarning } from "../../templates/lib/formats.mjs";
@@ -142,6 +142,22 @@ test("lint: Spec ohne App-Rahmen (GuV) ohne Rasterfehler", () => {
 test("import: Feldreferenzen Tabelle.Feld → 'Tabelle'[Feld]", () => {
     assert.equal(daxRef("Fakten.Umsatz AC"), "'Fakten'[Umsatz AC]");
     assert.equal(daxRef("Kunde's.Name.lang"), "'Kunde''s'[Name.lang]");
+});
+
+// Englisches Mockup: Export aus MockupKitchen 0.12.1 auf dem Modell der Budapest-Demo (zwei Seiten, C04, C03, T03A,
+// Slicer auf 'dim-datum'[Jahr] und 'dim-region'[Region]); gekürzt um model.usedFields und leere Steckbrief-Felder.
+// Das Modell liegt nicht im Repo, der Import läuft hier ohne --model.
+const MOCKUP_EN = path.join(HERE, "beispiel", "mockup-spec-en.json");
+
+test("import: Sprache aus meta.lang (en, en-US), Deutsch als Vorgabe; der Konverter bekommt dieselbe Sprache", () => {
+    assert.equal(langOf({ meta: { lang: "en" } }), "en");
+    assert.equal(langOf({ meta: { lang: "en-US" } }), "en");
+    assert.equal(langOf({ meta: { lang: "de" } }), "de");
+    assert.equal(langOf({ meta: {} }), "de");
+    assert.equal(langOf({ meta: { lang: "fr" } }), "de");
+    assert.equal(readJson(MOCKUP_EN).meta.lang, "en");
+    assert.deepEqual(skillArgs("m.json", "plan", langOf(readJson(MOCKUP_EN))).slice(-2), ["--lang", "en"]);
+    assert.deepEqual(skillArgs("m.json", "plan", langOf(readJson(MOCKUP))).slice(-2), ["--lang", "de"]);
 });
 
 const python = ["python", "python3", "py"].some(c => spawnSync(c, ["--version"], { encoding: "utf8" }).status === 0);
@@ -316,6 +332,67 @@ if (!python) {
         assert.deepEqual(spec.pages[0].tiles.find(t => t.id === "kpiU").rect, PG.place(z, 0, 4, 0, 3));
         const r = lintSpec(spec, { palette });
         assert.equal(r.counts.error, 0, formatFindings(r));
+    });
+
+    // ---------------------------------------------------------------- englisches Mockup: Sprache, Farben, Slicer-Etikett
+    const en = importMockup({ input: MOCKUP_EN });
+    const ckTiles = s => s.pages.flatMap(p => p.tiles).flatMap(t => [t, ...(t.alternatives ?? [])]).filter(t => t.visual === "chartkitchen");
+    const variant = change => {
+        const m = readJson(MOCKUP_EN);
+        change(m);
+        const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "dwg-mk-en-")), "m.json");
+        fs.writeFileSync(file, JSON.stringify(m));
+        return importMockup({ input: file });
+    };
+
+    test("import Englisch (MockupKitchen 0.12.1): spec.lang en, deutsche Mockups bleiben ohne lang", () => {
+        assert.equal(en.spec.lang, "en");
+        assert.deepEqual(Object.keys(en.spec).slice(0, 2), ["name", "lang"], "lang steht vorn wie in specs/budapest-demo.json");
+        assert.deepEqual(en.spec.pages.map(p => [p.name, p.tiles.map(t => t.visual)]), [["Revenue", ["chartkitchen", "chartkitchen"]], ["Group P&L", ["pnl"]]]);
+        assert.equal(en.spec.pages[0].tiles[0].objects.chart.template, "C04", "Template-Einstellungen kommen auch mit --lang en an");
+        assert.equal(spec.lang, undefined, "Deutsch ist Vorgabe und steht nicht in der Spec");
+        assert.equal(handy.spec.lang, undefined);
+        // andere Sprachen lehnt der Konverter ab (Schema der Mockup-Spec), bevor dwg eine Spec baut. Der Wortlaut hängt
+        // davon ab, ob das Python-Paket jsonschema installiert ist ("is not one of" bzw. "ist nicht erlaubt"): nur das Feld prüfen
+        assert.throws(() => variant(m => { m.meta.lang = "fr"; }), /meta\.lang: 'fr'/);
+        const r = lintSpec(en.spec, { palette });
+        assert.equal(r.counts.error, 0, formatFindings(r));
+    });
+
+    test("import: Abweichungsfarben des Mockups stehen nicht in der Spec (Hex-Text zeichnet die App schwarz)", () => {
+        assert.deepEqual(readJson(MOCKUP_EN).design.varianceColors, { good: "#1E8F9E", bad: "#D64541" }, "Vorgabe von MockupKitchen = Vorgabe des Visuals");
+        for (const s of [en.spec, spec, handy.spec]) {
+            assert.ok(ckTiles(s).length > 0);
+            for (const t of ckTiles(s)) {
+                assert.equal(t.objects.colors, undefined, `${s.name}, ${t.title ?? t.label}`);
+                // kein Farbwert als Text und keine Füllform: beides vertragen App und dwg pbip pages nicht zugleich
+                assert.ok(!/"(goodColor|badColor)"|"solid"/.test(JSON.stringify(t.objects)), JSON.stringify(t.objects));
+            }
+        }
+        assert.ok(![...en.hints, ...hints, ...handy.hints].some(h => /Abweichungsfarben/.test(h)), "Vorgabefarben: kein Hinweis");
+        // andere Palette (MockupKitchen „ibcs“): weggelassen, ein Hinweis für das ganze Mockup
+        const other = variant(m => { m.design.variancePalette = "ibcs"; m.design.varianceColors = { good: "#3A9A5B", bad: "#C8412F" }; });
+        assert.ok(ckTiles(other.spec).every(t => t.objects.colors === undefined));
+        const colorHints = other.hints.filter(h => /Abweichungsfarben/.test(h));
+        assert.equal(colorHints.length, 1, other.hints.join("\n"));
+        assert.match(colorHints[0], /gut #3A9A5B, schlecht #C8412F\) nicht übernommen.*Vorgabe des Visuals \(#1E8F9E, #D64541\)/);
+    });
+
+    test("import: Slicer-Etikett aus dem Feld-Alias (fields[].alias), sonst Spaltenname mit Hinweis bei englischem Mockup", () => {
+        assert.deepEqual(en.spec.slicers, [
+            { column: "'dim-datum'[Jahr]", label: "Jahr", multi: false, default: [2026] },
+            { column: "'dim-region'[Region]", label: "Region", multi: true },
+        ]);
+        const plain = en.hints.filter(h => /Etikett ist der Spaltenname/.test(h));
+        assert.equal(plain.length, 1, en.hints.join("\n"));
+        assert.match(plain[0], /^Slicer „Jahr“, „Region“: .*Alias.*slicers\[\]\.label/);
+        // Alias im Feld-Steckbrief der MockupKitchen: das einzige Etikett, das der Export mitbringt
+        const aliased = variant(m => { m.fields.find(f => f.ref === "dim-datum.Jahr").alias = "Year"; });
+        assert.deepEqual(aliased.spec.slicers.map(s => s.label), ["Year", "Region"]);
+        assert.match(aliased.hints.find(h => /Etikett ist der Spaltenname/.test(h)), /^Slicer „Region“: /);
+        const all = variant(m => { m.fields.find(f => f.ref === "dim-datum.Jahr").alias = "Year"; m.fields.find(f => f.ref === "dim-region.Region").alias = "Region"; });
+        assert.ok(!all.hints.some(h => /Etikett ist der Spaltenname/.test(h)), all.hints.join("\n"));
+        assert.ok(![...hints, ...handy.hints].some(h => /Etikett ist der Spaltenname/.test(h)), "deutsche Mockups: Spaltenname ohne Hinweis");
     });
 
     test("lint Handy: Mindestgrößen mit Faktor 2,7 (432 × 243 Warnung, 270 × 162 Fehler)", () => {

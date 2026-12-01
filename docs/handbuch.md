@@ -326,9 +326,10 @@ dessen Ergebnis je Kachel, statt die Zuordnung nachzubauen:
 
 | Mockup | dwg |
 | --- | --- |
+| Sprache (`meta.lang`) | `lang: "en"` bei einem englischen Mockup (Rahmen und Visuals englisch, Zahlen en-US), der Konverter läuft mit derselben Sprache; Deutsch ist Vorgabe und steht nicht in der Spec |
 | Seite, Fragestellung | Seite, `description` |
-| Filterbereich mit Feldern | `slicers` (Startwert, Mehrfachauswahl bei Liste/Kachel; mit `--model` Datentyp und Sortierspalte) |
-| ChartKitchen-Kachel | `chartkitchen` mit Rollen und Formatbereich aus `chartkitchen-slots.json` (Szenario aus dem Feldnamen, Modus, Top-N, Polarität); ohne Hell/Dunkel und Schriftgrößen, die setzt die App |
+| Filterbereich mit Feldern | `slicers` (Startwert, Mehrfachauswahl bei Liste/Kachel; mit `--model` Datentyp und Sortierspalte). Etikett: Alias des Felds aus dem Feld-Steckbrief (`fields[].alias`), sonst der Spaltenname aus dem Modell. Ein eigenes Etikett je Slicer kennt der Export nicht, dwg übersetzt nicht; bei einem englischen Mockup steht das als Hinweis da |
+| ChartKitchen-Kachel | `chartkitchen` mit Rollen und Formatbereich aus `chartkitchen-slots.json` (Szenario aus dem Feldnamen, Modus, Top-N, Polarität); ohne Hell/Dunkel und Schriftgrößen, die setzt die App, und ohne Abweichungsfarben (`colors.goodColor`, `badColor`): die Vorgabe von MockupKitchen ist die Vorgabe des Visuals, eine andere Palette steht als Hinweis da |
 | KPI-Kachel | in Power BI `ibcsKpiCard`, in dwg ChartKitchen-Karte (`cards`), Hinweis |
 | GuV-Kachel (P&L) | `pnl` mit den Buckets aus `custom-visuals.json`; mit Zeilentyp `showItemsWithNoData` |
 | Lage | im Pixelraster: mit Rastermodus im Mockup exakt über die Brüche (`visuals[].cell`), sonst über die Lage im Inhalt, auf 1/24 gerundet (Hinweis bei mehr als 3 px) |
