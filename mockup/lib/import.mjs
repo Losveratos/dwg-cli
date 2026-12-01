@@ -6,6 +6,8 @@
 // MockupKitchen 0.7 bis 0.9: Handy-Format (canvas.base 400, form phone → resolution phone, Seite 1080 × 1920, ohne Umrechnen),
 // app.shell (Navigation tabs, Burger, gespeicherte Filter, Querfilter), zones.chips.views, Ansichten (viewGroup) und
 // Visual-Wechsel (alternatives); customVisualProps und chartKitchenProps rechnet der Konverter in den Formatbereich.
+// Sprache: meta.lang "en" → spec.lang "en" (Rahmen und Visuals englisch, Zahlen en-US); Deutsch ist Vorgabe.
+// Slicer-Etikett: Alias des Felds aus fields[] („Heißt beim Fachbereich“), sonst der Spaltenname aus dem Modell.
 //
 // Die Zuordnung Mockup → ChartKitchen/P&L (Rollen, Szenario aus dem Feldnamen, Modus, Formatbereich) rechnet NICHT dwg,
 // sondern der Konverter des Skills mockup-to-powerbi (mockup_to_pbir.py, mit `dwg mockup build` geholt). Er schreibt
@@ -21,11 +23,20 @@ import os from "node:os";
 import path from "node:path";
 import { PG, SKILL_SCRIPTS } from "./shared.mjs";
 import { readJsonFile } from "../../templates/lib/readspec.mjs";
-import { checkSpec, layoutOf, PHONE } from "../../app/lib/app.mjs";
+import { checkSpec, layoutOf, PHONE, LANGS } from "../../app/lib/app.mjs";
+import { VISUAL_DEFAULTS } from "../../notation/lib/apply.mjs";
 import { readModel, resolveField } from "../../pbip/lib/tmdl.mjs";
 
 /** ChartKitchen-Formatbereich, den dwg nicht aus dem Mockup übernimmt (App: Hell/Dunkel per Schalter, Schrift skaliert anders) */
 const CK_DROP = new Set(["colors.appearance", "labels.fontScale", "labels.fontSize", "categoryAxis.fontSize", "ibcsTitle.show", "ibcsTitle.kpi", "chart.chartButtons"]);
+/**
+ * Abweichungsfarben, die der Konverter aus design.varianceColors als Hex-Text schreibt. Der Import lässt sie weg:
+ * in der App geht der Text unverändert ans Visual, das eine Füllform erwartet und dann alle Abweichungen schwarz
+ * zeichnet; die Füllform in der Spec bricht dafür `dwg pbip pages` (dort wird Hex-Text selbst umgeformt). Die Vorgabe
+ * von MockupKitchen (Palette teal) ist die Vorgabe des Visuals, es geht also nichts verloren; andere Paletten
+ * stehen als Hinweis da.
+ */
+const CK_VARIANCE = { "colors.goodColor": VISUAL_DEFAULTS.chartkitchen.colors.goodColor, "colors.badColor": VISUAL_DEFAULTS.chartkitchen.colors.badColor };
 /** Bucket-Namen der KPI-Karte (ibcsKpiCard) → ChartKitchen-Rollen; dwg zeigt KPI-Kacheln als ChartKitchen-Karten */
 const KPI_TO_CK = { ac: "actual", pl: "plan", py: "previousYear", fc: "forecast", trend: "trend", category: "trend" };
 
@@ -34,6 +45,12 @@ export function daxRef(ref) {
     const i = String(ref).indexOf(".");
     if (i < 0) { return `[${ref}]`; }
     return `'${ref.slice(0, i).replace(/'/g, "''")}'[${ref.slice(i + 1).replace(/\]/g, "]]")}]`;
+}
+
+/** Sprache der App aus meta.lang des Mockups ("en", "en-US" → "en"); Deutsch ist Vorgabe, auch bei unbekannter Sprache */
+export function langOf(mockup) {
+    const l = String(mockup?.meta?.lang ?? "").trim().toLowerCase().slice(0, 2);
+    return LANGS.includes(l) ? l : "de";
 }
 
 function findPython() {
@@ -77,15 +94,19 @@ export function skillInput(mockup) {
     return m;
 }
 
-/** Konverter des Skills auf die Mockup-Spec anwenden; liefert je Mockup-Visual-ID den Slot */
-export function runSkill(specFile) {
+/** Aufruf des Konverters (ohne Python): Eingang, Zielordner, Sprache der erzeugten Texte */
+export const skillArgs = (input, plan, lang) => ["-B", path.join(SKILL_SCRIPTS, "mockup_to_pbir.py"), input, "--out", plan, "--lang", lang];
+
+/** Konverter des Skills auf die Mockup-Spec anwenden (Texte in der Sprache des Mockups); liefert je Mockup-Visual-ID den Slot */
+export function runSkill(specFile, { lang } = {}) {
     const py = findPython();
     if (!py) { throw new Error("Python 3 nicht gefunden (python, python3, py -3 oder DWG_PYTHON). Der Import nutzt den Konverter des Skills mockup-to-powerbi."); }
     const out = fs.mkdtempSync(path.join(os.tmpdir(), "dwg-mockup-"));
     try {
         const input = path.join(out, "mockup-spec.json");
-        fs.writeFileSync(input, JSON.stringify(skillInput(readJsonFile(specFile, "Mockup"))));
-        const r = spawnSync(py[0], [...py.slice(1), "-B", path.join(SKILL_SCRIPTS, "mockup_to_pbir.py"), input, "--out", path.join(out, "plan"), "--lang", "de"],
+        const mockup = readJsonFile(specFile, "Mockup");
+        fs.writeFileSync(input, JSON.stringify(skillInput(mockup)));
+        const r = spawnSync(py[0], [...py.slice(1), ...skillArgs(input, path.join(out, "plan"), lang ?? langOf(mockup))],
             { encoding: "utf8", env: { ...process.env, PYTHONIOENCODING: "utf-8" } });
         if (r.status !== 0) { throw new Error(`Konverter des Skills meldet einen Fehler:\n${(r.stderr || r.stdout).trim().split("\n").slice(-8).join("\n")}`); }
         const read = (dir, f) => { const p = path.join(dir, f); return fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, "utf8")) : []; };
@@ -135,11 +156,20 @@ function fractionsOf(v, page, spec, hints) {
 /** Mockup im Handy-Format (MockupKitchen ab 0.7.1): canvas.form/base bzw. app.shell.resolution */
 export const isPhoneMockup = m => m.canvas?.form === "phone" || (m.canvas?.base > 0 && m.canvas.base < 1280) || m.app?.shell?.resolution === "phone";
 
-/** Slot des Konverters → dwg-Kachel (ohne Lage und id); null, wenn dwg sie nicht bauen kann (Grund in hints) */
-function tileOf(v, found, label, hints, what = "Kachel") {
+/**
+ * Slot des Konverters → dwg-Kachel (ohne Lage und id); null, wenn dwg sie nicht bauen kann (Grund in hints).
+ * custom sammelt Abweichungsfarben, die nicht die Vorgabe des Visuals sind (ein Hinweis für das ganze Mockup).
+ */
+function tileOf(v, found, label, hints, what = "Kachel", custom = new Set()) {
     if (found?.type === "ck") {
         const s = found.slot;
-        const tile = { visual: "chartkitchen", bindings: bindingsOf(s.chartKitchenRoles), objects: nest(s.ckSettings ?? { "chart.orientation": s.orientation }, CK_DROP) };
+        const flat = { ...(s.ckSettings ?? { "chart.orientation": s.orientation }) };
+        const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
+        if (Object.entries(CK_VARIANCE).some(([k, dflt]) => flat[k] != null && !same(flat[k], dflt))) {
+            custom.add(Object.keys(CK_VARIANCE).map(k => flat[k] ?? CK_VARIANCE[k]).join(" "));
+        }
+        for (const k of Object.keys(CK_VARIANCE)) { delete flat[k]; }
+        const tile = { visual: "chartkitchen", bindings: bindingsOf(s.chartKitchenRoles), objects: nest(flat, CK_DROP) };
         if (v.title && s.titleShown !== false) { tile.title = v.title; }
         for (const w of s.warnings ?? []) { hints.push(`${label}: ${w}`); }
         return tile;
@@ -193,7 +223,7 @@ function savedFiltersOf(views, columnInfo, hints) {
 const GROUPING_ROLE = /^(category|series|colgroup|multiples|rowType|trend|fcFlag|levels|account|accountName|parent|period|colCategory|formulaDef|signConvention|displayInvert|varianceInvert|sortOrder|comment)$/;
 
 /**
- * @param {object} mockup  mockup-spec.json (specVersion 2 oder 3, MockupKitchen bis 0.9)
+ * @param {object} mockup  mockup-spec.json (specVersion 2 oder 3, MockupKitchen bis 0.12)
  * @param {Map} slots       Ergebnis von runSkill()
  * @param {{ model?: object, width?: number, height?: number }} opts  model = readModel(...) für Prüfung, Sortierspalten, Datentypen
  * @returns {{ spec: object, hints: string[] }}
@@ -209,15 +239,21 @@ export function buildSpec(mockup, slots, { model, width, height } = {}) {
     const H = phone ? mockup.canvas?.height ?? PHONE.height : height ?? mockup.canvas?.height ?? 1080;
     const columnInfo = ref => { const i = ref.indexOf("."); return model?.tables.get(ref.slice(0, i))?.columns.get(ref.slice(i + 1)); };
     const name = mockup.report?.name || mockup.meta?.name || "Mockup";
+    const lang = langOf(mockup);   // andere Sprachen als de und en lehnt schon der Konverter ab (Schema der Mockup-Spec)
     const target = mockup.meta?.target;
     if (target && target !== "app") { hints.push(`Mockup ist für ${{ pbi: "Power BI", wireframe: "ein Wireframe" }[target] ?? target} gedacht (meta.target), dwg baut daraus eine Fabric App.`); }
 
     // Slicer: Filterbereich des Mockups → Filter-Panel der App (Handy: im Burger-Menü; Power BI: Slicer links)
-    const slicers = [];
+    // Etikett: der Export hat je Slicer kein eigenes Feld dafür; der Alias aus dem Feld-Steckbrief (fields[].alias) ist
+    // das Einzige, was er mitbringt. Ohne Alias bleibt der Spaltenname, dwg übersetzt ihn nicht.
+    const aliasOf = new Map((mockup.fields ?? []).filter(f => f?.ref && f.alias).map(f => [f.ref, f.alias]));
+    const slicers = [], plainLabels = [];
     for (const s of mockup.zones?.filter?.slicers ?? []) {
         const info = columnInfo(s.ref);
         const numeric = info ? /^(int64|double|decimal)$/i.test(info.dataType ?? "") : /^-?\d+(\.\d+)?$/.test(String(s.default ?? ""));
-        const out = { column: daxRef(s.ref), label: s.alias || s.name, multi: ["list", "tile", "search"].includes(s.type) };
+        const alias = s.alias || aliasOf.get(s.ref);
+        const out = { column: daxRef(s.ref), label: alias || s.name, multi: ["list", "tile", "search"].includes(s.type) };
+        if (!alias) { plainLabels.push(out.label); }
         if (s.default != null && s.default !== "") {
             out.default = String(s.default).split(/\s*[;,|]\s*/).filter(Boolean).map(x => (numeric && /^-?\d+(\.\d+)?$/.test(x) ? Number(x) : x));
             if (!out.multi && out.default.length > 1) { out.multi = true; }
@@ -227,6 +263,10 @@ export function buildSpec(mockup, slots, { model, width, height } = {}) {
             hints.push(`Slicer „${out.label}“: Art „${s.type}“ gibt es im Filter-Panel der App nicht, dort als Liste; in Power BI ein Dropdown.`);
         }
         slicers.push(out);
+    }
+    if (lang !== "de" && plainLabels.length) {
+        hints.push(`Slicer ${plainLabels.map(l => `„${l}“`).join(", ")}: Etikett ist der Spaltenname aus dem Modell, dwg übersetzt ihn nicht. `
+            + "Anderes Etikett: in MockupKitchen beim Feld einen Alias eintragen (Feld-Steckbrief, „Called by the business“) oder slicers[].label in der Spec setzen.");
     }
     const filterMode = shell.filterPanel ?? mockup.zones?.filter?.mode;
     if (!phone && ["top", "right", "burger"].includes(filterMode)) {
@@ -242,6 +282,7 @@ export function buildSpec(mockup, slots, { model, width, height } = {}) {
     const savedFilters = savedFiltersOf(shell.savedFilters ?? mockup.zones?.chips?.views, columnInfo, hints);
 
     const spec = { name, about: [mockup.report?.purpose, mockup.report?.audience && `Zielgruppe: ${mockup.report.audience}`].filter(Boolean).join(" ") || undefined };
+    if (lang !== "de") { spec.lang = lang; }
     if (slicers.length) { spec.slicers = slicers; }
     spec.resolution = phone ? "phone" : "fullhd";
     if (navigation !== (phone ? "tabs" : "menu")) { spec.navigation = navigation; }
@@ -250,6 +291,7 @@ export function buildSpec(mockup, slots, { model, width, height } = {}) {
     spec.pages = [];
     const to = layoutOf({ ...spec, navigation }, { width: W, height: H });
 
+    const customColors = new Set();
     for (const page of mockup.pages ?? []) {
         const tiles = [];
         for (const v of page.visuals ?? []) {
@@ -257,11 +299,11 @@ export function buildSpec(mockup, slots, { model, width, height } = {}) {
             const f = fractionsOf(v, page, mockup, hints);
             const [x0, x1] = f.x, [y0, y1] = f.y;
             const r = PG.placeFrac(to, x0, x1, y0, y1);
-            const tile = tileOf(v, slots.get(v.id), label, hints);
+            const tile = tileOf(v, slots.get(v.id), label, hints, "Kachel", customColors);
             // Visual-Wechsel (ab 0.8.1): weitere Fassungen am selben Platz, Rollen und Formatbereich vom Konverter
             const alternatives = [];
             (v.alternatives ?? []).forEach((a, i) => {
-                const alt = tileOf({ ...a, title: a.title || v.title }, slots.get(altId(v.id, i + 1)), `${label}, Fassung „${a.label}“`, hints, "Fassung");
+                const alt = tileOf({ ...a, title: a.title || v.title }, slots.get(altId(v.id, i + 1)), `${label}, Fassung „${a.label}“`, hints, "Fassung", customColors);
                 if (alt) { alternatives.push({ label: a.label, ...alt }); }
             });
             if (tile) {
@@ -287,6 +329,11 @@ export function buildSpec(mockup, slots, { model, width, height } = {}) {
         const isView = page.viewGroup && page.viewGroup !== page.id;
         if (!isView && ((page.role && page.role !== "nav") || (tabNames.length && !tabNames.includes(page.name)))) { out.tab = false; }
         spec.pages.push(out);
+    }
+    for (const pair of customColors) {
+        const [good, bad] = pair.split(" ");
+        hints.push(`Abweichungsfarben des Mockups (gut ${good}, schlecht ${bad}) nicht übernommen: als Text in der Spec zeichnet ChartKitchen in der App alle Abweichungen schwarz. `
+            + `Die Kacheln zeigen die Vorgabe des Visuals (${CK_VARIANCE["colors.goodColor"]}, ${CK_VARIANCE["colors.badColor"]}).`);
     }
     for (const l of mockup.links ?? []) { if (!(mockup.pages ?? []).some(p => (p.visuals ?? []).some(v => v.id === l.fromVisual))) { hints.push(`Verknüpfung ${l.fromPage} → ${l.toPage}: kennt dwg noch nicht.`); } }
     for (const i of mockup.issues ?? []) { if (i.level !== "info") { hints.push(`Mockup${i.page ? ` „${i.page}“` : ""}: ${i.text}`); } }
@@ -320,7 +367,7 @@ export function importMockup({ input, output, modelDir, width, height }) {
     const mockup = readJsonFile(input, "Mockup");
     if (!mockup.pages || !mockup.meta) { throw new Error(`${input} ist kein MockupKitchen-Export (meta und pages fehlen).`); }
     const model = modelDir ? readModel(modelDir) : undefined;
-    const result = buildSpec(mockup, runSkill(input), { model, width, height });
+    const result = buildSpec(mockup, runSkill(input, { lang: langOf(mockup) }), { model, width, height });
     if (output) { fs.writeFileSync(output, JSON.stringify(result.spec, null, 2) + "\n"); }
     return result;
 }

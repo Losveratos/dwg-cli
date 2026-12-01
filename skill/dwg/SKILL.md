@@ -80,6 +80,8 @@ je Kachel (`alternatives`, Schalter oben rechts, jede Fassung fragt neu ab) und 
    Liest MockupKitchen bis 0.9: Rollen und Formatbereich (`chartKitchenProps`, `customVisualProps`) über den Konverter
    des Skills mockup-to-powerbi, dazu `meta.target`, `app.shell` (Navigation, Filter, gespeicherte Filter, Querfilter),
    `zones.chips.views`, `zones.footer.navPosition: "tabs"`, Ansichten (`viewGroup`) und Visual-Wechsel (`alternatives`).
+   Ein englisches Mockup (`meta.lang: "en"`) ergibt `lang: "en"` in der Spec. Slicer-Etikett ist der Alias des Felds
+   aus der MockupKitchen, sonst der Spaltenname aus dem Modell (dann `slicers[].label` von Hand setzen).
    Die Hinweise am Ende lesen: was dwg nicht bauen kann (native Visuals, Text, Sprungziele), steht dort.
 2. **Handy-Format** (Vorlage „Handy · Übersicht“, `canvas.base: 400`): die Spec bekommt `resolution: "phone"`, Seiten
    1080 × 1920, die Rechtecke bleiben wie im Mockup (Raster mit Basisbreite 400, Faktor 2,7: Kopf und Tab-Leiste 151,

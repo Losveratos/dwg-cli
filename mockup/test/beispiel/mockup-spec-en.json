@@ -1,0 +1,1276 @@
+{
+ "meta": {
+  "tool": "MockupKitchen byDatenWG",
+  "version": "0.12.1",
+  "specVersion": 3,
+  "specHash": "a8cedac6",
+  "name": "Data Bash demo",
+  "lang": "en",
+  "exportedAt": "2026-12-01T10:15:59.779Z",
+  "skill": "mockup-to-powerbi",
+  "target": "app"
+ },
+ "report": {
+  "name": "Data Bash demo",
+  "audience": "",
+  "purpose": "",
+  "decision": "",
+  "participants": "",
+  "version": "0.1",
+  "dataDate": ""
+ },
+ "canvas": {
+  "width": 1920,
+  "height": 1080,
+  "preset": "1920x1080",
+  "uiScale": 1.5,
+  "pixel": {
+   "mode": "lattice",
+   "n": 12,
+   "pitchX": 132,
+   "pitchY": 76,
+   "gutter": 18,
+   "margins": {
+    "l": 27,
+    "r": 27,
+    "t": 27,
+    "b": 27
+   },
+   "exact": true
+  }
+ },
+ "spacing": {
+  "margin": 24,
+  "gutter": 18,
+  "tilePadding": 12,
+  "base": {
+   "margin": 16,
+   "gutter": 12,
+   "tilePadding": 8
+  }
+ },
+ "design": {
+  "nativePalette": "neutral",
+  "cornerRadius": 12,
+  "tileStyle": "border",
+  "pageBackground": "#F4F4F1",
+  "tileBackground": "#FFFFFF",
+  "headerStyle": "light",
+  "accent": "#C25A2D",
+  "variancePalette": "teal",
+  "varianceColors": {
+   "good": "#1E8F9E",
+   "bad": "#D64541"
+  },
+  "colors": {
+   "pageBackground": "#F4F4F1",
+   "tileBackground": "#FFFFFF",
+   "ink": "#0F1E2E",
+   "headerBackground": "#FFFFFF",
+   "headerInk": "#0F1E2E"
+  },
+  "darkMode": false,
+  "fontScale": 1.5,
+  "typography": {
+   "basis": "1280px",
+   "scale": 1,
+   "title": 12,
+   "sub": 9.5,
+   "chart": 9
+  }
+ },
+ "zones": {
+  "header": {
+   "x": 0,
+   "y": 0,
+   "w": 1920,
+   "h": 96,
+   "style": "light",
+   "logoPos": "left",
+   "title": "Data Bash demo",
+   "subtitle": "in million EUR · January to October 2026",
+   "nav": [],
+   "navOn": false,
+   "navPosition": "burger",
+   "navAuto": true,
+   "burger": false,
+   "burgerNav": true,
+   "burgerPages": [
+    "Revenue",
+    "Group P&L"
+   ]
+  },
+  "footer": {
+   "x": 0,
+   "y": 1044,
+   "w": 1920,
+   "h": 36,
+   "text": "As of: 2026-09-18 · Source: DWH · Contact: Controlling",
+   "nav": [],
+   "navPosition": "burger"
+  },
+  "filter": {
+   "x": 0,
+   "y": 96,
+   "w": 300,
+   "h": 948,
+   "mode": "left",
+   "side": "left",
+   "collapsible": false,
+   "heading": null,
+   "text": null,
+   "slicers": [
+    {
+     "table": "dim-datum",
+     "name": "Jahr",
+     "kind": "column",
+     "ref": "dim-datum.Jahr",
+     "isNew": false,
+     "default": "2026",
+     "type": "dropdown"
+    },
+    {
+     "table": "dim-region",
+     "name": "Region",
+     "kind": "column",
+     "ref": "dim-region.Region",
+     "isNew": false,
+     "default": null,
+     "type": "list"
+    }
+   ]
+  },
+  "content": {
+   "x": 327,
+   "y": 123,
+   "w": 1566,
+   "h": 894
+  }
+ },
+ "pages": [
+  {
+   "id": "dl668b9",
+   "index": 1,
+   "name": "Revenue",
+   "role": "nav",
+   "hidden": false,
+   "question": "",
+   "notes": "",
+   "contentRect": {
+    "x": 327,
+    "y": 123,
+    "w": 1566,
+    "h": 894
+   },
+   "visuals": [
+    {
+     "id": "mk_y4k8vsp",
+     "stableId": "y4k8vsp",
+     "slug": "Revenue_vs_plan_by_company",
+     "page": "Revenue",
+     "kind": "barskombi",
+     "label": "Bars + Δ absolute + Δ %",
+     "engine": "ck",
+     "chartKitchenType": "barskombi",
+     "chartKitchenMode": "bars",
+     "visualTemplate": {
+      "id": "C04",
+      "visual": "chartkitchen",
+      "version": "1.61.0.0",
+      "objects": {
+       "chart": {
+        "template": "C04",
+        "templateApplied": "C04",
+        "orientation": "bars",
+        "comparisonMode": "plan",
+        "showAbsoluteVariance": true,
+        "showRelativeVariance": true,
+        "dualVariance": false,
+        "waterfallStyle": false
+       },
+       "labels": {
+        "roundedZero": "plain"
+       },
+       "scale": {
+        "capOutliers": "pins"
+       }
+      }
+     },
+     "native": {
+      "type": "clusteredBarChart",
+      "buckets": {
+       "Category": [
+        {
+         "ref": "dim-gesellschaft.Short name",
+         "kind": "column",
+         "isNew": false
+        }
+       ],
+       "Y": [
+        {
+         "ref": "_Measures.Revenue AC",
+         "kind": "measure",
+         "isNew": false
+        },
+        {
+         "ref": "_Measures.Revenue PL",
+         "kind": "measure",
+         "isNew": false
+        }
+       ]
+      }
+     },
+     "customVisual": null,
+     "title": "Revenue vs plan by company",
+     "titleShown": true,
+     "displayName": "Revenue vs plan by company",
+     "subtitle": "January to October 2026",
+     "content": "",
+     "scenario": "AC/PL",
+     "analysis": {
+      "polarity": "higher",
+      "polarityAuto": true,
+      "deltaBasis": "PL",
+      "deltaBasisAuto": true,
+      "deltaBasisSource": "auto",
+      "deltaBasisRequested": null,
+      "deltaKind": [
+       "abs",
+       "rel"
+      ],
+      "unit": null,
+      "displayUnits": null,
+      "decimals": null,
+      "sort": null,
+      "topN": null,
+      "timeGrain": null,
+      "cumulative": false,
+      "scaleGroup": null,
+      "message": null,
+      "smallMultiples": null,
+      "fieldParam": null
+     },
+     "display": {
+      "scenarios": [
+       "AC",
+       "PL"
+      ],
+      "refSource": "bound",
+      "placeholders": [],
+      "deltaBasis": "PL",
+      "deltaBasisSource": "auto",
+      "drawn": {
+       "refs": [
+        "PL"
+       ],
+       "marker": [],
+       "delta": [
+        "abs",
+        "rel"
+       ],
+       "deltaBasis": "PL",
+       "labels": true,
+       "total": false,
+       "forecast": false,
+       "unit": null,
+       "reduced": false,
+       "sparkline": false
+      },
+      "numbers": {
+       "displayUnits": "auto",
+       "decimals": null,
+       "unitText": null
+      },
+      "fontPx": {
+       "title": 18,
+       "subtitle": 14.3,
+       "label": 13.5,
+       "axis": 13.5
+      },
+      "fontPt": {
+       "title": 13.5,
+       "subtitle": 10.7,
+       "label": 10.1,
+       "axis": 10.1
+      }
+     },
+     "workshop": {
+      "priority": null,
+      "status": "open",
+      "openQuestion": false
+     },
+     "typography": null,
+     "samples": null,
+     "interaction": {
+      "drillDown": false,
+      "crossFilter": true,
+      "drillThrough": null
+     },
+     "rect": {
+      "x": 327,
+      "y": 123,
+      "w": 774,
+      "h": 894
+     },
+     "cell": {
+      "x": [
+       [
+        0,
+        1
+       ],
+       [
+        1,
+        2
+       ]
+      ],
+      "y": [
+       [
+        0,
+        1
+       ],
+       [
+        1,
+        1
+       ]
+      ]
+     },
+     "roles": {
+      "category": [
+       {
+        "table": "dim-gesellschaft",
+        "name": "Short name",
+        "kind": "column",
+        "ref": "dim-gesellschaft.Short name",
+        "isNew": false
+       }
+      ],
+      "ac": [
+       {
+        "table": "_Measures",
+        "name": "Revenue AC",
+        "kind": "measure",
+        "ref": "_Measures.Revenue AC",
+        "isNew": false
+       }
+      ],
+      "ref": [
+       {
+        "table": "_Measures",
+        "name": "Revenue PL",
+        "kind": "measure",
+        "ref": "_Measures.Revenue PL",
+        "isNew": false
+       }
+      ]
+     },
+     "notes": "",
+     "link": null,
+     "warnings": []
+    },
+    {
+     "id": "mk_9mdtto7",
+     "stableId": "9mdtto7",
+     "slug": "Revenue_vs_prior_year_by_month",
+     "page": "Revenue",
+     "kind": "kombi",
+     "label": "Columns + Δ absolute + Δ %",
+     "engine": "ck",
+     "chartKitchenType": "kombi",
+     "chartKitchenMode": "columns",
+     "visualTemplate": {
+      "id": "C03",
+      "visual": "chartkitchen",
+      "version": "1.61.0.0",
+      "objects": {
+       "chart": {
+        "template": "C03",
+        "templateApplied": "C03",
+        "orientation": "columns",
+        "comparisonMode": "py",
+        "showAbsoluteVariance": true,
+        "showRelativeVariance": true,
+        "dualVariance": false,
+        "waterfallStyle": false
+       },
+       "labels": {
+        "roundedZero": "plain"
+       },
+       "scale": {
+        "capOutliers": "pins"
+       }
+      }
+     },
+     "native": {
+      "type": "clusteredColumnChart",
+      "buckets": {
+       "Category": [
+        {
+         "ref": "dim-datum.Month Short",
+         "kind": "column",
+         "isNew": false
+        }
+       ],
+       "Y": [
+        {
+         "ref": "_Measures.Revenue AC",
+         "kind": "measure",
+         "isNew": false
+        },
+        {
+         "ref": "_Measures.Revenue PY",
+         "kind": "measure",
+         "isNew": false
+        },
+        {
+         "ref": "_Measures.Revenue FC",
+         "kind": "measure",
+         "isNew": false
+        }
+       ]
+      }
+     },
+     "customVisual": null,
+     "title": "Revenue vs prior year by month",
+     "titleShown": true,
+     "displayName": "Revenue vs prior year by month",
+     "subtitle": "January to October 2026",
+     "content": "",
+     "scenario": "AC/PY",
+     "analysis": {
+      "polarity": "higher",
+      "polarityAuto": true,
+      "deltaBasis": "PY",
+      "deltaBasisAuto": true,
+      "deltaBasisSource": "auto",
+      "deltaBasisRequested": null,
+      "deltaKind": [
+       "abs",
+       "rel"
+      ],
+      "unit": null,
+      "displayUnits": null,
+      "decimals": null,
+      "sort": null,
+      "topN": null,
+      "timeGrain": null,
+      "cumulative": false,
+      "scaleGroup": null,
+      "message": null,
+      "smallMultiples": null,
+      "fieldParam": null
+     },
+     "display": {
+      "scenarios": [
+       "AC",
+       "PY",
+       "FC"
+      ],
+      "refSource": "bound",
+      "placeholders": [],
+      "deltaBasis": "PY",
+      "deltaBasisSource": "auto",
+      "drawn": {
+       "refs": [
+        "PY"
+       ],
+       "marker": [],
+       "delta": [
+        "rel",
+        "abs"
+       ],
+       "deltaBasis": "PY",
+       "labels": true,
+       "total": true,
+       "forecast": true,
+       "unit": null,
+       "reduced": false,
+       "sparkline": false
+      },
+      "numbers": {
+       "displayUnits": "auto",
+       "decimals": null,
+       "unitText": null
+      },
+      "fontPx": {
+       "title": 18,
+       "subtitle": 14.3,
+       "label": 13.5,
+       "axis": 13.5
+      },
+      "fontPt": {
+       "title": 13.5,
+       "subtitle": 10.7,
+       "label": 10.1,
+       "axis": 10.1
+      }
+     },
+     "workshop": {
+      "priority": null,
+      "status": "open",
+      "openQuestion": false
+     },
+     "typography": null,
+     "samples": null,
+     "interaction": {
+      "drillDown": false,
+      "crossFilter": true,
+      "drillThrough": null
+     },
+     "rect": {
+      "x": 1119,
+      "y": 123,
+      "w": 774,
+      "h": 894
+     },
+     "cell": {
+      "x": [
+       [
+        1,
+        2
+       ],
+       [
+        1,
+        1
+       ]
+      ],
+      "y": [
+       [
+        0,
+        1
+       ],
+       [
+        1,
+        1
+       ]
+      ]
+     },
+     "roles": {
+      "category": [
+       {
+        "table": "dim-datum",
+        "name": "Month Short",
+        "kind": "column",
+        "ref": "dim-datum.Month Short",
+        "isNew": false
+       }
+      ],
+      "ac": [
+       {
+        "table": "_Measures",
+        "name": "Revenue AC",
+        "kind": "measure",
+        "ref": "_Measures.Revenue AC",
+        "isNew": false
+       }
+      ],
+      "ref": [
+       {
+        "table": "_Measures",
+        "name": "Revenue PY",
+        "kind": "measure",
+        "ref": "_Measures.Revenue PY",
+        "isNew": false
+       },
+       {
+        "table": "_Measures",
+        "name": "Revenue FC",
+        "kind": "measure",
+        "ref": "_Measures.Revenue FC",
+        "isNew": false
+       }
+      ]
+     },
+     "notes": "",
+     "link": null,
+     "warnings": [
+      "Scenario AC/PY does not match the reference “Revenue FC” (FC)"
+     ]
+    }
+   ],
+   "layoutTree": {
+    "split": "row",
+    "children": [
+     {
+      "size": 792,
+      "node": {
+       "leaf": "Revenue vs plan by company",
+       "stableId": "y4k8vsp"
+      }
+     },
+     {
+      "size": 792,
+      "node": {
+       "leaf": "Revenue vs prior year by month",
+       "stableId": "9mdtto7"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "y0wlm3u",
+   "index": 2,
+   "name": "Group P&L",
+   "role": "nav",
+   "hidden": false,
+   "question": "",
+   "notes": "",
+   "contentRect": {
+    "x": 327,
+    "y": 123,
+    "w": 1566,
+    "h": 894
+   },
+   "visuals": [
+    {
+     "id": "mk_3e3g89p",
+     "stableId": "3e3g89p",
+     "slug": "Group_P_L",
+     "page": "Group P&L",
+     "kind": "pnlmega",
+     "label": "P&L mega table (P&L byDatenWG)",
+     "engine": "custom",
+     "chartKitchenType": null,
+     "chartKitchenMode": null,
+     "customVisualProps": {
+      "columns.template": "T03A",
+      "columns.templateApplied": "T03A",
+      "columns.minuend": "ac",
+      "columns.showPY": true,
+      "columns.showPL": true,
+      "columns.showMinuend": true,
+      "columns.valueCascade": false,
+      "columns.dPyAbs": true,
+      "columns.dPyBar": false,
+      "columns.dPyWaterfall": false,
+      "columns.dPyPct": true,
+      "columns.dPyPin": false,
+      "columns.dPlAbs": true,
+      "columns.dPlBar": false,
+      "columns.dPlWaterfall": false,
+      "columns.dPlPct": true,
+      "columns.dPlPin": false,
+      "columns.secondBlock": false,
+      "columns.structureSubtotals": true,
+      "columns.structureTotal": false,
+      "columns.showPctRows": true,
+      "columns.thresholds": false,
+      "columns.scenarioMarks": true,
+      "columns.chartLabels": true,
+      "columns.capBars": false,
+      "columns.sort": "cat",
+      "columns.sortBlock": "ytd",
+      "columns.keepBlockOrder": false,
+      "columns.blockKind": "ytd",
+      "columns.leftBlockKind": "month",
+      "columns.reportMonth": "ac",
+      "numbers.decimals": 1,
+      "numbers.pctDecimals": 1,
+      "numbers.roundedZero": "plain"
+     },
+     "visualTemplate": {
+      "id": "T03A",
+      "visual": "pnl",
+      "version": "1.11.0.0",
+      "objects": {
+       "columns": {
+        "template": "T03A",
+        "templateApplied": "T03A",
+        "minuend": "ac",
+        "showPY": true,
+        "showPL": true,
+        "showMinuend": true,
+        "valueCascade": false,
+        "dPyAbs": true,
+        "dPyBar": false,
+        "dPyWaterfall": false,
+        "dPyPct": true,
+        "dPyPin": false,
+        "dPlAbs": true,
+        "dPlBar": false,
+        "dPlWaterfall": false,
+        "dPlPct": true,
+        "dPlPin": false,
+        "secondBlock": false,
+        "structureSubtotals": true,
+        "structureTotal": false,
+        "showPctRows": true,
+        "thresholds": false,
+        "scenarioMarks": true,
+        "chartLabels": true,
+        "capBars": false,
+        "sort": "cat",
+        "sortBlock": "ytd",
+        "keepBlockOrder": false,
+        "blockKind": "ytd",
+        "leftBlockKind": "month",
+        "reportMonth": "ac"
+       },
+       "numbers": {
+        "decimals": 1,
+        "pctDecimals": 1,
+        "roundedZero": "plain"
+       }
+      }
+     },
+     "native": null,
+     "customVisual": {
+      "name": "pnlByDatenWG",
+      "guid": "pnlByDatenWG3F9A7D2C51E64B08A1C4E7F0B92D6358",
+      "buckets": {
+       "levels": [
+        {
+         "ref": "dim-konten.L1 EN",
+         "kind": "column",
+         "isNew": false
+        },
+        {
+         "ref": "dim-konten.L2 EN",
+         "kind": "column",
+         "isNew": false
+        },
+        {
+         "ref": "dim-konten.L3 EN",
+         "kind": "column",
+         "isNew": false
+        },
+        {
+         "ref": "dim-konten.L4 EN",
+         "kind": "column",
+         "isNew": false
+        }
+       ],
+       "ac": [
+        {
+         "ref": "_Measures.AC",
+         "kind": "measure",
+         "isNew": false
+        }
+       ],
+       "py": [
+        {
+         "ref": "_Measures.PY",
+         "kind": "measure",
+         "isNew": false
+        }
+       ],
+       "pl": [
+        {
+         "ref": "_Measures.PL",
+         "kind": "measure",
+         "isNew": false
+        }
+       ],
+       "fc": [
+        {
+         "ref": "_Measures.FC",
+         "kind": "measure",
+         "isNew": false
+        }
+       ],
+       "rowType": [
+        {
+         "ref": "dim-konten.RowType",
+         "kind": "column",
+         "isNew": false
+        }
+       ]
+      }
+     },
+     "title": "Group P&L",
+     "titleShown": true,
+     "displayName": "Group P&L",
+     "subtitle": "Income statement in million EUR",
+     "content": "",
+     "scenario": "AC/PL/PY",
+     "analysis": {
+      "polarity": "higher",
+      "polarityAuto": true,
+      "deltaBasis": "PL",
+      "deltaBasisAuto": true,
+      "deltaBasisSource": "auto",
+      "deltaBasisRequested": null,
+      "deltaKind": [
+       "abs",
+       "rel"
+      ],
+      "unit": null,
+      "displayUnits": null,
+      "decimals": null,
+      "sort": null,
+      "topN": null,
+      "timeGrain": null,
+      "cumulative": false,
+      "scaleGroup": null,
+      "message": null,
+      "smallMultiples": null,
+      "fieldParam": null
+     },
+     "display": {
+      "scenarios": [
+       "AC",
+       "PL",
+       "PY",
+       "FC"
+      ],
+      "refSource": "bound",
+      "placeholders": [],
+      "deltaBasis": "PL",
+      "deltaBasisSource": "auto",
+      "drawn": {
+       "refs": [],
+       "marker": [],
+       "delta": [],
+       "deltaBasis": null,
+       "labels": true,
+       "total": false,
+       "forecast": false,
+       "unit": null,
+       "reduced": false,
+       "sparkline": false
+      },
+      "numbers": {
+       "displayUnits": "auto",
+       "decimals": null,
+       "unitText": null
+      },
+      "fontPx": {
+       "title": 18,
+       "subtitle": 14.3,
+       "label": 13.5,
+       "axis": 13.5
+      },
+      "fontPt": {
+       "title": 13.5,
+       "subtitle": 10.7,
+       "label": 10.1,
+       "axis": 10.1
+      }
+     },
+     "workshop": {
+      "priority": null,
+      "status": "open",
+      "openQuestion": false
+     },
+     "typography": null,
+     "samples": null,
+     "interaction": {
+      "drillDown": false,
+      "crossFilter": true,
+      "drillThrough": null
+     },
+     "rect": {
+      "x": 327,
+      "y": 123,
+      "w": 1566,
+      "h": 894
+     },
+     "cell": {
+      "x": [
+       [
+        0,
+        1
+       ],
+       [
+        1,
+        1
+       ]
+      ],
+      "y": [
+       [
+        0,
+        1
+       ],
+       [
+        1,
+        1
+       ]
+      ]
+     },
+     "roles": {
+      "rows": [
+       {
+        "table": "dim-konten",
+        "name": "L1 EN",
+        "kind": "column",
+        "ref": "dim-konten.L1 EN",
+        "isNew": false
+       },
+       {
+        "table": "dim-konten",
+        "name": "L2 EN",
+        "kind": "column",
+        "ref": "dim-konten.L2 EN",
+        "isNew": false
+       },
+       {
+        "table": "dim-konten",
+        "name": "L3 EN",
+        "kind": "column",
+        "ref": "dim-konten.L3 EN",
+        "isNew": false
+       },
+       {
+        "table": "dim-konten",
+        "name": "L4 EN",
+        "kind": "column",
+        "ref": "dim-konten.L4 EN",
+        "isNew": false
+       }
+      ],
+      "ac": [
+       {
+        "table": "_Measures",
+        "name": "AC",
+        "kind": "measure",
+        "ref": "_Measures.AC",
+        "isNew": false
+       }
+      ],
+      "ref": [
+       {
+        "table": "_Measures",
+        "name": "PY",
+        "kind": "measure",
+        "ref": "_Measures.PY",
+        "isNew": false
+       },
+       {
+        "table": "_Measures",
+        "name": "PL",
+        "kind": "measure",
+        "ref": "_Measures.PL",
+        "isNew": false
+       }
+      ],
+      "fc": [
+       {
+        "table": "_Measures",
+        "name": "FC",
+        "kind": "measure",
+        "ref": "_Measures.FC",
+        "isNew": false
+       }
+      ],
+      "rowType": [
+       {
+        "table": "dim-konten",
+        "name": "RowType",
+        "kind": "column",
+        "ref": "dim-konten.RowType",
+        "isNew": false
+       }
+      ]
+     },
+     "notes": "",
+     "link": null,
+     "warnings": []
+    }
+   ],
+   "layoutTree": {
+    "leaf": "Group P&L",
+    "stableId": "3e3g89p"
+   }
+  }
+ ],
+ "links": [],
+ "app": {
+  "shell": {
+   "navigation": "burger",
+   "filterPanel": "left",
+   "savedFilters": [],
+   "crossFilter": true,
+   "resolution": "fullhd"
+  },
+  "notBuildable": []
+ },
+ "model": {
+  "source": "definition",
+  "tables": [
+   "close-status",
+   "complications",
+   "dim-datum",
+   "dim-gesellschaft",
+   "dim-konten",
+   "dim-region",
+   "dim-waehrung",
+   "fact-abschluss",
+   "fact-kurse",
+   "fact-nachbuchung",
+   "pnl-lines",
+   "_Measures"
+  ],
+  "usedFields": []
+ },
+ "fields": [
+  {
+   "table": "dim-gesellschaft",
+   "name": "Short name",
+   "kind": "column",
+   "ref": "dim-gesellschaft.Short name",
+   "isNew": false,
+   "description": "",
+   "formatString": "",
+   "dataType": "string",
+   "alias": "",
+   "renameInModel": false,
+   "displayFolder": "Englisch"
+  },
+  {
+   "table": "_Measures",
+   "name": "Revenue AC",
+   "kind": "measure",
+   "ref": "_Measures.Revenue AC",
+   "isNew": false,
+   "description": "Revenue — scenario AC. Net revenue as a scalar, revenue deductions correctly subtracted. For ChartKitchen and cards — the P&L visual does not need it, it handles the sign itself.",
+   "formatString": "#,##0",
+   "dataType": "measure",
+   "alias": "",
+   "renameInModel": false,
+   "displayFolder": "ChartKitchen (vorzeichenrichtig)"
+  },
+  {
+   "table": "_Measures",
+   "name": "Revenue PL",
+   "kind": "measure",
+   "ref": "_Measures.Revenue PL",
+   "isNew": false,
+   "description": "Revenue — scenario PL. Net revenue as a scalar, revenue deductions correctly subtracted. For ChartKitchen and cards — the P&L visual does not need it, it handles the sign itself.",
+   "formatString": "#,##0",
+   "dataType": "measure",
+   "alias": "",
+   "renameInModel": false,
+   "displayFolder": "ChartKitchen (vorzeichenrichtig)"
+  },
+  {
+   "table": "dim-datum",
+   "name": "Month Short",
+   "kind": "column",
+   "ref": "dim-datum.Month Short",
+   "isNew": false,
+   "description": "",
+   "formatString": "",
+   "dataType": "string",
+   "alias": "",
+   "renameInModel": false,
+   "displayFolder": "Monat"
+  },
+  {
+   "table": "_Measures",
+   "name": "Revenue PY",
+   "kind": "measure",
+   "ref": "_Measures.Revenue PY",
+   "isNew": false,
+   "description": "Revenue — scenario PY. Net revenue as a scalar, revenue deductions correctly subtracted. For ChartKitchen and cards — the P&L visual does not need it, it handles the sign itself.",
+   "formatString": "#,##0",
+   "dataType": "measure",
+   "alias": "",
+   "renameInModel": false,
+   "displayFolder": "ChartKitchen (vorzeichenrichtig)"
+  },
+  {
+   "table": "_Measures",
+   "name": "Revenue FC",
+   "kind": "measure",
+   "ref": "_Measures.Revenue FC",
+   "isNew": false,
+   "description": "Revenue — scenario FC. Net revenue as a scalar, revenue deductions correctly subtracted. For ChartKitchen and cards — the P&L visual does not need it, it handles the sign itself.",
+   "formatString": "#,##0",
+   "dataType": "measure",
+   "alias": "",
+   "renameInModel": false,
+   "displayFolder": "ChartKitchen (vorzeichenrichtig)"
+  },
+  {
+   "table": "dim-konten",
+   "name": "L1 EN",
+   "kind": "column",
+   "ref": "dim-konten.L1 EN",
+   "isNew": false,
+   "description": "",
+   "formatString": "",
+   "dataType": "string",
+   "alias": "",
+   "renameInModel": false,
+   "displayFolder": "Levels EN"
+  },
+  {
+   "table": "dim-konten",
+   "name": "L2 EN",
+   "kind": "column",
+   "ref": "dim-konten.L2 EN",
+   "isNew": false,
+   "description": "",
+   "formatString": "",
+   "dataType": "string",
+   "alias": "",
+   "renameInModel": false,
+   "displayFolder": "Levels EN"
+  },
+  {
+   "table": "dim-konten",
+   "name": "L3 EN",
+   "kind": "column",
+   "ref": "dim-konten.L3 EN",
+   "isNew": false,
+   "description": "",
+   "formatString": "",
+   "dataType": "string",
+   "alias": "",
+   "renameInModel": false,
+   "displayFolder": "Levels EN"
+  },
+  {
+   "table": "dim-konten",
+   "name": "L4 EN",
+   "kind": "column",
+   "ref": "dim-konten.L4 EN",
+   "isNew": false,
+   "description": "",
+   "formatString": "",
+   "dataType": "string",
+   "alias": "",
+   "renameInModel": false,
+   "displayFolder": "Levels EN"
+  },
+  {
+   "table": "_Measures",
+   "name": "AC",
+   "kind": "measure",
+   "ref": "_Measures.AC",
+   "isNew": false,
+   "description": "Actual in group currency EUR. Income statement items at the average rate of the month, balance sheet items at the closing rate. The visual itself handles stock rows via the token \"stock\" in RowType. v3: plus the late posting from fact-nachbuchung when 'close-status' is set to \"Incl. day-3 adjustment\" (otherwise unchanged).",
+   "formatString": "#,##0",
+   "dataType": "measure",
+   "alias": "",
+   "renameInModel": false,
+   "displayFolder": "Szenarien (EUR)"
+  },
+  {
+   "table": "_Measures",
+   "name": "PY",
+   "kind": "measure",
+   "ref": "_Measures.PY",
+   "isNew": false,
+   "description": "Previous year in EUR, shifted by month. For 2026, PY equals actual 2025 — each at the rate of the month at that time.",
+   "formatString": "#,##0",
+   "dataType": "measure",
+   "alias": "",
+   "renameInModel": false,
+   "displayFolder": "Szenarien (EUR)"
+  },
+  {
+   "table": "_Measures",
+   "name": "PL",
+   "kind": "measure",
+   "ref": "_Measures.PL",
+   "isNew": false,
+   "description": "Plan in EUR.",
+   "formatString": "#,##0",
+   "dataType": "measure",
+   "alias": "",
+   "renameInModel": false,
+   "displayFolder": "Szenarien (EUR)"
+  },
+  {
+   "table": "_Measures",
+   "name": "FC",
+   "kind": "measure",
+   "ref": "_Measures.FC",
+   "isNew": false,
+   "description": "Forecast in EUR: actual for the closed months, projection for November and December 2026.",
+   "formatString": "#,##0",
+   "dataType": "measure",
+   "alias": "",
+   "renameInModel": false,
+   "displayFolder": "Szenarien (EUR)"
+  },
+  {
+   "table": "dim-konten",
+   "name": "RowType",
+   "kind": "column",
+   "ref": "dim-konten.RowType",
+   "isNew": false,
+   "description": "Row type plus stock token: \"Account stock\" takes the value of the last period instead of the sum, \"Account opening\" that of the first.",
+   "formatString": "",
+   "dataType": "string",
+   "alias": "",
+   "renameInModel": false,
+   "displayFolder": "Steuerung"
+  },
+  {
+   "table": "dim-datum",
+   "name": "Jahr",
+   "kind": "column",
+   "ref": "dim-datum.Jahr",
+   "isNew": false,
+   "description": "",
+   "formatString": "0",
+   "dataType": "int64",
+   "alias": "",
+   "renameInModel": false,
+   "displayFolder": "Jahr und Quartal"
+  },
+  {
+   "table": "dim-region",
+   "name": "Region",
+   "kind": "column",
+   "ref": "dim-region.Region",
+   "isNew": false,
+   "description": "",
+   "formatString": "",
+   "dataType": "string",
+   "alias": "",
+   "renameInModel": false,
+   "displayFolder": ""
+  }
+ ],
+ "newFields": [],
+ "issues": [
+  {
+   "level": "warn",
+   "code": "SCENARIO_REF_MISMATCH",
+   "text": "“Revenue vs prior year by month”: scenario AC/PY, but “Revenue FC” (FC) is bound. Align the reference or the scenario.",
+   "page": "Revenue",
+   "visual": "mk_9mdtto7"
+  },
+  {
+   "level": "info",
+   "code": "PAGE_NO_QUESTION",
+   "text": "Page without a question / key message",
+   "page": "Revenue",
+   "visual": null
+  },
+  {
+   "level": "info",
+   "code": "PAGE_NO_QUESTION",
+   "text": "Page without a question / key message",
+   "page": "Group P&L",
+   "visual": null
+  },
+  {
+   "level": "info",
+   "code": "APP_SHELL_BURGER",
+   "text": "The burger menu is a requirement for the app shell; the dwg shell shows navigation in the header and filters in the left panel today.",
+   "page": null,
+   "visual": null
+  },
+  {
+   "level": "info",
+   "code": "REPORT_NO_AUDIENCE",
+   "text": "Report header: the audience is missing",
+   "page": null,
+   "visual": null
+  },
+  {
+   "level": "info",
+   "code": "REPORT_NO_DECISION",
+   "text": "Report header: the decision is missing",
+   "page": null,
+   "visual": null
+  }
+ ],
+ "warnings": [
+  "page “Revenue”: “Revenue vs prior year by month”: scenario AC/PY, but “Revenue FC” (FC) is bound. Align the reference or the scenario."
+ ]
+}
