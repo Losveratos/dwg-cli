@@ -1,8 +1,8 @@
 {
   "note": "Erzeugt von `dwg mockup build`. Quelle ist das Kitchen-Repo (PowerBI-Kitchen-), nicht von Hand ändern.",
   "kitchen": {
-    "branch": "claude/mk10-3b-doku",
-    "commit": "14f9e904e49ca9009737b1583fcdec134d832056",
+    "branch": "origin/main",
+    "commit": "eb9f8a61179aec4e5387aa86f0739a224aa9e306",
     "dirty": false
   },
   "files": {
