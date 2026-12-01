@@ -9,6 +9,8 @@
 // MockupKitchen 0.10 bis 0.13: Chip-Zeile aus (app.shell.chipRow false, zones.chips.on false → chipRow: false), Pixelraster
 // je Seite und Kachel (pages[].pixelFree, visuals[].pixelFree → Lage aus rect statt aus dem Raster, pixelFree in der
 // App-Spec, dwg lint prüft dort kein Raster), meta.skill, Warnungen SAVED_FILTER_*, Export als ZIP (liest mockup-spec.json darin).
+// specVersion 4 (MockupKitchen 1.0, Vertrag mit Golden-Specs in mockup/test/contract): dwg prüft die Version selbst
+// (3 und 4 lesen, ab 5 abbrechen); Felder wie in 3, dazu Ansichten und Visual-Wechsel im Hash, x-* wird ignoriert.
 //
 // Die Zuordnung Mockup → ChartKitchen/P&L (Rollen, Szenario aus dem Feldnamen, Modus, Formatbereich) rechnet NICHT dwg,
 // sondern der Konverter des Skills mockup-to-powerbi (mockup_to_pbir.py, mit `dwg mockup build` geholt). Er schreibt
@@ -157,6 +159,24 @@ const ISSUE_OWN = /^(SAVED_FILTER_EMPTY|SAVED_FILTER_NO_FILTER|SAVED_FILTER_NO_N
 /** meta.skill: wer die Spec weiterverarbeiten soll (MockupKitchen ab 0.13 je Ziel) */
 const SKILLS = ["dwg mockup import", "mockup-to-powerbi"];
 
+/**
+ * Spec-Versionen, die dwg liest (Vertrag MockupKitchen 1.0: Leser nehmen 3 und 4, ab 5 abbrechen). 1 und 2 (MockupKitchen
+ * vor 0.6) liest der Konverter noch, dwg nimmt sie mit Hinweis an.
+ */
+export const SPEC_VERSIONS = { min: 1, current: [3, 4], max: 4 };
+
+/** meta.specVersion selbst prüfen, bevor der Konverter läuft; liefert einen Hinweis oder null, wirft ab Version 5 */
+export function checkSpecVersion(mockup, where = "Mockup") {
+    const v = mockup?.meta?.specVersion;
+    if (!Number.isInteger(v) || v < SPEC_VERSIONS.min) {
+        throw new Error(`${where}: meta.specVersion ${v == null ? "fehlt" : `„${v}“ ist keine gültige Version`}; dwg liest MockupKitchen-Exporte mit specVersion 3 und 4.`);
+    }
+    if (v > SPEC_VERSIONS.max) {
+        throw new Error(`${where}: specVersion ${v} kennt dwg noch nicht (bis ${SPEC_VERSIONS.max}). MockupKitchen ist neuer als dwg: \`node dwg.mjs update\` bzw. im Repo \`node dwg.mjs mockup build --kitchen <Kitchen main>\`, nicht raten.`);
+    }
+    return SPEC_VERSIONS.current.includes(v) ? null : `specVersion ${v} ist alt (MockupKitchen vor 0.6); gelesen, aber neu exportieren lohnt (heute 4).`;
+}
+
 /** Mockup im Handy-Format (MockupKitchen ab 0.7.1): canvas.form/base bzw. app.shell.resolution */
 export const isPhoneMockup = m => m.canvas?.form === "phone" || (m.canvas?.base > 0 && m.canvas.base < 1280) || m.app?.shell?.resolution === "phone";
 
@@ -225,6 +245,8 @@ const GROUPING_ROLE = /^(category|series|colgroup|multiples|rowType|trend|fcFlag
  */
 export function buildSpec(mockup, slots, { model, width, height } = {}) {
     const hints = [];
+    const old = checkSpecVersion(mockup);
+    if (old) { hints.push(old); }
     const phone = isPhoneMockup(mockup);
     const shell = mockup.app?.shell ?? {};
     // Handy: Seite so groß wie im Mockup (1080 × 1920), Rechtecke nicht ins Querformat umrechnen
@@ -415,6 +437,7 @@ export function readMockupInput(input) {
 export function importMockup({ input, output, modelDir, width, height }) {
     const mockup = readMockupInput(input);
     if (!mockup.pages || !mockup.meta) { throw new Error(`${input} ist kein MockupKitchen-Export (meta und pages fehlen).`); }
+    checkSpecVersion(mockup, input);   // vor dem Konverter: ab Version 5 klare Meldung statt Fehler aus Python
     const model = modelDir ? readModel(modelDir) : undefined;
     const result = buildSpec(mockup, runSkill(mockup), { model, width, height });
     if (output) { fs.writeFileSync(output, JSON.stringify(result.spec, null, 2) + "\n"); }

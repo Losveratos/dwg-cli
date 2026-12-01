@@ -319,7 +319,8 @@ gefüllte Akzentflächen und Text in aktiven Zuständen (aktive Seite, gewählte
 #A14720 (weiß darauf 6,1:1, als Text auf der getönten Fläche über Kachel, Panel und Seitengrund mindestens 4,5:1).
 `dwg lint` prüft beide Paare.
 
-**`dwg mockup import`** liest `mockup-spec.json` (specVersion 3) oder das Export-ZIP aus MockupKitchen
+**`dwg mockup import`** liest `mockup-spec.json` (specVersion 3 und 4; dwg prüft die Version selbst und bricht ab 5
+mit klarer Meldung ab, bevor der Konverter läuft; `x-*`-Felder werden ignoriert) oder das Export-ZIP aus MockupKitchen
 (`<Name>-fabric-app-export.zip`, darin `mockup-spec.json`) und lässt den Konverter des Skills laufen; dwg übernimmt
 dessen Ergebnis je Kachel, statt die Zuordnung nachzubauen:
 
@@ -359,7 +360,14 @@ gespeicherte Filter, eine Ansicht und ein Visual-Wechsel); Browser-Test `app/tes
 Danach prüft der Import mit `checkSpec` (Layout-Vertrag) und zeigt die Lint-Zusammenfassung; weiter mit `dwg app page`
 und `dwg pbip pages` wie bei jeder Spec. Beispiel und Test: `mockup/test/beispiel/mockup-spec.json` (in MockupKitchen
 auf „ZlatyLev Showcase“ gebaut, zwei Seiten, Pixelraster an, Bild `mockup/docs/beispiel-mockup.png`),
-`mockup/test/unit.mjs` (31 Tests: Manifest, Lint, Import bis zum schemagültigen Bericht, Handy-Format, Exporte aus 0.13.2). Ohne Python überspringt der
+`mockup/test/unit.mjs` (36 Tests: Manifest, Lint, Import bis zum schemagültigen Bericht, Handy-Format, Exporte aus 0.13.2,
+Vertrag v4).
+
+**Vertrag specVersion 4:** Die fünf Golden-Specs aus dem Kitchen-Repo (`tests/mockup/contract.fixtures`: Power BI quer
+mit Ansichten und Visual-Wechsel, Power BI Handy, App quer mit Burger, App Handy mit Chip-Zeile aus, Power BI Raster mit
+freier Seite und Kachel auf Englisch) holt `dwg mockup build` 1:1 nach `mockup/test/contract/`; das Manifest hält ihre
+Hashes, die CI vergleicht sie mit dem Kitchen-Repo. `mockup/test/unit.mjs` prüft je Spec den vereinbarten `specHash`
+(auch mit dem vendorten Python-Skill), Import und `dwg lint` 0/0/0, das App-Handy pixelgleich, und die Versionsprüfung. Ohne Python überspringt der
 Test den Import mit Meldung.
 
 ![Beispiel-Mockup in MockupKitchen (Rastermodus, Filter links)](../mockup/docs/beispiel-mockup.png)

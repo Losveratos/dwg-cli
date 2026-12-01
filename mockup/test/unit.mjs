@@ -10,9 +10,9 @@ import os from "node:os";
 import path from "node:path";
 import zlib from "node:zlib";
 import { fileURLToPath } from "node:url";
-import { verifyVendor, FILES } from "../build.mjs";
+import { verifyVendor, FILES, CONTRACT } from "../build.mjs";
 import { lintSpec, shellPalette, formatFindings } from "../lib/lint.mjs";
-import { importMockup, daxRef, skillInput, buildSpec, runSkill, readMockupInput } from "../lib/import.mjs";
+import { importMockup, daxRef, skillInput, buildSpec, runSkill, readMockupInput, checkSpecVersion } from "../lib/import.mjs";
 import { layoutOf } from "../../app/lib/app.mjs";
 import { PG } from "../lib/shared.mjs";
 import { hasScalingComma, scalingCommas, scalingCommaWarning } from "../../templates/lib/formats.mjs";
@@ -481,6 +481,86 @@ if (!python) {
         assert.deepEqual(readMockupInput(path.join(dir, "a.zip")), JSON.parse(spec.toString("utf8")));
         fs.writeFileSync(path.join(dir, "b.zip"), zip([["AGENT-BRIEF.md", Buffer.from("x"), false]]));
         assert.throws(() => readMockupInput(path.join(dir, "b.zip")), /im ZIP fehlt mockup-spec\.json/);
+    });
+
+    // ---------------------------------------------------------------- Vertrag specVersion 4 (Golden-Specs aus dem Kitchen-Repo)
+    const CON = path.join(HERE, "contract");
+    const HASH = { "pbi-quer-ansichten-wechsel": "1d343ba1", "pbi-handy": "552d2df4", "app-quer-burger": "fb902857", "app-handy-chips-aus": "678cf583", "pbi-raster-frei-en": "b075d453" };
+    const con = n => readJson(path.join(CON, `${n}.mockup-spec.json`));
+    const cimp = Object.fromEntries(CONTRACT.map(n => [n, importMockup({ input: path.join(CON, `${n}.mockup-spec.json`) })]));
+
+    test("Vertrag v4: fünf Golden-Specs 1:1 aus dem Kitchen-Repo (Manifest), specVersion 4, Hash wie vereinbart", () => {
+        assert.deepEqual(CONTRACT.slice().sort(), Object.keys(HASH).sort());
+        const { manifest } = verifyVendor();
+        for (const n of CONTRACT) {
+            assert.equal(manifest.files[`mockup/test/contract/${n}.mockup-spec.json`]?.from, `tests/mockup/contract.fixtures/${n}.mockup-spec.json`, n);
+            const m = con(n);
+            assert.equal(m.meta.specVersion, 4, n);
+            assert.equal(m.meta.specHash, HASH[n], n);
+        }
+    });
+
+    test("Vertrag v4: specHash im vendorten Skill (Python) gleich dem Export (JS)", () => {
+        const py = ["python", "python3", "py"].find(c => spawnSync(c, ["--version"], { encoding: "utf8" }).status === 0);
+        const code = "import json,sys\nsys.path.insert(0, sys.argv[1])\nimport mockup_spec as m\nfor f in sys.argv[2:]:\n    print(m.spec_hash(json.load(open(f, encoding='utf-8'))))";
+        const r = spawnSync(py, ["-B", "-c", code, path.join(DWG, "mockup", "vendor", "skill", "scripts"), ...CONTRACT.map(n => path.join(CON, `${n}.mockup-spec.json`))], { encoding: "utf8" });
+        assert.equal(r.status, 0, r.stderr);
+        assert.deepEqual(r.stdout.trim().split(/\r?\n/), CONTRACT.map(n => HASH[n]));
+    });
+
+    test("Vertrag v4: jede Golden-Spec durch mockup import und dwg lint 0/0/0", () => {
+        for (const n of CONTRACT) {
+            const l = lintSpec(cimp[n].spec);
+            assert.deepEqual(l.counts, { error: 0, warn: 0, info: 0 }, `${n}\n${formatFindings(l)}`);
+            assert.ok(!cimp[n].hints.some(h => /specVersion/.test(h)), n);
+        }
+    });
+
+    test("Vertrag v4: App-Handy pixelgleich (Tab-Leiste, Chip-Zeile aus), Burger, Ansichten, Wechsel, freie Seite und Kachel", () => {
+        for (const mp of con("app-handy-chips-aus").pages) {
+            const ap = cimp["app-handy-chips-aus"].spec.pages.find(p => p.name === mp.name);
+            for (const v of mp.visuals) { assert.deepEqual(ap.tiles.find(t => t.id === tileId(v)).rect, [v.rect.x, v.rect.y, v.rect.w, v.rect.h], `${mp.name} ${v.title}`); }
+        }
+        // Power BI Handy hat rechts ein festes Filter-Panel (540 px), die App-Shell im Handy nur den Burger: gleiche Brüche
+        // im Raster, also gleiche Anordnung auf dem breiteren Inhalt (KPI 2 × 2, darunter volle Breite)
+        const ph = cimp["pbi-handy"].spec;
+        assert.equal(ph.resolution, "phone");
+        assert.deepEqual(ph.pages[0].tiles.map(t => t.rect), [[52, 202, 472, 261], [556, 202, 472, 261], [52, 495, 472, 261], [556, 495, 472, 261], [52, 788, 976, 470], [52, 1290, 976, 428]]);
+        const hc = cimp["app-handy-chips-aus"].spec;
+        assert.equal(hc.chipRow, false);
+        assert.equal(hc.savedFilters.length, 2);
+        assert.equal(cimp["app-quer-burger"].spec.chipRow, undefined);
+        // Ansichten und Visual-Wechsel (Tabelle nativ entfällt mit Hinweis, Balken bleibt als Fassung)
+        const q = cimp["pbi-quer-ansichten-wechsel"].spec;
+        assert.ok(q.pages.filter(p => p.viewGroup).length >= 2);
+        const sw = q.pages[0].tiles.find(t => t.alternatives);
+        assert.equal(sw.switchLabel, "Säulen");
+        assert.deepEqual(sw.alternatives.map(a => a.label), ["Balken"]);
+        assert.ok(cimp["pbi-quer-ansichten-wechsel"].hints.some(h => /Fassung „Tabelle“: Typ table gibt es in dwg nicht/.test(h)));
+        // frei
+        const fm = con("pbi-raster-frei-en"), fs4 = cimp["pbi-raster-frei-en"].spec;
+        for (const mp of fm.pages.filter(p => p.pixelFree)) { assert.equal(fs4.pages.find(p => p.name === mp.name).pixelFree, true); }
+        const freeV = fm.pages.flatMap(p => p.visuals.filter(v => v.pixelFree && !p.pixelFree).map(tileId));
+        assert.ok(freeV.length > 0);
+        for (const id of freeV) { assert.equal(fs4.pages.flatMap(p => p.tiles).find(t => t.id === id)?.pixelFree, true, id); }
+    });
+
+    test("Vertrag v4: dwg prüft die Version selbst (3 und 4 lesen, ab 5 abbrechen, ohne Version abbrechen)", () => {
+        assert.equal(checkSpecVersion(con("app-quer-burger")), null);
+        assert.equal(checkSpecVersion(mk("handy-chips.json")), null, "v3 aus 0.13.2");
+        const v5 = con("app-quer-burger"); v5.meta.specVersion = 5;
+        assert.throws(() => checkSpecVersion(v5), /specVersion 5 kennt dwg noch nicht \(bis 4\)/);
+        assert.throws(() => buildSpec(v5, new Map(), {}), /specVersion 5/);
+        const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "dwg-v5-")), "v5.json");
+        fs.writeFileSync(file, JSON.stringify(v5));
+        assert.throws(() => importMockup({ input: file }), /specVersion 5 kennt dwg noch nicht/, "vor dem Konverter");
+        const none = con("app-quer-burger"); delete none.meta.specVersion;
+        assert.throws(() => checkSpecVersion(none), /meta\.specVersion fehlt/);
+        const v2 = con("app-quer-burger"); v2.meta.specVersion = 2;
+        assert.match(checkSpecVersion(v2), /specVersion 2 ist alt/);
+        // x-*-Felder stören nicht
+        const x = con("app-handy-chips-aus"); x["x-test"] = { a: 1 }; x.pages[0]["x-note"] = "frei";
+        assert.deepEqual(buildSpec(x, runSkill(x), {}).spec, cimp["app-handy-chips-aus"].spec);
     });
 }
 

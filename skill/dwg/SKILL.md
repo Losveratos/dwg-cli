@@ -28,7 +28,7 @@ zu öffnen oder das Repo zu klonen. Ohne Repo kannst du Specs entwerfen und erkl
 | Templates | `templates/`, `visuals/dist/templates.json` | `dwg templates` (47 Templates: 24 ChartKitchen, 23 P&L einschließlich der Ansichtsvorlage 11A ROI-Baum, Rollen Pflicht/empfohlen/optional), `dwg tile add` (Kachel aus Template, Feldvorschläge aus dem TMDL) |
 | App-Generator | `app/` | `dwg app page` schreibt Adapter, `DwgPage`/`DwgShell` und die Seiten in eine Rayfin-App |
 | PBIP-Generator | `pbip/` | `dwg pbip new` · `register` · `pages`, `dwg validate` gegen die offiziellen PBIR-Schemas |
-| MockupKitchen-Bausteine | `mockup/`, `layout/` | `dwg lint --spec` (Pixelraster, Barrierefreiheit), `dwg mockup import` (mockup-spec.json oder Export-ZIP aus MockupKitchen bis 0.13.2 → App-Spec, auch Handy-Format), `dwg mockup build` (aus dem Kitchen-Repo holen; nicht von Hand ändern, `--check` läuft in der CI) |
+| MockupKitchen-Bausteine | `mockup/`, `layout/` | `dwg lint --spec` (Pixelraster, Barrierefreiheit), `dwg mockup import` (mockup-spec.json oder Export-ZIP aus MockupKitchen, specVersion 3 und 4 → App-Spec, auch Handy-Format), `dwg mockup build` (aus dem Kitchen-Repo holen; nicht von Hand ändern, `--check` läuft in der CI) |
 | Beispiele | `specs/`, `examples/` | `spike.json`, `guv.json`, `showcase.json` (jedes Template eine Seite) mit Modellen und Berichten |
 
 ## Voraussetzungen
@@ -78,7 +78,8 @@ je Kachel (`alternatives`, Schalter oben rechts, jede Fassung fragt neu ab) und 
 
 1. **Import:** `node dwg.mjs mockup import --in mockup-spec.json --out <spec> --model <X>.SemanticModel`. Statt der
    Spec geht auch das ZIP aus MockupKitchen („Alles als ZIP herunterladen“, `<Name>-fabric-app-export.zip`).
-   Liest MockupKitchen bis 0.13.2: Rollen und Formatbereich (`chartKitchenProps`, `customVisualProps`) über den Konverter
+   Liest specVersion 3 und 4 (MockupKitchen 1.0); ab 5 bricht dwg mit klarer Meldung ab (`node dwg.mjs update`), ohne
+   Version ebenso. Felder: Rollen und Formatbereich (`chartKitchenProps`, `customVisualProps`) über den Konverter
    des Skills mockup-to-powerbi (kennt Tabs, Burger, gespeicherte Filter und Handy selbst), dazu `meta.target`,
    `meta.skill`, `app.shell` (Navigation, Filter, gespeicherte Filter, Chip-Zeile, Querfilter), `zones.chips`,
    `zones.footer.navPosition: "tabs"`, Ansichten (`viewGroup`), Visual-Wechsel (`alternatives`, `switchIndex`: die
@@ -155,6 +156,7 @@ node dwg.mjs validate "<Name>.Report"
 | Abweichung −30 % auf jeder Zeile | Ist YTD gegen Plan Gesamtjahr; „PL bis Ist“-Measure oder `period` binden |
 | `Konnektor "<x>" fehlt` | erst `rayfin connector add` bzw. Block in `rayfin.yml` |
 | `mockup import`: „navPosition 'tabs' is not one of …“ | Skill-Konverter älter als Kitchen 0.13: `node dwg.mjs mockup build --kitchen <Kitchen main>` |
+| `mockup import`: „specVersion 5 kennt dwg noch nicht“ | MockupKitchen ist neuer als dwg: `node dwg.mjs update`; im Repo `mockup build --kitchen <Kitchen main>` |
 | `mockup build --check` in der CI rot | im Kitchen-Repo liegt ein neuerer Stand der Bausteine: `node dwg.mjs mockup build --kitchen <Kitchen main>`, `npm test`, committen |
 | Handy-Kacheln 82 px zu tief, niedriger als im Mockup | Chip-Zeile im Mockup aus, App-Spec ohne `chipRow: false` (älteres dwg): neu importieren |
 | Handy-Kacheln „liegen nicht im Inhaltsbereich“ | gespeicherte Filter oder Tabs nachträglich in die Spec geschrieben: sie ändern Kopf bzw. Fuß; im Mockup setzen und neu importieren |

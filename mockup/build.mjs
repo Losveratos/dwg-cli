@@ -11,6 +11,7 @@
 //   assets/mockup/pixelgrid.d.ts → layout/pixelgrid.d.ts
 //   assets/mockup/gridcheck.js, a11y.js → mockup/vendor/ (dwg lint)
 //   Skill mockup-to-powerbi: mockup_spec.py, mockup_to_pbir.py, Schema → mockup/vendor/skill/ (dwg mockup import)
+//   tests/mockup/contract.fixtures/*.mockup-spec.json → mockup/test/contract/ (Golden-Specs specVersion 4, Tests)
 // Kitchen-Repo: --kitchen, DWG_KITCHEN oder ein Klon neben diesem Repo (wie dwg visuals build).
 import { spawnSync } from "node:child_process";
 import crypto from "node:crypto";
@@ -45,6 +46,9 @@ function esm(text, from) {
         "export default MK_PIXELGRID;\n";
 }
 
+/** Golden-Specs des Vertrags (Kitchen tests/mockup/contract.fixtures, ab specVersion 4) */
+export const CONTRACT = ["pbi-quer-ansichten-wechsel", "pbi-handy", "app-quer-burger", "app-handy-chips-aus", "pbi-raster-frei-en"];
+
 /** Quelle (relativ zum Kitchen-Repo) → Ziele (relativ zu dwg/), optional umgeformt */
 export const FILES = [
     { from: "assets/mockup/pixelgrid.js", to: "layout/pixelgrid.mjs", make: esm },
@@ -55,6 +59,8 @@ export const FILES = [
     { from: ".claude/skills/mockup-to-powerbi/scripts/mockup_spec.py", to: "mockup/vendor/skill/scripts/mockup_spec.py" },
     { from: ".claude/skills/mockup-to-powerbi/scripts/mockup_to_pbir.py", to: "mockup/vendor/skill/scripts/mockup_to_pbir.py" },
     { from: ".claude/skills/mockup-to-powerbi/references/mockup-spec.schema.json", to: "mockup/vendor/skill/references/mockup-spec.schema.json" },
+    // Vertrag specVersion 4: Golden-Specs aus dem Tool, 1:1 (Tests in mockup/test/unit.mjs)
+    ...CONTRACT.map(n => ({ from: `tests/mockup/contract.fixtures/${n}.mockup-spec.json`, to: `mockup/test/contract/${n}.mockup-spec.json` })),
 ];
 
 // Zeilenenden vereinheitlicht (LF): ein Windows-Checkout mit autocrlf darf den Hash nicht ändern

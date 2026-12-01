@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **specVersion 4 (MockupKitchen 1.0, contract, 01.12.2026).** `dwg mockup build` takes the skill converter (reads 1 to
+  4, hash with views and visual switch from v4) from the Kitchen wave 2a stand (`claude/quizzical-ardinghelli-bff704`
+  c01a41b; the old converter rejects v4) and, new, the five golden specs of the contract
+  (`tests/mockup/contract.fixtures` → `mockup/test/contract/`, hashes in the manifest, so `--check` and the CI compare
+  them too). `dwg mockup import` checks `meta.specVersion` itself before the converter runs: 3 and 4 are read, 1 and 2
+  with a hint, 5 and up or a missing version stop with a clear message. `x-*` fields are ignored. 5 new tests: agreed
+  `specHash` per golden spec (export and vendored Python agree), import and `dwg lint` 0/0/0 for each, app phone pixel
+  equal, version check. CI: Kitchen ref configurable with the repository variable `KITCHEN_REF` (default `main`).
+  Docs and skill now say specVersion 3 and 4 instead of „up to 0.9“.
+
 - **MockupKitchen 0.10 to 0.13.2 (01.12.2026).** `dwg mockup build` takes gridcheck.js and the skill converter from
   Kitchen main e9e810f (0.13.2; the manifest names `origin/main` for a detached checkout). The converter now gets the
   mockup spec as exported: the copy with `footer`/`off` for `tabs`/`burger` is gone, since the skill handles tabs,

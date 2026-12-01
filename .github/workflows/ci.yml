@@ -12,6 +12,7 @@ concurrency:
 jobs:
   # Gemeinsame MockupKitchen-Bausteine (pixelgrid, gridcheck, a11y, Skill-Konverter) gegen den aktuellen Stand des
   # Kitchen-Repos: rot, sobald dort etwas Neues liegt, das dwg noch nicht geholt hat (node dwg.mjs mockup build).
+  # Dazu die Golden-Specs des Vertrags (specVersion 4). Anderer Kitchen-Stand: Repo-Variable KITCHEN_REF (Zweig oder Tag).
   vendor:
     name: MockupKitchen-Bausteine aktuell
     runs-on: ubuntu-24.04
@@ -21,11 +22,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: Losveratos/PowerBI-Kitchen-
-          ref: main
+          ref: ${{ vars.KITCHEN_REF || 'main' }}
           path: .kitchen-ci
           sparse-checkout: |
             assets/mockup
             .claude/skills/mockup-to-powerbi
+            tests/mockup/contract.fixtures
       - uses: actions/setup-node@v4
         with:
           node-version: 22
