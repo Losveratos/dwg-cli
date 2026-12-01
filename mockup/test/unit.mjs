@@ -350,8 +350,9 @@ if (!python) {
         assert.equal(en.spec.pages[0].tiles[0].objects.chart.template, "C04", "Template-Einstellungen kommen auch mit --lang en an");
         assert.equal(spec.lang, undefined, "Deutsch ist Vorgabe und steht nicht in der Spec");
         assert.equal(handy.spec.lang, undefined);
-        // andere Sprachen lehnt der Konverter ab (Schema der Mockup-Spec), bevor dwg eine Spec baut
-        assert.throws(() => variant(m => { m.meta.lang = "fr"; }), /meta\.lang: 'fr' is not one of/);
+        // andere Sprachen lehnt der Konverter ab (Schema der Mockup-Spec), bevor dwg eine Spec baut. Der Wortlaut hängt
+        // davon ab, ob das Python-Paket jsonschema installiert ist ("is not one of" bzw. "ist nicht erlaubt"): nur das Feld prüfen
+        assert.throws(() => variant(m => { m.meta.lang = "fr"; }), /meta\.lang: 'fr'/);
         const r = lintSpec(en.spec, { palette });
         assert.equal(r.counts.error, 0, formatFindings(r));
     });
