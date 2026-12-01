@@ -10,6 +10,28 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Gemeinsame MockupKitchen-Bausteine (pixelgrid, gridcheck, a11y, Skill-Konverter) gegen den aktuellen Stand des
+  # Kitchen-Repos: rot, sobald dort etwas Neues liegt, das dwg noch nicht geholt hat (node dwg.mjs mockup build).
+  vendor:
+    name: MockupKitchen-Bausteine aktuell
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: Losveratos/PowerBI-Kitchen-
+          ref: main
+          path: .kitchen-ci
+          sparse-checkout: |
+            assets/mockup
+            .claude/skills/mockup-to-powerbi
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node mockup/build.mjs --check
+      - run: node mockup/build.mjs --check --kitchen .kitchen-ci
+
   test:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
