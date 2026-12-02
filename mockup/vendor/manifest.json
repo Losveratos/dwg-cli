@@ -1,8 +1,8 @@
 {
   "note": "Erzeugt von `dwg mockup build`. Quelle ist das Kitchen-Repo (PowerBI-Kitchen-), nicht von Hand ändern.",
   "kitchen": {
-    "branch": "claude/pixelgrid-base",
-    "commit": "cddc6778175ca2162f1834b1d559184863a20130",
+    "branch": "origin/main",
+    "commit": "eb9f8a61179aec4e5387aa86f0739a224aa9e306",
     "dirty": false
   },
   "files": {
@@ -23,8 +23,8 @@
     },
     "mockup/vendor/gridcheck.js": {
       "from": "assets/mockup/gridcheck.js",
-      "sourceSha256": "6eb1b830ea595983ad092fd5ecc6077d3102c9b560641b49c4d2d1432078613f",
-      "sha256": "6eb1b830ea595983ad092fd5ecc6077d3102c9b560641b49c4d2d1432078613f"
+      "sourceSha256": "544af481969c3c7b9641bdfc0669120f1e142336e4d448994260878f678e4796",
+      "sha256": "544af481969c3c7b9641bdfc0669120f1e142336e4d448994260878f678e4796"
     },
     "mockup/vendor/a11y.js": {
       "from": "assets/mockup/a11y.js",
@@ -33,18 +33,43 @@
     },
     "mockup/vendor/skill/scripts/mockup_spec.py": {
       "from": ".claude/skills/mockup-to-powerbi/scripts/mockup_spec.py",
-      "sourceSha256": "676c3c57db8d48d3cc586e791c30a5866be997dd6da5c4b917ab7ae932dca2a3",
-      "sha256": "676c3c57db8d48d3cc586e791c30a5866be997dd6da5c4b917ab7ae932dca2a3"
+      "sourceSha256": "011141f5930dcf0e7f1df5f6e81f70b39dcd5190dce837209f08d759720fc6cf",
+      "sha256": "011141f5930dcf0e7f1df5f6e81f70b39dcd5190dce837209f08d759720fc6cf"
     },
     "mockup/vendor/skill/scripts/mockup_to_pbir.py": {
       "from": ".claude/skills/mockup-to-powerbi/scripts/mockup_to_pbir.py",
-      "sourceSha256": "62e5b27bb4a5e227fcbd7ddc4665eb848d00e92c8bffe75e15a427f69b065947",
-      "sha256": "62e5b27bb4a5e227fcbd7ddc4665eb848d00e92c8bffe75e15a427f69b065947"
+      "sourceSha256": "eb4e81e708bb3b274636207b8dcc5b5dddae5d3a2b42bbe2c1145998b38f75a4",
+      "sha256": "eb4e81e708bb3b274636207b8dcc5b5dddae5d3a2b42bbe2c1145998b38f75a4"
     },
     "mockup/vendor/skill/references/mockup-spec.schema.json": {
       "from": ".claude/skills/mockup-to-powerbi/references/mockup-spec.schema.json",
-      "sourceSha256": "a385a62c0c662318b8c691864ddf5e733e83abc2dc022afa6a9784554a46f9b6",
-      "sha256": "a385a62c0c662318b8c691864ddf5e733e83abc2dc022afa6a9784554a46f9b6"
+      "sourceSha256": "916396eb47c6938cb49d701e75588a3e7c7ee0e59d2bee633934629a7653510c",
+      "sha256": "916396eb47c6938cb49d701e75588a3e7c7ee0e59d2bee633934629a7653510c"
+    },
+    "mockup/test/contract/pbi-quer-ansichten-wechsel.mockup-spec.json": {
+      "from": "tests/mockup/contract.fixtures/pbi-quer-ansichten-wechsel.mockup-spec.json",
+      "sourceSha256": "11ddfb713c9293d6b7f6129c5f86ca56d61eb2922a1e1bb3689d480b01b2fc7b",
+      "sha256": "11ddfb713c9293d6b7f6129c5f86ca56d61eb2922a1e1bb3689d480b01b2fc7b"
+    },
+    "mockup/test/contract/pbi-handy.mockup-spec.json": {
+      "from": "tests/mockup/contract.fixtures/pbi-handy.mockup-spec.json",
+      "sourceSha256": "2570accfce43ac580bd831f0cd8900d92f4683aa7e5adac6ac931beead72075d",
+      "sha256": "2570accfce43ac580bd831f0cd8900d92f4683aa7e5adac6ac931beead72075d"
+    },
+    "mockup/test/contract/app-quer-burger.mockup-spec.json": {
+      "from": "tests/mockup/contract.fixtures/app-quer-burger.mockup-spec.json",
+      "sourceSha256": "b4a4a653ec823339b6f6a8f9325169921936a566ee5f9204bcc57ec290445b1f",
+      "sha256": "b4a4a653ec823339b6f6a8f9325169921936a566ee5f9204bcc57ec290445b1f"
+    },
+    "mockup/test/contract/app-handy-chips-aus.mockup-spec.json": {
+      "from": "tests/mockup/contract.fixtures/app-handy-chips-aus.mockup-spec.json",
+      "sourceSha256": "113993fefc2d346e62848d1c745dba00dfe7fef878cf7dbd7e6c780218c7a755",
+      "sha256": "113993fefc2d346e62848d1c745dba00dfe7fef878cf7dbd7e6c780218c7a755"
+    },
+    "mockup/test/contract/pbi-raster-frei-en.mockup-spec.json": {
+      "from": "tests/mockup/contract.fixtures/pbi-raster-frei-en.mockup-spec.json",
+      "sourceSha256": "b5f7a4de65fe024aba0b7dc026d2f6b5085985f88397c7076a3952c7bd934298",
+      "sha256": "b5f7a4de65fe024aba0b7dc026d2f6b5085985f88397c7076a3952c7bd934298"
     }
   }
 }

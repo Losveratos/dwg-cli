@@ -44,6 +44,7 @@ import {
   templateCount,
   tileBox,
   tileFilters,
+  switchIndexOf,
   tileVariant,
   toggleSlicerValue,
   uiText,
@@ -487,6 +488,25 @@ describe('dwg-page · Handy, Tabs, Ansichten, gespeicherte Filter, Visual-Wechse
     expect(tileVariant(tile, 5)).toBe(tile);
     expect(variantLabels(tile, 'ChartKitchen')).toEqual(['Balken', 'Tabelle']);
     expect(variantLabels({ ...tile, alternatives: undefined }, 'x')).toEqual([]);
+  });
+
+  it('Visual-Wechsel mit switchIndex: Kachel an ihrem Platz im Schalter, davor und danach die Fassungen', () => {
+    const alt = (label: string) => ({ label, visual: 'chartkitchen' as const, bindings: {}, objects: { chart: { orientation: label } } });
+    const tile = {
+      id: 't',
+      visual: 'chartkitchen' as const,
+      rect: [0, 0, 10, 10] as [number, number, number, number],
+      bindings: {},
+      switchLabel: 'Balken',
+      switchIndex: 1,
+      alternatives: [alt('table'), alt('line')],
+    };
+    expect(switchIndexOf(tile)).toBe(1);
+    expect(variantLabels(tile, 'x')).toEqual(['table', 'Balken', 'line']);
+    expect(tileVariant(tile, 0).objects).toEqual({ chart: { orientation: 'table' } });
+    expect(tileVariant(tile, 1)).toBe(tile);
+    expect(tileVariant(tile, 2).objects).toEqual({ chart: { orientation: 'line' } });
+    expect(switchIndexOf({ ...tile, switchIndex: 9 })).toBe(2);
   });
 
   it('Bühne mit Chip-Zeile: Kopf und Chips getrennt, auch in HD', () => {

@@ -63,6 +63,8 @@ export const PHONE = { width: 1080, height: 1920, base: 400 };
 export const PHONE_CHROME = { header: { on: true, h: 56 }, nav: { on: false, w: 64 }, filter: { on: false, side: "burger", w: 200 }, footer: { on: true, h: 56 } };
 /** Chip-Zeile der gespeicherten Filter unter dem Kopf, Basis-px wie MockupKitchen (CHIP_H) */
 export const CHIP_H = 30;
+/** Chip-Zeile sichtbar: gespeicherte Filter vorhanden und nicht ausgeblendet (chipRow: false wie MockupKitchen ab 0.13) */
+export const hasChipRow = spec => (spec.savedFilters ?? []).length > 0 && spec.chipRow !== false;
 /** Tab-Leiste im Querformat: Fußleiste so hoch wie im Handy-Format (Basis 56 statt 24) */
 const TAB_BAR_H = 56;
 
@@ -77,12 +79,12 @@ export const gridBase = spec => (isPhone(spec) ? PHONE.base : undefined);
 /**
  * Zonen einer Seite (Kopf, Filter, Fuß, Inhalt) nach dem Pixelraster. Querformat: Filter-Panel links nur mit Slicern;
  * Handy: Kopf und Tab-Leiste, Slicer im Burger-Menü. Gespeicherte Filter machen den Kopf um die Chip-Zeile höher (wie
- * MockupKitchen), Tab-Navigation im Querformat die Fußleiste zur Tab-Leiste.
+ * MockupKitchen; mit chipRow: false nicht), Tab-Navigation im Querformat die Fußleiste zur Tab-Leiste.
  */
 export function chromeOf(spec) {
     const base = isPhone(spec) ? PHONE_CHROME : { ...DWG_CHROME, filter: { ...DWG_CHROME.filter, on: (spec.slicers ?? []).length > 0 } };
     const c = { ...base, header: { ...base.header }, footer: { ...base.footer } };
-    if ((spec.savedFilters ?? []).length) { c.header.h += CHIP_H; }
+    if (hasChipRow(spec)) { c.header.h += CHIP_H; }
     if (!isPhone(spec) && navigationOf(spec) === "tabs") { c.footer.h = TAB_BAR_H; }
     return c;
 }
@@ -93,7 +95,7 @@ export const layoutOf = (spec, page) => {
 /** Zonen für die Seiten-Spec der App (Seitenpixel); mit gespeicherten Filtern die Chip-Zeile als eigene Zone unter dem Kopf */
 export function zonesOf(z, spec = {}) {
     const out = Object.fromEntries(["header", "filter", "footer", "content"].filter(k => z[k]).map(k => [k, { ...z[k] }]));
-    if ((spec.savedFilters ?? []).length && out.header) {
+    if (hasChipRow(spec) && out.header) {
         const ch = Math.round(CHIP_H * z.k);
         out.chips = { x: out.header.x, y: out.header.y + out.header.h - ch, w: out.header.w, h: ch };
         out.header.h -= ch;
@@ -217,6 +219,7 @@ export function specProblems(spec) {
         problems.push(`navigation „${spec.navigation}“ gibt es nicht (${NAVIGATIONS.join(", ")}).`);
     }
     if (spec.crossFilter != null && typeof spec.crossFilter !== "boolean") { problems.push("crossFilter muss true oder false sein."); }
+    if (spec.chipRow != null && spec.chipRow !== false) { problems.push("chipRow kennt nur false (Chip-Zeile der gespeicherten Filter ausblenden); ohne Angabe ist sie sichtbar."); }
     problems.push(...savedFilterProblems(spec.savedFilters));
     if (spec.lang != null && !LANGS.includes(spec.lang)) { problems.push(`lang „${spec.lang}“ gibt es nicht (${LANGS.join(", ")}).`); }
     if (spec.locale != null && (typeof spec.locale !== "string" || !LOCALE_RX.test(spec.locale))) {
@@ -277,6 +280,9 @@ export function specProblems(spec) {
                 }
             }
             problems.push(...alternativeProblems(t.alternatives, tat));
+            if (t.switchIndex != null && (!Number.isInteger(t.switchIndex) || t.switchIndex < 0 || t.switchIndex > (t.alternatives ?? []).length)) {
+                problems.push(`${tat}: switchIndex muss eine ganze Zahl von 0 bis ${(t.alternatives ?? []).length} sein (Platz der Kachel selbst im Schalter).`);
+            }
             const [x, y, tw, th] = t.rect ?? [];
             if (![x, y, tw, th].every(Number.isFinite)) { problems.push(`${tat}: rect braucht [x, y, Breite, Höhe].`); continue; }
             if (layout && !inside(layout, t.rect)) {
@@ -482,7 +488,7 @@ export async function generateAppPages({ appDir, spec, connector, model: modelDi
             filters: page.filters ?? [],
             ...(Object.keys(columnTypes).length ? { columnTypes } : {}),
             tiles: page.tiles.map(t => {
-                const { id, visual, rect, title, subtitle, bindings, filters, objects, sortBy, showItemsWithNoData, displayNames, options, scale, switchLabel } = t;
+                const { id, visual, rect, title, subtitle, bindings, filters, objects, sortBy, showItemsWithNoData, displayNames, options, scale, switchLabel, switchIndex } = t;
                 // Kachel-formats, ergänzt um die Formatstrings der Measures aus dem Modell (mit --model)
                 const formats = tileFormats(t, model, ROLES[t.visual], notes);
                 const pick = o => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
@@ -492,7 +498,7 @@ export async function generateAppPages({ appDir, spec, connector, model: modelDi
                     formats: tileFormats({ ...a, id: `${id} · ${a.label}` }, model, ROLES[a.visual], notes) }));
                 // scale: Skalengruppe aus applyNotation (nur mit Notation, nur App)
                 return pick({ id, visual, rect, title, subtitle, bindings, filters, objects, sortBy, showItemsWithNoData, displayNames, formats, options, scale,
-                    ...(alternatives?.length ? { switchLabel: switchLabel ?? "", alternatives } : {}) });
+                    ...(alternatives?.length ? { switchLabel: switchLabel ?? "", ...(switchIndex ? { switchIndex } : {}), alternatives } : {}) });
             }),
         };
         fs.writeFileSync(path.join(pagesDir, `${name}.ts`),
@@ -525,7 +531,7 @@ export async function generateAppPages({ appDir, spec, connector, model: modelDi
         ...(spec.lang ? { lang: spec.lang } : {}), ...(spec.locale ? { locale: spec.locale } : {}), ...(spec.footer ? { footer: spec.footer } : {}),
         resolution: spec.resolution ?? "fullhd", visualHeaders: spec.visualHeaders ?? false, chrome: chromeOf(spec),
         ...(gridBase(spec) ? { gridBase: gridBase(spec) } : {}), ...(navigationOf(spec) !== "menu" ? { navigation: navigationOf(spec) } : {}),
-        ...((spec.savedFilters ?? []).length ? { savedFilters: spec.savedFilters } : {}),
+        ...((spec.savedFilters ?? []).length ? { savedFilters: spec.savedFilters, ...(spec.chipRow === false ? { chipRow: false } : {}) } : {}),
         ...(spec.crossFilter === false ? { crossFilter: false } : {}), slicers,
     };
     if (model) {

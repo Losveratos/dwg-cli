@@ -2,6 +2,41 @@
 
 ## Unreleased
 
+- **specVersion 4 (MockupKitchen 1.0, contract, 01.12.2026).** `dwg mockup build` takes the skill converter (reads 1 to
+  4, hash with views and visual switch from v4) from the Kitchen 0.14.0 release stand (`claude/mk10-3b-doku` 14f9e90,
+  contains wave 2a; the old converter rejects v4) and, new, the five golden specs of the contract
+  (`tests/mockup/contract.fixtures` → `mockup/test/contract/`, hashes in the manifest, so `--check` and the CI compare
+  them too). `dwg mockup import` checks `meta.specVersion` itself before the converter runs: 3 and 4 are read, 1 and 2
+  with a hint, 5 and up or a missing version stop with a clear message. `x-*` fields are ignored. 5 new tests: agreed
+  `specHash` per golden spec (export and vendored Python agree), import and `dwg lint` 0/0/0 for each, app phone pixel
+  equal, version check. CI: Kitchen ref configurable with the repository variable `KITCHEN_REF` (default `main`).
+  Docs and skill now say specVersion 3 and 4 instead of „up to 0.9“.
+
+- **MockupKitchen 0.10 to 0.13.2 (01.12.2026).** `dwg mockup build` takes gridcheck.js and the skill converter from
+  Kitchen main e9e810f (0.13.2; the manifest names `origin/main` for a detached checkout). The converter now gets the
+  mockup spec as exported: the copy with `footer`/`off` for `tabs`/`burger` is gone, since the skill handles tabs,
+  burger, saved filters and phone itself since Kitchen 0.13.0; alternatives of a visual switch are still added as extra
+  tiles because the converter builds the shown one only. `dwg mockup import` reads: chip row off
+  (`app.shell.chipRow: false`, `zones.chips.on: false`) as the new spec field `chipRow: false` (no chip row reserved,
+  phone tiles now pixel equal to the mockup instead of 82 px lower and 16 to 42 px shorter; saved filters stay in the
+  burger, in landscape at the top of the filter panel or next to the page title); `switchIndex` as the new tile field
+  `switchIndex` (switch order as in the mockup, shown variant selected on load; if dwg cannot build the shown variant
+  the tile starts with the first buildable one, with a hint); `pages[].pixelFree` and `visuals[].pixelFree` as
+  `pixelFree` on page and tile (position from `cell`, from `rect` when there is no cell, no rounding to 1/24) and
+  `dwg lint` skips the grid checks there like MockupKitchen (overlap and content area still apply); `meta.skill`
+  (hint only for an unknown value or `mockup-to-powerbi` with target app); warnings `SAVED_FILTER_*` and `BOOKMARKS_*`
+  are not repeated, dwg says itself what it drops. `--in` also takes the MockupKitchen export ZIP
+  (`<Name>-fabric-app-export.zip`, stored or deflate). Converter hints about features newer than ChartKitchen 1.47 are
+  dropped (dwg ships 1.61). New real exports from MockupKitchen 0.13.2 under `mockup/test/mk0132/` (app landscape with
+  burger with and without chip row, phone with and without chip row, free page and tile, export ZIP; generator
+  `erzeugen.mjs`), 9 new tests in `mockup/test/unit.mjs`, browser test `app/test/mockup-0132.mjs` in `npm test`
+  (phone tiles pixel equal on all pages, chip row, burger, switch order).
+- **CI.** New job „MockupKitchen-Bausteine aktuell“: checks out Kitchen main (sparse) and runs `mockup build --check`
+  against it, so a newer Kitchen stand never goes unnoticed. `app/test/scale-e2e.mjs` was red on Linux since 29.11.:
+  after a click selection the P&L tile `guv-12h` (not frozen, label space in its domain) ended 0.4 % below the target
+  scale with the Linux fonts, under 1 px over its short axis; the test took the smallest measured scale as reference
+  and so put 1.4 px on the long ChartKitchen axis of `kanaele`. After a selection the test now checks against the
+  coordinator's target scale like DwgPage does (`data-dwg-scale-state` carries `s:`).
 - **`dwg mockup import`: language, variance colours, slicer labels (01.12.2026, MockupKitchen 0.12.1).** Three gaps
   from a rehearsal with an English mockup. Language: the import reads `meta.lang`; an English mockup gives `lang:
   "en"` in the spec (shell and visuals in English, numbers en-US) and the skill converter runs with `--lang en`

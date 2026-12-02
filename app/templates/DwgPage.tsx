@@ -28,6 +28,7 @@ import {
   selectionLabel,
   tileBox,
   tileFilters,
+  switchIndexOf,
   tileVariant,
   uiText,
   variantLabels,
@@ -237,7 +238,10 @@ interface TileProps {
 function scaleStateText(scale: ScaleCoordinator, tile: string): string {
   const st = scale.state(tile);
   const axes = [...new Set(scale.problems(tile).map((p) => p.axis ?? 'path'))];
-  return st ? `${st.phase} ${st.count}/${st.round}${st.frozen ? ' frozen' : ''}${axes.length ? ` problems:${axes.join(',')}` : ''}` : '';
+  // s: Zielmaßstab der Gruppe (px je Einheit), gegen den die Koordination jede Kachel über ihre eigene Achse prüft
+  return st
+    ? `${st.phase} ${st.count}/${st.round}${st.frozen ? ' frozen' : ''}${st.s != null ? ` s:${st.s.toExponential(6)}` : ''}${axes.length ? ` problems:${axes.join(',')}` : ''}`
+    : '';
 }
 
 /** Skalen-Objekte über die Objekte der Kachel legen (je Objekt die Eigenschaften der Skala ersetzen) */
@@ -691,7 +695,7 @@ export function DwgPage({
         {w > 0 &&
           page.tiles.map((tile) => {
             const labels = variantLabels(tile, tile.visual === 'pnl' ? 'P&L' : 'ChartKitchen');
-            const index = Math.min(variants[tile.id] ?? 0, Math.max(0, labels.length - 1));
+            const index = Math.min(variants[tile.id] ?? switchIndexOf(tile), Math.max(0, labels.length - 1));
             const shown = tileVariant(tile, index);
             return (
             <section

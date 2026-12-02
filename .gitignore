@@ -9,4 +9,5 @@ app/test/out/
 pbip/test/out/
 quickstart/
 .kitchen/
+.kitchen-ci/
 **/out/

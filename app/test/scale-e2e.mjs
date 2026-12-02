@@ -108,13 +108,22 @@ async function settle() {
     }
     return snapshot();
 }
-/** Prüfung einer Gruppe wie in DwgPage: s(G) = kleinster Maßstab, je Kachel Abweichung über die Achse */
-function groupCheck(tiles, snap) {
+/**
+ * Prüfung einer Gruppe wie in DwgPage: je Kachel Abweichung über die eigene Achse vom Maßstab s(G). s(G) = kleinster
+ * gemessener Maßstab, nach der Klick-Auswahl (`target`) der Zielmaßstab der Koordination (data-dwg-scale-state „s:“):
+ * eingefroren hält ChartKitchen den Zielmaßstab fest, P&L nicht (Beschriftungsraum in der Domain). Liegt die P&L dann
+ * knapp darunter (Linux-Schriften: 0,4 %, unter 1 px über ihre kurze Achse), wäre der kleinste Maßstab die falsche
+ * Referenz: er schöbe die Abweichung auf die längste ChartKitchen-Achse, obwohl gleiche Werte höchstens über die
+ * kürzere Achse vergleichbar sind.
+ */
+function groupCheck(tiles, snap, { target = false } = {}) {
     const members = tiles.map(t => {
         const a = axesOf(snap.find(x => x.id === t.id)?.marks ?? []);
         return { id: t.id, visual: t.visual, base: a.base, var: a.var, ...explicitScale(t.visual, t.objects) };
     }).filter(m => m.base);
-    const s = Math.min(...members.map(m => m.base.len / (m.base.max - (m.base.min ?? 0))));
+    const sOf = id => Number(/ s:(\S+)/.exec(snap.find(x => x.id === id)?.detail ?? "")?.[1]);
+    const coord = target ? members.map(m => sOf(m.id)).find(v => Number.isFinite(v) && v > 0) : undefined;
+    const s = coord ?? Math.min(...members.map(m => m.base.len / (m.base.max - (m.base.min ?? 0))));
     return { s, members, problems: members.length > 1 ? checkGroup(members, s) : [] };
 }
 const groupsOf = p => {
@@ -226,12 +235,12 @@ for (const p of applied.pages) {
             for (const e of log) { console.log(`       ${JSON.stringify(e.injected ? { r: e.round, inj: e.injected } : { t: e.tile, r: e.round, ph: e.phase, max: e.base?.max, fixed: e.base?.fixed, len: e.base?.len })}`); }
             for (const t of s3) { console.log(`       ${t.id} ${t.detail}`); }
         }
-        const after = groupCheck(groups[0][1], s3);
+        const after = groupCheck(groups[0][1], s3, { target: true });
         const j = judge(after, s3);
         const frozen = s3.filter(t => groups[0][1].some(x => x.id === t.id)).every(t => / frozen/.test(t.detail ?? ""));
         const kept = Math.abs(after.s - before.s) / before.s < 1e-3;
         check("Klick-Auswahl: eingefroren, Gruppe gleich (neu gemessen, wenn die Auswahl die Aufteilung verschiebt)",
-            j.ok && frozen, `${kept ? "Maßstab gehalten" : "neu gemessen"} · vorher ${pxs(before)} · nachher ${pxs(after)}${note(j) ? ` · ${note(j)}` : ""}`);
+            j.ok && frozen, `${kept ? "Maßstab gehalten" : "neu gemessen"} · vorher ${pxs(before)} · nachher ${pxs(after)} · Ziel ${(after.s * 1e6).toFixed(3)}${note(j) ? ` · ${note(j)}` : ""}`);
         await cat.evaluate(e => e.dispatchEvent(new MouseEvent("click", { bubbles: true }))).catch(() => {});
         await settle();
     }

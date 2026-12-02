@@ -9,6 +9,8 @@
 // Zwischenräume. Immer: Überlappungen. Barrierefreiheit: Kontrast der App-Farben (aus DwgShell.tsx, hell und dunkel),
 // Mindestgrößen der Kacheln, Titel, Dichte, Schriftgröße je Seitenbreite, Slicer ohne Namen. Im Handy-Format
 // (resolution phone) mit dem Faktor der Seite (Breite / 400), wie MockupKitchen.
+// Frei liegende Seiten und Kacheln (pages[].pixelFree, tiles[].pixelFree, aus MockupKitchen ab 0.12.1) prüft der Lint wie
+// MockupKitchen nicht gegen das Raster; Überlappung und Lage im Inhaltsbereich gelten weiter.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -112,11 +114,22 @@ export function lintSpec(spec, { palette = shellPalette() } = {}) {
                 "Eine Kachel verkleinern oder verschieben; in der App und in Power BI läge sonst eine über der anderen.");
         }
 
-        // ---- Raster
+        // ---- Raster (ohne frei liegende Seite bzw. Kacheln, wie MockupKitchen: checkLattice nur über die übrigen)
         const z = shell ? layoutOf(spec, page) : null;
         const g = z ? z.g : PG.R(12 * k);
+        const freeIds = new Set(tiles.filter(t => page.pixelFree === true || t.pixelFree === true).map(t => t.id));
+        const gridRects = rects.filter(r => !freeIds.has(r.id));
         if (z) {
-            const res = GC.checkLattice(rects, z);
+            for (const r of rects.filter(x => freeIds.has(x.id))) {
+                const c = z.content;
+                if (r.x < c.x || r.y < c.y || r.x + r.w > c.x + c.w || r.y + r.h > c.y + c.h) {
+                    add("error", "OUTSIDE_CONTENT", page.name, r.id, `Kachel ${r.id} liegt nicht im Inhaltsbereich (x ${c.x} bis ${c.x + c.w}, y ${c.y} bis ${c.y + c.h}).`,
+                        "Auch frei liegende Kacheln (pixelFree) bleiben im Inhalt; Kopf, Filter-Panel und Fußleiste gehören dem App-Rahmen.");
+                }
+            }
+        }
+        if (z && gridRects.length) {
+            const res = GC.checkLattice(gridRects, z);
             for (const f of res.findings) {
                 if (f.code === "OUTSIDE_CONTENT") {
                     const c = z.content;
@@ -133,13 +146,19 @@ export function lintSpec(spec, { palette = shellPalette() } = {}) {
                             snapRect(r, edges));
                     }
                 } else if (f.code === "NOT_FLUSH") {
+                    // eine freie Kachel bildet an dieser Seite den Rand: dort nicht melden
+                    const c = z.content, free = rects.filter(x => freeIds.has(x.id));
+                    const out = { left: r => r.x <= c.x + f.sides.find(s => s.side === "left").delta, right: r => r.x + r.w >= c.x + c.w - f.sides.find(s => s.side === "right").delta,
+                        top: r => r.y <= c.y + f.sides.find(s => s.side === "top").delta, bottom: r => r.y + r.h >= c.y + c.h - f.sides.find(s => s.side === "bottom").delta };
+                    f.sides = f.sides.filter(s => !free.some(out[s.side]));
+                    if (!f.sides.length) { continue; }
                     const txt = f.sides.map(s => `${SIDE[s.side]} ${Math.abs(s.delta)} px ${s.delta > 0 ? "Luft" : "über den Rand"}`).join(", ");
                     add("warn", f.code, page.name, null, `Die Kacheln schließen nicht bündig mit dem Inhaltsrand ab: ${txt}.`,
                         `Inhalt x ${z.content.x} bis ${z.content.x + z.content.w}, y ${z.content.y} bis ${z.content.y + z.content.h}; äußere Kanten dorthin legen.`);
                 }
             }
         }
-        const gc = GC.check(null, { leaves: rects.map(r => ({ rect: r })) }, z ? g : (commonGap(rects) ?? g));
+        const gc = gridRects.length ? GC.check(null, { leaves: gridRects.map(r => ({ rect: r })) }, z ? g : (commonGap(gridRects) ?? g)) : { findings: [] };
         for (const f of gc.findings) {
             if (f.code === "EDGE_NEAR_X" || f.code === "EDGE_NEAR_Y") {
                 add("warn", f.code, page.name, null, `Kanten fast bündig, aber nicht ganz (${f.code.endsWith("X") ? "x" : "y"} = ${f.values.replace(/\//g, " / ")}).`,

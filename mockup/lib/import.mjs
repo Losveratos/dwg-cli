@@ -1,11 +1,16 @@
 // dwg mockup import: aus einem MockupKitchen-Export (mockup-spec.json) wird eine dwg App-Spec.
 //
-//   node dwg.mjs mockup import --in <mockup-spec.json> --out <app-spec.json> [--model <X.SemanticModel>]
-//                                  [--width 1920 --height 1080] [--json]
+//   node dwg.mjs mockup import --in <mockup-spec.json | Name-fabric-app-export.zip> --out <app-spec.json>
+//                                  [--model <X.SemanticModel>] [--width 1920 --height 1080] [--json]
 //
 // MockupKitchen 0.7 bis 0.9: Handy-Format (canvas.base 400, form phone → resolution phone, Seite 1080 × 1920, ohne Umrechnen),
 // app.shell (Navigation tabs, Burger, gespeicherte Filter, Querfilter), zones.chips.views, Ansichten (viewGroup) und
-// Visual-Wechsel (alternatives); customVisualProps und chartKitchenProps rechnet der Konverter in den Formatbereich.
+// Visual-Wechsel (alternatives, switchIndex); customVisualProps und chartKitchenProps rechnet der Konverter in den Formatbereich.
+// MockupKitchen 0.10 bis 0.13: Chip-Zeile aus (app.shell.chipRow false, zones.chips.on false → chipRow: false), Pixelraster
+// je Seite und Kachel (pages[].pixelFree, visuals[].pixelFree → Lage aus rect statt aus dem Raster, pixelFree in der
+// App-Spec, dwg lint prüft dort kein Raster), meta.skill, Warnungen SAVED_FILTER_*, Export als ZIP (liest mockup-spec.json darin).
+// specVersion 4 (MockupKitchen 1.0, Vertrag mit Golden-Specs in mockup/test/contract): dwg prüft die Version selbst
+// (3 und 4 lesen, ab 5 abbrechen); Felder wie in 3, dazu Ansichten und Visual-Wechsel im Hash, x-* wird ignoriert.
 // Sprache: meta.lang "en" → spec.lang "en" (Rahmen und Visuals englisch, Zahlen en-US); Deutsch ist Vorgabe.
 // Slicer-Etikett: Alias des Felds aus fields[] („Heißt beim Fachbereich“), sonst der Spaltenname aus dem Modell.
 //
@@ -21,6 +26,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import zlib from "node:zlib";
 import { PG, SKILL_SCRIPTS } from "./shared.mjs";
 import { readJsonFile } from "../../templates/lib/readspec.mjs";
 import { checkSpec, layoutOf, PHONE, LANGS } from "../../app/lib/app.mjs";
@@ -29,6 +35,14 @@ import { readModel, resolveField } from "../../pbip/lib/tmdl.mjs";
 
 /** ChartKitchen-Formatbereich, den dwg nicht aus dem Mockup übernimmt (App: Hell/Dunkel per Schalter, Schrift skaliert anders) */
 const CK_DROP = new Set(["colors.appearance", "labels.fontScale", "labels.fontSize", "categoryAxis.fontSize", "ibcsTitle.show", "ibcsTitle.kpi", "chart.chartButtons"]);
+/** ChartKitchen-Version, die dwg mitbringt (visuals/dist/BUILD.json); Konverter-Hinweise „erst ab ChartKitchen x.y“ darunter entfallen */
+const CK_VERSION = (() => {
+    try { return JSON.parse(fs.readFileSync(new URL("../../visuals/dist/BUILD.json", import.meta.url), "utf8")).versions.chartkitchen; }
+    catch { return null; }
+})();
+const newer = (a, b) => { const x = String(a).split(".").map(Number), y = String(b).split(".").map(Number); for (let i = 0; i < 3; i++) { if ((x[i] ?? 0) !== (y[i] ?? 0)) { return (x[i] ?? 0) > (y[i] ?? 0); } } return false; };
+/** Hinweis des Konverters, der für die ChartKitchen-Version in dwg nicht gilt (Rollen „erst ab ChartKitchen **1.47**“) */
+const ckOutdated = w => { const m = /erst ab\s+ChartKitchen\s+\**(\d+\.\d+(?:\.\d+)?)/.exec(w); return Boolean(m && CK_VERSION && !newer(m[1], CK_VERSION)); };
 /**
  * Abweichungsfarben, die der Konverter aus design.varianceColors als Hex-Text schreibt. Der Import lässt sie weg:
  * in der App geht der Text unverändert ans Visual, das eine Füllform erwartet und dann alle Abweichungen schwarz
@@ -66,16 +80,12 @@ function findPython() {
 const altId = (id, n) => `${id}__alt${n}`;
 
 /**
- * Eingang für den Konverter des Skills: Navigation „tabs“ bzw. „burger“ (MockupKitchen ab 0.7) kennt sein Schema noch
- * nicht, dwg liest sie selbst; für die Rollen ist sie ohne Belang. Weitere Fassungen einer Kachel (alternatives, ab 0.8.1)
- * kommen als eigene Kacheln dazu, damit der Konverter auch ihre Rollen und ihren Formatbereich rechnet.
+ * Eingang für den Konverter des Skills: die Mockup-Spec unverändert (Tabs, Burger, gespeicherte Filter und Handy kennt
+ * der Skill seit MockupKitchen 0.13.0 selbst), dazu weitere Fassungen einer Kachel (alternatives, ab 0.8.1) als eigene
+ * Kacheln, denn der Konverter baut nur die gezeigte Fassung; so rechnet er auch ihre Rollen und ihren Formatbereich.
  */
 export function skillInput(mockup) {
     const m = JSON.parse(JSON.stringify(mockup));
-    for (const k of ["header", "footer"]) {
-        const z = m.zones?.[k];
-        if (z && ["tabs", "burger"].includes(z.navPosition)) { z.navPosition = k === "footer" && z.navPosition === "tabs" ? "footer" : "off"; }
-    }
     const fields = new Map((m.fields ?? []).map(f => [f.ref, f]));
     const field = ref => fields.get(ref) ?? (() => { const i = ref.indexOf("."); return { table: ref.slice(0, i), name: ref.slice(i + 1), kind: "column", ref }; })();
     for (const p of m.pages ?? []) {
@@ -87,7 +97,6 @@ export function skillInput(mockup) {
                     chartKitchenType: a.chartKitchenMode ?? v.chartKitchenType, title: a.title || v.title, roles, alternatives: undefined, chartKitchenProps: undefined,
                     customVisualProps: undefined, customVisual: a.engine === "custom" ? v.customVisual : null, link: null });
             });
-            delete v.alternatives;
         }
         p.visuals = [...(p.visuals ?? []), ...extra];
     }
@@ -97,14 +106,17 @@ export function skillInput(mockup) {
 /** Aufruf des Konverters (ohne Python): Eingang, Zielordner, Sprache der erzeugten Texte */
 export const skillArgs = (input, plan, lang) => ["-B", path.join(SKILL_SCRIPTS, "mockup_to_pbir.py"), input, "--out", plan, "--lang", lang];
 
-/** Konverter des Skills auf die Mockup-Spec anwenden (Texte in der Sprache des Mockups); liefert je Mockup-Visual-ID den Slot */
-export function runSkill(specFile, { lang } = {}) {
+/**
+ * Konverter des Skills auf die Mockup-Spec anwenden (Objekt oder Pfad einer JSON-Datei; Texte in der Sprache des
+ * Mockups); liefert je Mockup-Visual-ID den Slot
+ */
+export function runSkill(src, { lang } = {}) {
     const py = findPython();
     if (!py) { throw new Error("Python 3 nicht gefunden (python, python3, py -3 oder DWG_PYTHON). Der Import nutzt den Konverter des Skills mockup-to-powerbi."); }
     const out = fs.mkdtempSync(path.join(os.tmpdir(), "dwg-mockup-"));
     try {
         const input = path.join(out, "mockup-spec.json");
-        const mockup = readJsonFile(specFile, "Mockup");
+        const mockup = typeof src === "string" ? readJsonFile(src, "Mockup") : src;
         fs.writeFileSync(input, JSON.stringify(skillInput(mockup)));
         const r = spawnSync(py[0], [...py.slice(1), ...skillArgs(input, path.join(out, "plan"), lang ?? langOf(mockup))],
             { encoding: "utf8", env: { ...process.env, PYTHONIOENCODING: "utf-8" } });
@@ -141,6 +153,18 @@ function nest(flat, drop = new Set()) {
 const bindingsOf = roles => Object.fromEntries(Object.entries(roles ?? {}).filter(([, refs]) => refs?.length)
     .map(([role, refs]) => [role, refs.length === 1 ? daxRef(refs[0]) : refs.map(daxRef)]));
 
+/**
+ * Frei liegende Kachel ohne cell (pixelFree an Seite oder Kachel, MockupKitchen ab 0.12.1): Rechteck aus rect, nur vom
+ * Mockup-Inhalt auf den dwg-Inhalt übertragen (bei gleichem Inhaltsbereich unverändert), nicht ins Raster gerückt
+ */
+function freeRect(v, page, to) {
+    const c = page.contentRect ?? to.content, d = to.content, r = v.rect;
+    const fx = d.w / c.w, fy = d.h / c.h;
+    const x0 = Math.round(d.x + (r.x - c.x) * fx), y0 = Math.round(d.y + (r.y - c.y) * fy);
+    const x1 = Math.round(d.x + (r.x + r.w - c.x) * fx), y1 = Math.round(d.y + (r.y + r.h - c.y) * fy);
+    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+}
+
 /** Mockup-Rechteck → Brüche im Mockup-Raster: cell (Rastermodus) oder Lage im Inhalt, gerundet auf 1/24 */
 function fractionsOf(v, page, spec, hints) {
     if (v.cell?.x && v.cell?.y) { return { x: v.cell.x, y: v.cell.y }; }
@@ -151,6 +175,29 @@ function fractionsOf(v, page, spec, hints) {
     const worst = Math.max(...e.map(s => s.err));
     if (worst > 3) { hints.push(`Seite „${page.name}“, ${v.title || v.id}: lag im Mockup nicht im Raster (bis ${Math.round(worst)} px), Lage auf 1/24 gerundet. Mit Pixelraster im Mockup wird es exakt.`); }
     return { x: [[e[0].j, den], [e[1].j, den]], y: [[e[2].j, den], [e[3].j, den]] };
+}
+
+/** Mockup-Warnungen, die dwg selbst genauer meldet (was mit dem Filter bzw. der Kachel geschieht) oder die nur Power BI betreffen */
+const ISSUE_OWN = /^(SAVED_FILTER_EMPTY|SAVED_FILTER_NO_FILTER|SAVED_FILTER_NO_NAME|APP_NOT_BUILDABLE|BOOKMARKS_.*)$/;
+/** meta.skill: wer die Spec weiterverarbeiten soll (MockupKitchen ab 0.13 je Ziel) */
+const SKILLS = ["dwg mockup import", "mockup-to-powerbi"];
+
+/**
+ * Spec-Versionen, die dwg liest (Vertrag MockupKitchen 1.0: Leser nehmen 3 und 4, ab 5 abbrechen). 1 und 2 (MockupKitchen
+ * vor 0.6) liest der Konverter noch, dwg nimmt sie mit Hinweis an.
+ */
+export const SPEC_VERSIONS = { min: 1, current: [3, 4], max: 4 };
+
+/** meta.specVersion selbst prüfen, bevor der Konverter läuft; liefert einen Hinweis oder null, wirft ab Version 5 */
+export function checkSpecVersion(mockup, where = "Mockup") {
+    const v = mockup?.meta?.specVersion;
+    if (!Number.isInteger(v) || v < SPEC_VERSIONS.min) {
+        throw new Error(`${where}: meta.specVersion ${v == null ? "fehlt" : `„${v}“ ist keine gültige Version`}; dwg liest MockupKitchen-Exporte mit specVersion 3 und 4.`);
+    }
+    if (v > SPEC_VERSIONS.max) {
+        throw new Error(`${where}: specVersion ${v} kennt dwg noch nicht (bis ${SPEC_VERSIONS.max}). MockupKitchen ist neuer als dwg: \`node dwg.mjs update\` bzw. im Repo \`node dwg.mjs mockup build --kitchen <Kitchen main>\`, nicht raten.`);
+    }
+    return SPEC_VERSIONS.current.includes(v) ? null : `specVersion ${v} ist alt (MockupKitchen vor 0.6); gelesen, aber neu exportieren lohnt (heute 4).`;
 }
 
 /** Mockup im Handy-Format (MockupKitchen ab 0.7.1): canvas.form/base bzw. app.shell.resolution */
@@ -171,7 +218,7 @@ function tileOf(v, found, label, hints, what = "Kachel", custom = new Set()) {
         for (const k of Object.keys(CK_VARIANCE)) { delete flat[k]; }
         const tile = { visual: "chartkitchen", bindings: bindingsOf(s.chartKitchenRoles), objects: nest(flat, CK_DROP) };
         if (v.title && s.titleShown !== false) { tile.title = v.title; }
-        for (const w of s.warnings ?? []) { hints.push(`${label}: ${w}`); }
+        for (const w of s.warnings ?? []) { if (!ckOutdated(w)) { hints.push(`${label}: ${w}`); } }
         return tile;
     }
     if (found?.type === "custom" && found.slot.visualName === "pnlByDatenWG") {
@@ -223,13 +270,15 @@ function savedFiltersOf(views, columnInfo, hints) {
 const GROUPING_ROLE = /^(category|series|colgroup|multiples|rowType|trend|fcFlag|levels|account|accountName|parent|period|colCategory|formulaDef|signConvention|displayInvert|varianceInvert|sortOrder|comment)$/;
 
 /**
- * @param {object} mockup  mockup-spec.json (specVersion 2 oder 3, MockupKitchen bis 0.12)
+ * @param {object} mockup  mockup-spec.json (specVersion 3 oder 4, MockupKitchen bis 1.0)
  * @param {Map} slots       Ergebnis von runSkill()
  * @param {{ model?: object, width?: number, height?: number }} opts  model = readModel(...) für Prüfung, Sortierspalten, Datentypen
  * @returns {{ spec: object, hints: string[] }}
  */
 export function buildSpec(mockup, slots, { model, width, height } = {}) {
     const hints = [];
+    const old = checkSpecVersion(mockup);
+    if (old) { hints.push(old); }
     const phone = isPhoneMockup(mockup);
     const shell = mockup.app?.shell ?? {};
     // Handy: Seite so groß wie im Mockup (1080 × 1920), Rechtecke nicht ins Querformat umrechnen
@@ -241,7 +290,10 @@ export function buildSpec(mockup, slots, { model, width, height } = {}) {
     const name = mockup.report?.name || mockup.meta?.name || "Mockup";
     const lang = langOf(mockup);   // andere Sprachen als de und en lehnt schon der Konverter ab (Schema der Mockup-Spec)
     const target = mockup.meta?.target;
-    if (target && target !== "app") { hints.push(`Mockup ist für ${{ pbi: "Power BI", wireframe: "ein Wireframe" }[target] ?? target} gedacht (meta.target), dwg baut daraus eine Fabric App.`); }
+    if (target && target !== "app") { hints.push(`Mockup ist für ${{ pbi: "Power BI", wire: "ein Wireframe", wireframe: "ein Wireframe" }[target] ?? target} gedacht (meta.target), dwg baut daraus eine Fabric App.`); }
+    const skill = mockup.meta?.skill;
+    if (skill && !SKILLS.includes(skill)) { hints.push(`meta.skill „${skill}“ kennt dwg nicht (erwartet „dwg mockup import“), gelesen wird trotzdem.`); }
+    else if (skill === "mockup-to-powerbi" && target === "app") { hints.push("meta.skill nennt mockup-to-powerbi, das Ziel ist aber eine Fabric App; MockupKitchen ab 0.13 schreibt dafür „dwg mockup import“."); }
 
     // Slicer: Filterbereich des Mockups → Filter-Panel der App (Handy: im Burger-Menü; Power BI: Slicer links)
     // Etikett: der Export hat je Slicer kein eigenes Feld dafür; der Alias aus dem Feld-Steckbrief (fields[].alias) ist
@@ -280,13 +332,15 @@ export function buildSpec(mockup, slots, { model, width, height } = {}) {
     const tabNames = navigation === "tabs" ? mockup.zones?.footer?.nav ?? [] : [];
     // gespeicherte Filter: app.shell.savedFilters (Ziel App), sonst die Chip-Zeile
     const savedFilters = savedFiltersOf(shell.savedFilters ?? mockup.zones?.chips?.views, columnInfo, hints);
+    // Chip-Zeile ausgeblendet (ab 0.13): Filter nur im Menü bzw. Filter-Panel, keine Zeile über den Kacheln
+    const chipRow = !(shell.chipRow === false || mockup.zones?.chips?.on === false);
 
     const spec = { name, about: [mockup.report?.purpose, mockup.report?.audience && `Zielgruppe: ${mockup.report.audience}`].filter(Boolean).join(" ") || undefined };
     if (lang !== "de") { spec.lang = lang; }
     if (slicers.length) { spec.slicers = slicers; }
     spec.resolution = phone ? "phone" : "fullhd";
     if (navigation !== (phone ? "tabs" : "menu")) { spec.navigation = navigation; }
-    if (savedFilters.length) { spec.savedFilters = savedFilters; }
+    if (savedFilters.length) { spec.savedFilters = savedFilters; if (!chipRow) { spec.chipRow = false; } }
     if (shell.crossFilter === false) { spec.crossFilter = false; }
     spec.pages = [];
     const to = layoutOf({ ...spec, navigation }, { width: W, height: H });
@@ -296,21 +350,47 @@ export function buildSpec(mockup, slots, { model, width, height } = {}) {
         const tiles = [];
         for (const v of page.visuals ?? []) {
             const label = `Seite „${page.name}“, ${v.title || v.label || v.kind}`;
-            const f = fractionsOf(v, page, mockup, hints);
-            const [x0, x1] = f.x, [y0, y1] = f.y;
-            const r = PG.placeFrac(to, x0, x1, y0, y1);
-            const tile = tileOf(v, slots.get(v.id), label, hints, "Kachel", customColors);
-            // Visual-Wechsel (ab 0.8.1): weitere Fassungen am selben Platz, Rollen und Formatbereich vom Konverter
-            const alternatives = [];
+            const free = page.pixelFree === true || v.pixelFree === true;
+            // freie Kachel: Brüche aus cell wie jede andere (MockupKitchen rechnet sie aus den Pixeln, Nachbarn bleiben bündig),
+            // ohne cell das Rechteck selbst statt der Rundung auf 1/24
+            let r;
+            if (free && !(v.cell?.x && v.cell?.y) && v.rect) { r = freeRect(v, page, to); }
+            else {
+                const f = fractionsOf(v, page, mockup, hints);
+                const [x0, x1] = f.x, [y0, y1] = f.y;
+                r = PG.placeFrac(to, x0, x1, y0, y1);
+            }
+            // Visual-Wechsel (ab 0.8.1): alle Fassungen in der Reihenfolge des Schalters, die gezeigte auf switchIndex;
+            // Rollen und Formatbereich je Fassung vom Konverter
+            const switching = (v.alternatives ?? []).length > 0;
+            const shownLabel = v.switchLabel || v.label || v.kind;
+            const variants = [];
             (v.alternatives ?? []).forEach((a, i) => {
                 const alt = tileOf({ ...a, title: a.title || v.title }, slots.get(altId(v.id, i + 1)), `${label}, Fassung „${a.label}“`, hints, "Fassung", customColors);
-                if (alt) { alternatives.push({ label: a.label, ...alt }); }
+                variants.push(alt ? { label: a.label, ...alt } : null);
             });
+            const own = Math.min(Math.max(Number.isInteger(v.switchIndex) ? v.switchIndex : 0, 0), variants.length);
+            let tile = tileOf(v, slots.get(v.id), switching ? `${label}, Fassung „${shownLabel}“` : label, hints, switching ? "Fassung" : "Kachel", customColors);
+            const shownVariant = tile ? { label: shownLabel, ...tile } : null;
+            variants.splice(own, 0, shownVariant);
+            const built = variants.filter(Boolean);
+            // gezeigte Fassung nicht baubar, andere schon: die erste baubare wird die Kachel (die App startet mit ihr)
+            if (!tile && built.length) {
+                const { label: first, ...rest } = built[0];
+                tile = rest;
+                hints.push(`${label}: die App startet mit der Fassung „${first}“, weil es die gezeigte Fassung „${shownLabel}“ in dwg nicht gibt.`);
+            }
             if (tile) {
                 const out = { id: v.stableId || v.id.replace(/^mk_/, ""), rect: [r.x, r.y, r.w, r.h], ...tile };
-                if (alternatives.length) { out.switchLabel = v.switchLabel || v.label || v.kind; out.alternatives = alternatives; }
+                if (free) { out.pixelFree = true; }
+                if (built.length > 1) {
+                    const shown = shownVariant ? built.indexOf(shownVariant) : 0;
+                    out.switchLabel = built[shown].label;
+                    if (shown > 0) { out.switchIndex = shown; }
+                    out.alternatives = built.filter((_, i) => i !== shown);
+                }
                 tiles.push(out);
-            } else if (alternatives.length) { hints.push(`${label}: die gezeigte Fassung fehlt, die Kachel entfällt mit allen Fassungen.`); }
+            }
             if (v.link) { hints.push(`${label}: Sprungziel „${v.link.pageName}“ (Drill-through/Navigation) kennt dwg noch nicht.`); }
         }
         // Sortierspalten aus dem Modell (App: ORDER BY; Power BI: „Nach Spalte sortieren“ muss im Modell stehen)
@@ -321,7 +401,7 @@ export function buildSpec(mockup, slots, { model, width, height } = {}) {
                 if (info?.sortBy) { (t.sortBy ??= {})[ref] = `'${m[1]}'[${info.sortBy}]`; }
             }
         }
-        const out = { name: page.name, width: W, height: H, tiles };
+        const out = { name: page.name, width: W, height: H, ...(page.pixelFree === true ? { pixelFree: true } : {}), tiles };
         if (page.question) { out.description = page.question; }
         // Ansichten (ab 0.8.0): Seiten mit gleicher viewGroup sind eine Seite mit Umschalter, die Filter bleiben
         if (page.viewGroup) { out.viewGroup = page.viewGroup; out.viewLabel = page.viewLabel || page.name; }
@@ -336,7 +416,9 @@ export function buildSpec(mockup, slots, { model, width, height } = {}) {
             + `Die Kacheln zeigen die Vorgabe des Visuals (${CK_VARIANCE["colors.goodColor"]}, ${CK_VARIANCE["colors.badColor"]}).`);
     }
     for (const l of mockup.links ?? []) { if (!(mockup.pages ?? []).some(p => (p.visuals ?? []).some(v => v.id === l.fromVisual))) { hints.push(`Verknüpfung ${l.fromPage} → ${l.toPage}: kennt dwg noch nicht.`); } }
-    for (const i of mockup.issues ?? []) { if (i.level !== "info") { hints.push(`Mockup${i.page ? ` „${i.page}“` : ""}: ${i.text}`); } }
+    for (const i of mockup.issues ?? []) {
+        if (i.level !== "info" && !ISSUE_OWN.test(i.code ?? "")) { hints.push(`Mockup${i.page ? ` „${i.page}“` : ""}: ${i.text}`); }
+    }
     if (mockup.zones?.header?.title && mockup.zones.header.title !== name) { hints.push(`Kopfband-Titel „${mockup.zones.header.title}“: die Shell zeigt den App-Namen „${name}“.`); }
 
     // Felder gegen das Modell
@@ -362,12 +444,51 @@ export function buildSpec(mockup, slots, { model, width, height } = {}) {
     return { spec: JSON.parse(JSON.stringify(spec)), hints };
 }
 
-/** CLI-Einstieg: liest, konvertiert, schreibt; liefert { spec, hints } */
+/**
+ * Dateien eines ZIP-Archivs (MockupKitchen „Alles als ZIP herunterladen“ schreibt unkomprimiert, andere Packer mit
+ * Deflate): Name → Buffer (null bei unbekanntem Verfahren), aus dem zentralen Verzeichnis gelesen
+ */
+export function readZip(buf) {
+    const eocd = buf.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
+    if (eocd < 0) { throw new Error("kein ZIP-Archiv (Endsatz fehlt)."); }
+    const count = buf.readUInt16LE(eocd + 10);
+    let at = buf.readUInt32LE(eocd + 16);
+    const out = new Map();
+    for (let i = 0; i < count; i++) {
+        if (at + 46 > buf.length || buf.readUInt32LE(at) !== 0x02014b50) { throw new Error("ZIP-Verzeichnis beschädigt."); }
+        const method = buf.readUInt16LE(at + 10), size = buf.readUInt32LE(at + 20), nameLen = buf.readUInt16LE(at + 28);
+        const extraLen = buf.readUInt16LE(at + 30), commentLen = buf.readUInt16LE(at + 32), local = buf.readUInt32LE(at + 42);
+        const name = buf.toString("utf8", at + 46, at + 46 + nameLen);
+        const start = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
+        const raw = buf.subarray(start, start + size);
+        out.set(name, method === 0 ? raw : method === 8 ? zlib.inflateRawSync(raw) : null);
+        at += 46 + nameLen + extraLen + commentLen;
+    }
+    return out;
+}
+
+/** Mockup-Spec aus der Eingabe: mockup-spec.json oder das Export-ZIP von MockupKitchen (`<Name>-fabric-app-export.zip`) */
+export function readMockupInput(input) {
+    if (!fs.existsSync(input) || fs.statSync(input).isDirectory()) { return readJsonFile(input, "Mockup"); }   // Meldung „nicht gefunden“ wie bei JSON
+    const buf = fs.readFileSync(input);
+    if (buf.length < 4 || buf.readUInt32LE(0) !== 0x04034b50) { return readJsonFile(input, "Mockup"); }
+    let files;
+    try { files = readZip(buf); } catch (e) { throw new Error(`${input}: ${e.message}`); }
+    const specs = [...files.keys()].filter(n => /(^|\/)mockup-spec\.json$/i.test(n)).sort((a, b) => a.split("/").length - b.split("/").length);
+    if (!specs.length) { throw new Error(`${input}: im ZIP fehlt mockup-spec.json (Export aus MockupKitchen über „Alles als ZIP herunterladen“).`); }
+    const data = files.get(specs[0]);
+    if (!data) { throw new Error(`${input}: ${specs[0]} ist mit einem Verfahren gepackt, das dwg nicht liest (nur unkomprimiert oder Deflate).`); }
+    try { return JSON.parse(data.toString("utf8").replace(/^﻿/, "")); }
+    catch (e) { throw new Error(`${input}: ${specs[0]} ist kein gültiges JSON (${e.message}).`); }
+}
+
+/** CLI-Einstieg: liest (JSON oder Export-ZIP), konvertiert, schreibt; liefert { spec, hints } */
 export function importMockup({ input, output, modelDir, width, height }) {
-    const mockup = readJsonFile(input, "Mockup");
+    const mockup = readMockupInput(input);
     if (!mockup.pages || !mockup.meta) { throw new Error(`${input} ist kein MockupKitchen-Export (meta und pages fehlen).`); }
+    checkSpecVersion(mockup, input);   // vor dem Konverter: ab Version 5 klare Meldung statt Fehler aus Python
     const model = modelDir ? readModel(modelDir) : undefined;
-    const result = buildSpec(mockup, runSkill(input, { lang: langOf(mockup) }), { model, width, height });
+    const result = buildSpec(mockup, runSkill(mockup, { lang: langOf(mockup) }), { model, width, height });
     if (output) { fs.writeFileSync(output, JSON.stringify(result.spec, null, 2) + "\n"); }
     return result;
 }

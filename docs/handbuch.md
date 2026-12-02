@@ -241,7 +241,8 @@ Für Apps mit vielen Seiten (Showcase mit allen Templates). In der Spec: `slicer
 Was im Workshop mit MockupKitchen skizziert wird, kommt ohne Nachbau in dwg an. Die gemeinsamen Teile liegen **einmal**
 im Kitchen-Repo (`assets/mockup/`, Skill `mockup-to-powerbi`) und werden mit `dwg mockup build` geholt, wie die Visuals
 mit `dwg visuals build`. Nicht von Hand ändern: im Kitchen-Repo ändern, dann neu holen; `mockup/vendor/manifest.json`
-hält die Hashes, `npm test` meldet jede Abweichung.
+hält die Hashes, `npm test` meldet jede Abweichung. Die CI (Job „MockupKitchen-Bausteine aktuell“) holt das Kitchen-Repo
+von `main` und läuft `mockup build --check` dagegen: liegt dort ein neuerer Stand, wird sie rot, bis er hier geholt ist.
 
 | Baustein | Quelle im Kitchen-Repo | in dwg | genutzt von |
 | --- | --- | --- | --- |
@@ -318,7 +319,9 @@ gefüllte Akzentflächen und Text in aktiven Zuständen (aktive Seite, gewählte
 #A14720 (weiß darauf 6,1:1, als Text auf der getönten Fläche über Kachel, Panel und Seitengrund mindestens 4,5:1).
 `dwg lint` prüft beide Paare.
 
-**`dwg mockup import`** liest `mockup-spec.json` (specVersion 3) und lässt den Konverter des Skills laufen; dwg übernimmt
+**`dwg mockup import`** liest `mockup-spec.json` (specVersion 3 und 4; dwg prüft die Version selbst und bricht ab 5
+mit klarer Meldung ab, bevor der Konverter läuft; `x-*`-Felder werden ignoriert) oder das Export-ZIP aus MockupKitchen
+(`<Name>-fabric-app-export.zip`, darin `mockup-spec.json`) und lässt den Konverter des Skills laufen; dwg übernimmt
 dessen Ergebnis je Kachel, statt die Zuordnung nachzubauen:
 
 | Mockup | dwg |
@@ -330,21 +333,27 @@ dessen Ergebnis je Kachel, statt die Zuordnung nachzubauen:
 | KPI-Kachel | in Power BI `ibcsKpiCard`, in dwg ChartKitchen-Karte (`cards`), Hinweis |
 | GuV-Kachel (P&L) | `pnl` mit den Buckets aus `custom-visuals.json`; mit Zeilentyp `showItemsWithNoData` |
 | Lage | im Pixelraster: mit Rastermodus im Mockup exakt über die Brüche (`visuals[].cell`), sonst über die Lage im Inhalt, auf 1/24 gerundet (Hinweis bei mehr als 3 px) |
+| Pixelraster je Seite und Kachel (ab 0.12.1: `pages[].pixelFree`, `visuals[].pixelFree`) | `pixelFree` an Seite bzw. Kachel; Lage weiter aus `cell` (bündig mit den Nachbarn), ohne `cell` aus `rect` statt gerundet; `dwg lint` ohne Rasterprüfung dort |
 | Sortierung nach Spalte (Modell) | `sortBy` je Kachel |
 | natives Visual, Text, Gantt, Deneb, Sprungziele | nicht abbildbar: Hinweis mit Seite, Titel und Text |
 | Warnungen des Mockup-Exports | Hinweis |
 | Handy-Format (ab 0.7.1: `canvas.base: 400`, `form: "phone"` bzw. `app.shell.resolution: "phone"`) | `resolution: "phone"`, Seiten 1080 × 1920, Rechtecke wie im Mockup (Raster mit Basisbreite 400) |
 | `app.shell.navigation: "tabs"`, `zones.footer.navPosition: "tabs"`, `zones.footer.nav` | `navigation: "tabs"` (im Handy Vorgabe), Seiten außerhalb von `nav` mit `tab: false` |
-| gespeicherte Filter (`app.shell.savedFilters`, `zones.chips.views`, „Feld = Wert, Wert“) | `savedFilters` mit `filters` je Spalte (Zahlen auf Zahlenspalten als Zahl) |
+| gespeicherte Filter (`app.shell.savedFilters`, `zones.chips.views`, „Feld = Wert, Wert“) | `savedFilters` mit `filters` je Spalte (Zahlen auf Zahlenspalten als Zahl); leere und namenlose lässt dwg mit eigenem Hinweis weg (die Warnungen `SAVED_FILTER_*` des Mockups entfallen dann) |
+| Chip-Zeile aus (ab 0.13: `app.shell.chipRow: false`, `zones.chips.on: false`) | `chipRow: false`: kein Platz für die Zeile, Handy-Kacheln pixelgleich wie im Mockup; Filter im Burger bzw. Filter-Panel |
 | `app.shell.crossFilter: false` | `crossFilter: false` |
 | Ansichten (ab 0.8.0: `pages[].viewGroup`, `viewLabel`) | `viewGroup`, `viewLabel` |
-| Visual-Wechsel (ab 0.8.1: `visuals[].alternatives`) | `alternatives` (Rollen und Formatbereich je Fassung vom Konverter), `switchLabel` |
+| Visual-Wechsel (ab 0.8.1: `visuals[].alternatives`, `switchIndex`) | `alternatives` (Rollen und Formatbereich je Fassung vom Konverter), `switchLabel`, `switchIndex` (Reihenfolge wie im Mockup, gezeigte Fassung beim Laden gewählt); ist die gezeigte Fassung in dwg nicht baubar, startet die Kachel mit der ersten baubaren (Hinweis) |
 | `customVisualProps` (P&L-Template, Ansicht, Kartenart), `chartKitchenProps` | über den Konverter im Formatbereich der Kachel |
-| `meta.target` `pbi` oder `wireframe` | Hinweis (dwg baut eine App) |
+| `meta.target` `pbi` oder `wire` | Hinweis (dwg baut eine App) |
+| `meta.skill` (ab 0.13: `dwg mockup import` beim Ziel App) | Hinweis nur bei unbekanntem Wert oder `mockup-to-powerbi` mit Ziel App |
 
-Der Konverter des Skills kennt `navPosition: "tabs"` und `"burger"` noch nicht (Schema bis `header`, `footer`,
-`off`); dwg gibt ihm eine Kopie mit `footer` bzw. `off` und hängt die Fassungen des Visual-Wechsels als eigene Kacheln
-an (`<id>__alt1`), damit deren Rollen ebenfalls vom Konverter kommen. Beispiel fürs Handy:
+Der Konverter des Skills kennt seit Kitchen 0.13.0 Tabs, Burger, gespeicherte Filter und Handy selbst und bekommt die
+Spec unverändert; dwg hängt nur die Fassungen des Visual-Wechsels als eigene Kacheln an (`<id>__alt1`), weil der
+Konverter allein die gezeigte Fassung baut, damit auch deren Rollen vom Konverter kommen. Echte Exporte aus 0.13.2
+(App quer mit Burger mit und ohne Chip-Zeile, Handy mit und ohne Chip-Zeile, Seite und Kachel frei, Export-ZIP) liegen
+unter `mockup/test/mk0132/`, erzeugt von `erzeugen.mjs` (Playwright gegen einen Kitchen-Checkout); Browser-Test
+`app/test/mockup-0132.mjs` (Handy-Kacheln pixelgleich zum Mockup). Beispiel fürs Handy:
 `mockup/test/beispiel/mockup-spec-handy.json`, erzeugt mit MockupKitchen 0.9.0 von
 `mockup/test/beispiel/handy-erzeugen.mjs` (Playwright, Vorlage „Handy · Übersicht“ auf dem Showcase-Modell, dazu zwei
 gespeicherte Filter, eine Ansicht und ein Visual-Wechsel); Browser-Test `app/test/phone.mjs`.
@@ -352,7 +361,14 @@ gespeicherte Filter, eine Ansicht und ein Visual-Wechsel); Browser-Test `app/tes
 Danach prüft der Import mit `checkSpec` (Layout-Vertrag) und zeigt die Lint-Zusammenfassung; weiter mit `dwg app page`
 und `dwg pbip pages` wie bei jeder Spec. Beispiel und Test: `mockup/test/beispiel/mockup-spec.json` (in MockupKitchen
 auf „ZlatyLev Showcase“ gebaut, zwei Seiten, Pixelraster an, Bild `mockup/docs/beispiel-mockup.png`),
-`mockup/test/unit.mjs` (21 Tests: Manifest, Lint, Import bis zum schemagültigen Bericht, Handy-Format). Ohne Python überspringt der
+`mockup/test/unit.mjs` (36 Tests: Manifest, Lint, Import bis zum schemagültigen Bericht, Handy-Format, Exporte aus 0.13.2,
+Vertrag v4).
+
+**Vertrag specVersion 4:** Die fünf Golden-Specs aus dem Kitchen-Repo (`tests/mockup/contract.fixtures`: Power BI quer
+mit Ansichten und Visual-Wechsel, Power BI Handy, App quer mit Burger, App Handy mit Chip-Zeile aus, Power BI Raster mit
+freier Seite und Kachel auf Englisch) holt `dwg mockup build` 1:1 nach `mockup/test/contract/`; das Manifest hält ihre
+Hashes, die CI vergleicht sie mit dem Kitchen-Repo. `mockup/test/unit.mjs` prüft je Spec den vereinbarten `specHash`
+(auch mit dem vendorten Python-Skill), Import und `dwg lint` 0/0/0, das App-Handy pixelgleich, und die Versionsprüfung. Ohne Python überspringt der
 Test den Import mit Meldung.
 
 ![Beispiel-Mockup in MockupKitchen (Rastermodus, Filter links)](../mockup/docs/beispiel-mockup.png)
