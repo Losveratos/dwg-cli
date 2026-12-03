@@ -108,7 +108,7 @@ const isTile = q => q.includes('"actual"');
 const settle = async () => {
     await page.waitForTimeout(300);
     await page.waitForFunction(() => [...document.querySelectorAll("[data-dwg-tile]")].length > 0
-        && [...document.querySelectorAll("[data-dwg-tile]")].every(t => t.querySelector("svg") || t.querySelector("[role=alert]")), null, { timeout: 30000 });
+        && [...document.querySelectorAll("[data-dwg-tile]")].every(t => t.querySelector("svg") || t.querySelector("[role=alert]") || t.querySelector("[data-dwg-empty]")), null, { timeout: 30000 });
     await page.waitForTimeout(600);
 };
 const noAlerts = async () => !(await page.$("[data-dwg-tile] [role=alert], [data-dwg-slicer] [role=alert]"));
@@ -162,12 +162,15 @@ const chip = await page.$eval("button[title='Filter aufheben']", el => el.textCo
 check("Filter-Chip zeigt das Datum deutsch", chip.includes("01.03.2026"), chip.trim());
 await page.screenshot({ path: path.join(OUT, "1-datum.png"), fullPage: true });
 
-// 3. Slicer ohne März: Klickauswahl liegt außerhalb, die Kachel filtert dann auf BLANK (wie Power BI: keine Daten)
+// 3. Slicer ohne März: Klickauswahl liegt außerhalb, die Kachel filtert dann auf BLANK (wie Power BI: keine Daten,
+// die Kachel zeigt den Leerzustand)
 await page.click('[data-dwg-slicer="Monat"] button[data-value="2026-03-01T00:00:00"]');
 await settle();
 q = await fresh();
 const out = q.find(x => x.includes("'Kunde'[Kunde]")) ?? "";
 check("Auswahl außerhalb des Slicers: BLANK statt Datum", out.includes(`TREATAS({BLANK()}, ${DATUM})`), /TREATAS\(\{[^}]*\}, 'Kalender'\[Datum\]\)/.exec(out)?.[0] ?? "");
+const leer = await page.$eval('[data-dwg-tile="kunden"]', el => ({ text: el.querySelector("[data-dwg-empty]")?.textContent ?? "", svg: !!el.querySelector("svg") }));
+check("Kachel ohne Zeilen zeigt den Leerzustand statt des Visuals", leer.text.includes("Keine Daten für die aktuelle Auswahl") && !leer.svg, leer.text);
 check("keine Fehler in der Konsole", errors.length === 0, errors.slice(0, 3).join(" | "));
 
 await browser.close();

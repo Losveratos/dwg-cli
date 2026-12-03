@@ -83,7 +83,7 @@ page.on("console", m => { if (m.type() === "error") { errors.push(m.text()); } }
 const settle = async () => {
     await page.waitForTimeout(300);
     await page.waitForFunction(() => [...document.querySelectorAll("[data-dwg-tile]")].length > 0
-        && [...document.querySelectorAll("[data-dwg-tile]")].every(t => t.querySelector("svg") || t.querySelector("[role=alert]")), null, { timeout: 45000 });
+        && [...document.querySelectorAll("[data-dwg-tile]")].every(t => t.querySelector("svg") || t.querySelector("[role=alert]") || t.querySelector("[data-dwg-empty]")), null, { timeout: 45000 });
     await page.waitForTimeout(800);
 };
 

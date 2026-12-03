@@ -93,7 +93,7 @@ try {
     const settle = async () => {
         await page.waitForTimeout(250);
         await page.waitForFunction(() => [...document.querySelectorAll("[data-dwg-tile]")].length > 0
-            && [...document.querySelectorAll("[data-dwg-tile]")].every(t => t.querySelector("svg") || t.querySelector(".pnl-root") || t.querySelector("[role=alert]")), null, { timeout: 45000 });
+            && [...document.querySelectorAll("[data-dwg-tile]")].every(t => t.querySelector("svg") || t.querySelector(".pnl-root") || t.querySelector("[role=alert]") || t.querySelector("[data-dwg-empty]")), null, { timeout: 45000 });
         await page.waitForTimeout(700);
     };
     const shot = name => page.screenshot({ path: path.join(OUT, name), fullPage: true });
@@ -143,6 +143,40 @@ try {
     await page.screenshot({ path: path.join(OUT, "phone-400-burger.png") });
     await page.keyboard.press("Escape");
     check("Esc schließt das Menü, Fokus auf dem Burger-Knopf", await page.evaluate(() => document.querySelector("[data-dwg-burger]").dataset.dwgBurger === "closed" && document.activeElement?.hasAttribute("data-dwg-burger-toggle")));
+
+    // Filterzustand auf der Seite: Slicer im Burger wählen und schließen. Zähler am Burger-Knopf (Slicer, die von der
+    // Vorgabe abweichen) mit zugänglichem Namen, aktive Slicer als Chips mit × in der Chip-Zeile, bleibt beim Tabwechsel
+    const phoneFilters = () => page.evaluate(() => ({
+        count: document.querySelector("[data-dwg-burger-toggle] [data-dwg-burger-count]")?.textContent ?? "",
+        label: document.querySelector("[data-dwg-burger-toggle]").getAttribute("aria-label"),
+        chips: [...document.querySelectorAll("[data-dwg-phone-chips] [data-dwg-filter-chip]")].map(e => e.textContent.replace("×", "").trim()),
+        remove: [...document.querySelectorAll("[data-dwg-phone-chips] [data-dwg-chip-remove]")].map(e => e.getAttribute("aria-label")),
+    }));
+    const start = await phoneFilters();
+    check("ohne Abweichung: kein Zähler am Burger, Vorgabe Jahr 2026 als Chip", start.count === "" && !/aktiv/.test(start.label) && start.chips.join("|") === "Jahr: 2026", JSON.stringify(start));
+    await page.click("[data-dwg-burger-toggle]");
+    await page.waitForSelector('[data-dwg-burger="open"]');
+    await page.click('[data-dwg-burger] [data-dwg-slicer="Sorte"] button[data-value="Dunkles Lager"]');
+    await page.keyboard.press("Escape");
+    await settle();
+    const picked = await phoneFilters();
+    check("nach Slicer-Wahl im Burger: Zähler 1 mit Namen „Filter, 1 aktiv“", picked.count === "1" && picked.label.includes("Filter, 1 aktiv"), `${picked.count} · ${picked.label}`);
+    check("aktive Slicer als Chips mit × in der Chip-Zeile", picked.chips.join("|") === "Jahr: 2026|Sorte: Dunkles Lager" && picked.remove.join("|") === "Filter Jahr: 2026 entfernen|Filter Sorte: Dunkles Lager entfernen",
+        picked.chips.join(" | "));
+    await shot("phone-400-filterzustand.png");
+    await page.click('[data-dwg-tab="produkte"]');
+    await settle();
+    const moved = await phoneFilters();
+    check("nach Tabwechsel bleiben Zähler und Chips", moved.count === "1" && moved.chips.join("|") === "Jahr: 2026|Sorte: Dunkles Lager", JSON.stringify(moved));
+    before = (await queries()).length;
+    await page.click(`[data-dwg-phone-chips] [data-dwg-chip-remove="'Produkt'[Sorte]"]`);
+    await settle();
+    q = (await queries()).slice(before);
+    const cleared = await phoneFilters();
+    check("× am Chip hebt den Filter auf: Abfragen ohne Sorte, Zähler weg", q.length > 0 && q.every(x => !x.includes('"Dunkles Lager"')) && cleared.count === "" && cleared.chips.join("|") === "Jahr: 2026",
+        `${q.length} Abfragen, ${JSON.stringify(cleared)}`);
+    await page.click('[data-dwg-tab="ubersicht"]');
+    await settle();
 
     // Visual-Wechsel an „Top 5“: Balken → Tabelle, neue Abfrage nur für diese Kachel
     before = (await queries()).length;

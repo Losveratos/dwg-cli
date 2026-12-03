@@ -928,6 +928,12 @@ const UI = {
     dataMissing: 'Daten fehlen',
     retry: 'Erneut versuchen',
     clearFilter: 'Filter aufheben',
+    /**
+     * Leerzustand der Kachel (null Zeilen): ein Wortlaut für App, ChartKitchen und P&L, Vorschlag aus dem UX-Review
+     * vom 03.12.2026 (Paket 1), noch nicht bestätigt
+     */
+    noData: 'Keine Daten für die aktuelle Auswahl',
+    resetFilters: 'Filter zurücksetzen',
     options: 'Optionen',
     showOptions: 'Optionen zeigen',
     hideOptions: 'Optionen ausblenden',
@@ -939,6 +945,8 @@ const UI = {
     switchVisual: 'Darstellung',
     menu: 'Menü',
     openBurger: 'Menü öffnen: Seiten, gespeicherte Filter, Filter',
+    /** Zähler am Burger-Knopf: Slicer, die von der Vorgabe abweichen */
+    burgerCount: (n: number) => `Filter, ${n} aktiv`,
     closeBurger: 'Menü schließen',
     blank: '(leer)',
     yes: 'Ja',
@@ -991,6 +999,8 @@ const UI = {
     dataMissing: 'data missing',
     retry: 'Try again',
     clearFilter: 'Clear filter',
+    noData: 'No data for the current selection',
+    resetFilters: 'Reset filters',
     options: 'Options',
     showOptions: 'Show options',
     hideOptions: 'Hide options',
@@ -1002,6 +1012,7 @@ const UI = {
     switchVisual: 'Display',
     menu: 'Menu',
     openBurger: 'Open menu: pages, saved filters, filters',
+    burgerCount: (n: number) => `Filters, ${n} active`,
     closeBurger: 'Close menu',
     blank: '(blank)',
     yes: 'Yes',

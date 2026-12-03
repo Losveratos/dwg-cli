@@ -92,7 +92,7 @@ async function open(site, viewport, hash = "") {
     page.settle = async () => {
         await page.waitForTimeout(250);
         await page.waitForFunction(() => [...document.querySelectorAll("[data-dwg-tile]")].length > 0
-            && [...document.querySelectorAll("[data-dwg-tile]")].every(t => t.querySelector("svg") || t.querySelector(".pnl-root") || t.querySelector("[role=alert]")), null, { timeout: 45000 });
+            && [...document.querySelectorAll("[data-dwg-tile]")].every(t => t.querySelector("svg") || t.querySelector(".pnl-root") || t.querySelector("[role=alert]") || t.querySelector("[data-dwg-empty]")), null, { timeout: 45000 });
         await page.waitForTimeout(500);
     };
     page.errors = errors;

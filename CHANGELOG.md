@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **App: filter state on the phone and an empty state for readers (UX review 03.12.2026, DA-1, DA-2).** Phone format:
+  the burger button counts the slicers that differ from their default (badge, accessible name „Filter, 1 aktiv“ /
+  „Filters, 1 active“), and the chip row shows the active slicers as chips with ×, like the filter bar in landscape
+  (only where the page has a chip row, i.e. with saved filters). A tile whose query returns no rows no longer renders
+  the visual (its landing page speaks to report authors) but says „Keine Daten für die aktuelle Auswahl“ / „No data
+  for the current selection“ with a „Filter zurücksetzen“ / „Reset filters“ button (slicers to their defaults, cross
+  filter cleared). The wording is a proposal shared with ChartKitchen and P&L and not yet confirmed. Tests in
+  `app/test/phone.mjs` and `app/test/shell.mjs` (test data: Poland only in 2025).
+
 - **specVersion 4 (MockupKitchen 1.0, contract, 01.12.2026).** `dwg mockup build` takes the skill converter (reads 1 to
   4, hash with views and visual switch from v4) from the Kitchen 0.14.0 release stand (`claude/mk10-3b-doku` 14f9e90,
   contains wave 2a; the old converter rejects v4) and, new, the five golden specs of the contract
