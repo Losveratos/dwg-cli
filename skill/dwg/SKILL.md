@@ -43,14 +43,39 @@ zu öffnen oder das Repo zu klonen. Ohne Repo kannst du Specs entwerfen und erkl
 ## Ablauf A · Seite aus einem Template
 
 1. **Modell klären:** Welches Semantikmodell liegt als PBIP/TMDL vor (`*.SemanticModel/definition/tables/*.tmdl`)?
-2. **Template wählen:** `node dwg.mjs templates` (Übersicht), `node dwg.mjs templates T04B` (Rollen, Einstellungen).
-3. **Kachel anlegen:** `node dwg.mjs tile add --spec <spec> --new-page "<Name>" --template <ID> --model <X>.SemanticModel
+2. **Slicer und Filter zuerst:** Soll die App einen wählbaren Zeitraum oder andere Slicer haben, stehen `slicers` (mit
+   `default`) und feste `filters` in der Spec, **bevor** die erste Kachel entsteht. Slicer öffnen das Filter-Panel links
+   und schieben den Inhaltsbereich (1920 × 1080: x 327 statt 27); `tile add` legt nur dann richtig ab. Neue Spec mit
+   Slicer anlegen (Datei mit diesem Inhalt schreiben, Spalte aus dem Modell):
+   ```json
+   { "name": "Vertrieb", "slicers": [{ "column": "'Kalender'[Jahr]", "label": "Jahr", "default": [2026] }], "pages": [] }
+   ```
+   Kommt ein Slicer doch erst später dazu: Rezept „Slicer nachträglich“ unten.
+3. **Template wählen:** `node dwg.mjs templates` (Übersicht), `node dwg.mjs templates T04B` (Rollen, Einstellungen).
+4. **Kachel anlegen:** `node dwg.mjs tile add --spec <spec> --new-page "<Name>" --template <ID> --model <X>.SemanticModel
    [--measure <Stamm>] [--<rolle> <feld>] [--rect x,y,b,h] [--dry-run]`. Was nicht eindeutig ist, nennt dwg mit
-   Kandidaten; dann mit `--<rolle>` angeben, nicht raten. Strukturtabellen (P&L T01/T02): Ebenen angeben (Region, Kunde).
-4. **Prüfen:** `node dwg.mjs lint --spec <spec>` (Raster, Barrierefreiheit) und
-   `node dwg.mjs check --spec <spec> --model <X>.SemanticModel` (Aufbau, Filter, Rollen, Felder; ohne App und Bericht, Exit 1 bei Fehlern, Exit 2 bei Aufruf- oder Lesefehlern;
-   `--json` liefert Befunde mit `code`, `page`, `tile`).
+   Kandidaten; dann mit `--<rolle> <feld>` angeben, nicht raten. Strukturtabellen (P&L T01/T02): Ebenen angeben (Region, Kunde).
+5. **Prüfen:** `node dwg.mjs lint --spec <spec>` (Raster, Barrierefreiheit) und
+   `node dwg.mjs check --spec <spec> --model <X>.SemanticModel` (Aufbau, Filter, Rollen, Felder, mit `--model` auch
+   Werttypen; ohne App und Bericht). Exit 0 ohne Fehler (mit `--strict` auch ohne Warnungen), Exit 1 bei Befunden,
+   Exit 2 bei Aufruf- oder Lesefehlern; `--json` liefert Befunde mit `code`, `page`, `tile`. Immer mit `--model`, wenn
+   das Modell vorliegt: dann gilt „grün in check“ auch für `app page` und `pbip pages`. `VALUE_TYPE` heißt, ein Wert
+   in Filter, Slicer-`default` oder gespeichertem Filter passt nicht zum Datentyp der Spalte (`"2026"` auf int64).
+   `DAX_MEASURE` (Hinweis) heißt, eine Kennzahl ist ein DAX-Ausdruck: geht nur in der App, `pbip pages` lehnt ab.
    Hinweise auf feste Jahres- oder Monatsfilter nicht still übergehen: dem Nutzer den Slicer mit Vorgabe vorschlagen.
+   Mit Notation weiter in Ablauf F.
+
+**Rezept „Slicer nachträglich“: Rechtecke neu setzen.** Steht schon eine Kachel in der Spec und kommt danach ein
+Slicer dazu, liegen alle Rechtecke aus `tile add` links im neuen Filter-Panel (`lint`: Fehler „außerhalb des
+Inhalts“, `check`: „liegt nicht im Inhaltsbereich“; `check --fix` hat dafür keinen Patch). Erst `slicers` in die Spec
+schreiben, dann aus dem Repo-Root jede Kachel aus dem Raster ohne Slicer in das Raster mit Slicer übertragen (gleiche
+Spalten und Zeilen, Inhalt 1920 × 1080: x 327 bis 1893, y 123 bis 1017, siehe `references/app-spec.md`, Layout-Vertrag):
+```bash
+node --input-type=module -e 'import fs from "node:fs"; import { layoutOf } from "./app/lib/app.mjs"; import { transfer } from "./layout/pixelgrid.mjs"; const f = process.argv[1], spec = JSON.parse(fs.readFileSync(f, "utf8")), ohne = { ...spec, slicers: [] }; for (const p of spec.pages) for (const t of p.tiles) t.rect = transfer(t.rect, layoutOf(ohne, p), layoutOf(spec, p)); fs.writeFileSync(f, JSON.stringify(spec, null, 2) + "\n");' <spec>
+node dwg.mjs lint --spec <spec>
+```
+Danach `lint` und `check` wie in Schritt 5. In PowerShell die Zeile in eine Datei `relayout.mjs` im Repo-Root legen
+(ohne `node --input-type=module -e` und die Anführungszeichen außen) und `node relayout.mjs <spec>` aufrufen.
 
 ## Ablauf B · Fabric App
 
@@ -117,8 +142,57 @@ node dwg.mjs validate "<Name>.Report"
 
 - `register` entpackt die `.pbiviz` nach `CustomVisuals/<GUID>/` und trägt sie in `report.json` ein; so lassen sich
   auch bestehende Berichte auf eine neue Visual-Version heben.
-- Nur Modell-Measures; freie DAX-Ausdrücke lehnt `pbip pages` ab. „Nach Spalte sortieren“ muss im Modell stehen.
+- Nur Modell-Measures; freie DAX-Ausdrücke lehnt `pbip pages` ab (`check` meldet sie vorher als `DAX_MEASURE`).
+  „Nach Spalte sortieren“ muss im Modell stehen.
+- `pages` baut erst alle Seiten und schreibt dann: bricht der Lauf ab, bleibt der Bericht unverändert. Gleichnamige
+  Seiten werden ersetzt (ID bleibt). Seiten, die im Bericht stehen, aber nicht in der Spec (umbenannt, gestrichen,
+  von Hand gebaut), stehen am Ende unter „Nicht in der Spec: …“. Mit `--prune` entfernt dwg davon nur die Seiten, die es
+  selbst aus dieser Spec angelegt hat (Annotation `dwg.spec` in `page.json`); von Hand gebaute Seiten und Seiten aus
+  älteren Läufen ohne Kennung bleiben immer. Vor `--prune` dem Nutzer die Liste zeigen:
+  `node dwg.mjs pbip pages --report "<Name>.Report" --spec <spec> --prune`
 - In den Service: Fabric-Git-Integration oder `fab import`, das macht ein Mensch.
+
+## Ablauf F · Notation und Skala
+
+Notationsregeln (an IBCS angelehnt: Szenarien, Titelzeilen, Skala, Ziffern) prüfen nur Specs mit `"specVersion": 2`
+oder `notation`-Block. Eine Spec aus `tile add` hat beides nicht. Reihenfolge wie in Ablauf A: Slicer zuerst, dann
+Kacheln, dann die Notation einschalten. Je Schritt ein Befehl:
+
+1. **Notation einschalten:** in der Spec oben `"specVersion": 2` und einen `notation`-Block setzen, mindestens die
+   berichtende Einheit (Zeile „wer“ im Titel). Felder in [`references/app-spec.md`](references/app-spec.md), Abschnitt Notation.
+   ```json
+   "specVersion": 2,
+   "notation": { "entity": "Muster AG", "currency": "EUR", "scale": "page" },
+   ```
+2. **Prüfen und Patches anwenden:** `--fix` schreibt die Patches der Befunde in die Spec und prüft erneut (höchstens
+   zehn Runden; entstehen neue SPEC- oder FIELD-Fehler, schreibt es nichts).
+   ```bash
+   node dwg.mjs check --spec <spec> --model <X>.SemanticModel --notation --fix
+   ```
+   Befunde ohne Patch (zum Beispiel `TITLE_LINES` ohne Zeitraum) nennen im Hinweis (`→`) die Lösung; von Hand ändern.
+3. **Streng prüfen:** Exit 1 bei Fehlern und Warnungen. Auch Exit 1, wenn die Spec keine Notation hat: dann wurde nichts
+   geprüft, der Hinweis nennt `"specVersion": 2` als nächsten Schritt (ohne `--strict` Exit 0 mit demselben Hinweis).
+   ```bash
+   node dwg.mjs check --spec <spec> --model <X>.SemanticModel --notation --strict
+   ```
+4. **Ausnahmen mit Begründung:** Was bewusst so bleibt, kommt nach `notation.waive`, Pflichtangabe `reason`, optional
+   `page` und `tile` (in `pages[].notation.waive` ohne `page`). Der Befund bleibt mit `waived` stehen und sperrt nicht;
+   eine Ausnahme ohne Treffer meldet `WAIVE_UNUSED`. Den Grund nennt der Nutzer, nicht der Agent.
+   ```json
+   "waive": [{ "rule": "SCALE_MIXED", "page": "Kosten und Quote", "reason": "Verlauf und Struktur bewusst nebeneinander" }]
+   ```
+   Danach erneut Schritt 3.
+5. **Skala für Power BI messen**, vor `pbip pages`: `scale snapshot` misst je Skalengruppe (gleiche Einheit auf einer
+   Seite, `notation.scale: "page"`) die Kacheln im Paritäts-Harness und schreibt `<spec>.scale.json` neben die Spec.
+   `pbip pages` nimmt die Datei dann selbst und bindet Bericht-Measures an `scaleMax`/`scaleVarMax`. Gemessen wird mit
+   Mini-DAX auf einem Datensatz (Standard: Showcase-Modell und -Datensatz; für ein anderes Modell `--model` und
+   `--data <datensatz.mjs>` wie `app/test/datasets/`). Exit 1 nur mit `--strict` bei Befunden.
+   ```bash
+   node dwg.mjs scale snapshot --spec <spec> --model <X>.SemanticModel
+   node dwg.mjs pbip pages --report "<Name>.Report" --spec <spec>
+   ```
+   Die App braucht keinen Snapshot, sie gleicht die Skala zur Laufzeit an. Eine Kachel nimmt `measure.scaleGroup: false`
+   aus ihrer Gruppe, `notation.scale: "off"` schaltet es ab.
 
 ## Ablauf D · Testen ohne Fabric
 
@@ -161,5 +235,8 @@ node dwg.mjs validate "<Name>.Report"
 | `mockup import`: „specVersion 5 kennt dwg noch nicht“ | MockupKitchen ist neuer als dwg: `node dwg.mjs update`; im Repo `mockup build --kitchen <Kitchen main>` |
 | `mockup build --check` in der CI rot | im Kitchen-Repo liegt ein neuerer Stand der Bausteine: `node dwg.mjs mockup build --kitchen <Kitchen main>`, `npm test`, committen |
 | Handy-Kacheln 82 px zu tief, niedriger als im Mockup | Chip-Zeile im Mockup aus, App-Spec ohne `chipRow: false` (älteres dwg): neu importieren |
+| Kacheln „liegen nicht im Inhaltsbereich“ (x 27 statt 327) | Slicer nach `tile add` in die Spec geschrieben: Rezept „Slicer nachträglich“ in Ablauf A |
+| `check --notation --strict` endet mit Exit 1 ohne Befund | Spec ohne Notation, nichts geprüft: `"specVersion": 2` und `notation` setzen (Ablauf F) |
+| `pbip pages` bricht ab: „Werte passen nicht zum Datentyp“ oder „keine Feldreferenz“ | vorher `check --model` laufen lassen (`VALUE_TYPE`, `DAX_MEASURE`); der Bericht bleibt beim Abbruch unverändert |
 | Handy-Kacheln „liegen nicht im Inhaltsbereich“ | gespeicherte Filter oder Tabs nachträglich in die Spec geschrieben: sie ändern Kopf bzw. Fuß; im Mockup setzen und neu importieren |
 | P&L im Handy winzig | `layout.maximize` von Hand gesetzt; im Handy-Format weglassen (dwg setzt es dort nicht) |

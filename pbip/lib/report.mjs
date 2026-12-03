@@ -5,8 +5,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { readZip } from "./zip.mjs";
 import { readModel, resolveField, parseRef } from "./tmdl.mjs";
-import { SCHEMA, newName, objects, queryState, fieldExpr, categoricalFilter, visualContainer, pageJson, textbox, slicerVisual, valueProblem } from "./pbir.mjs";
-import { checkSpec, slug, isShellSpec, layoutOf } from "../../app/lib/app.mjs";
+import { SCHEMA, newName, objects, queryState, fieldExpr, categoricalFilter, visualContainer, pageJson, textbox, slicerVisual } from "./pbir.mjs";
+import { checkSpec, checkValues, slug, isShellSpec, layoutOf } from "../../app/lib/app.mjs";
 import { slicerStack } from "../../layout/pixelgrid.mjs";
 import { isNotationSpec } from "../../notation/lib/source.mjs";
 import { applyNotation } from "../../notation/lib/apply.mjs";
@@ -15,6 +15,9 @@ import { scaleBindings, writeExtensions } from "./scale.mjs";
 
 /** Kurzname in der App-Spec → Präfix der Visual-GUID */
 export const VISUAL_KINDS = { chartkitchen: "chartKitchenByDatenWG", pnl: "pnlByDatenWG" };
+
+/** Annotation in page.json: Seite von dwg pbip pages, Wert = Name der Spec (für --prune) */
+export const PAGE_MARK = "dwg.spec";
 
 const readJson = f => JSON.parse(fs.readFileSync(f, "utf8"));
 const writeJson = (f, data) => {
@@ -172,13 +175,9 @@ export function registeredVisuals(reportDir) {
  */
 export function valueProblems(spec, model) {
     const problems = [];
+    // dieselbe Prüfung wie dwg check und dwg app page (checkValues), fehlende Spalten zählen hier nicht
     const check = (where, column, values) => {
-        let col;
-        try { col = resolveField(model, column, "Grouping"); } catch { return; }
-        for (const v of values ?? []) {
-            const p = valueProblem(v, col.dataType);
-            if (p) { problems.push(`${where}, ${column}: ${p}`); }
-        }
+        problems.push(...checkValues(where, model, column, values).filter(p => p.code === "VALUE_TYPE").map(p => p.text));
     };
     for (const s of spec.slicers ?? []) { check(`Slicer „${s.label}“, default`, s.column, s.default); }
     for (const page of spec.pages ?? []) {
@@ -197,8 +196,12 @@ export function valueProblems(spec, model) {
  * in definition/reportExtensions.json, gebunden an die Rollen scaleMax und scaleVarMax, dazu feste Objekte aus dem
  * Snapshot (fixedMin). Ohne `scale` entstehen keine Bericht-Measures; alte der Skala auf den neu erzeugten Seiten
  * fallen weg.
+ * Jede erzeugte Seite trägt in page.json die Annotation `dwg.spec` (Wert: Name der Spec). Seiten im Bericht, die nicht
+ * in der Spec stehen, kommen als `stale` zurück; mit `prune` entfernt dwg davon nur die mit eigener Kennung aus
+ * derselben Spec, von Hand gebaute Seiten bleiben immer. Gebaut wird erst im Speicher, geschrieben danach: ein Abbruch
+ * lässt den Bericht unverändert.
  */
-export function addPages(reportDir, spec, { scale = null } = {}) {
+export function addPages(reportDir, spec, { scale = null, prune = false } = {}) {
     needReport(reportDir);
     checkSpec(spec);
     const model = readModel(modelDirOf(reportDir));
@@ -233,20 +236,24 @@ export function addPages(reportDir, spec, { scale = null } = {}) {
     }
     const pagesDir = path.join(reportDir, "definition", "pages");
     const pagesJson = readJson(path.join(pagesDir, "pages.json"));
+    // vorhandene Seiten: Anzeigename und dwg-Kennung (Annotation dwg.spec in page.json, Wert = Name der Spec)
+    const existing = pagesJson.pageOrder.map(id => {
+        const pj = path.join(pagesDir, id, "page.json");
+        const json = fs.existsSync(pj) ? readJson(pj) : null;
+        const mark = Array.isArray(json?.annotations) ? json.annotations.find(a => a?.name === PAGE_MARK) : null;
+        return { id, name: json?.displayName ?? null, dwg: Boolean(mark), spec: mark?.value ?? null };
+    });
+    const specMark = typeof spec.name === "string" ? spec.name : "";
     const created = [];
+    // Erst alle Seiten im Speicher bauen, dann schreiben: bricht der Aufbau ab, bleibt der Bericht unverändert
+    const built = [];
 
     for (const page of spec.pages) {
         // gleichnamige Seite ersetzen; ihre ID und Position bleiben (Links und Lesezeichen im Service, kleiner Git-Diff)
-        let pageId = null;
-        for (const id of [...pagesJson.pageOrder]) {
-            const pj = path.join(pagesDir, id, "page.json");
-            if (fs.existsSync(pj) && readJson(pj).displayName === pageLabel(page)) {
-                fs.rmSync(path.join(pagesDir, id), { recursive: true, force: true });
-                if (pageId) { pagesJson.pageOrder = pagesJson.pageOrder.filter(p => p !== id); } else { pageId = id; }
-            }
-        }
-        const reused = Boolean(pageId);
-        pageId ??= newName();
+        const same = existing.filter(e => e.name === pageLabel(page)).map(e => e.id);
+        const reused = same.length > 0;
+        const pageId = reused ? same[0] : newName();
+        const files = [];
         const filters = (page.filters ?? []).map(f => categoricalFilter(resolveField(model, f.column, "Grouping"), f.values, f.label));
 
         page.tiles.forEach((tile, i) => {
@@ -310,7 +317,7 @@ export function addPages(reportDir, spec, { scale = null } = {}) {
                 }
             }
             const name = newName();
-            writeJson(path.join(pagesDir, pageId, "visuals", name, "visual.json"), visualContainer({
+            files.push([path.join("visuals", name, "visual.json"), visualContainer({
                 name,
                 rect: tile.rect,
                 z: (i + 1) * 1000,
@@ -322,25 +329,44 @@ export function addPages(reportDir, spec, { scale = null } = {}) {
                 subtitle: tile.subtitle,
                 sortDefinition,
                 filters: (tile.filters ?? []).map(f => categoricalFilter(resolveField(model, f.column, "Grouping"), f.values, f.label)),
-            }));
+            })]);
         });
 
         for (const v of isShellSpec(spec) ? frameVisuals(spec, page, model, (page.tiles.length + 1) * 1000) : []) {
-            writeJson(path.join(pagesDir, pageId, "visuals", v.name, "visual.json"), v.json);
+            files.push([path.join("visuals", v.name, "visual.json"), v.json]);
         }
-        writeJson(path.join(pagesDir, pageId, "page.json"), pageJson({
+        const pj = pageJson({
             name: pageId, displayName: pageLabel(page), width: page.width ?? 1920, height: page.height ?? 1080,
             background: page.background, filters,
-        }));
-        if (!reused) { pagesJson.pageOrder.push(pageId); }
+        });
+        pj.annotations = [{ name: PAGE_MARK, value: specMark }];
+        files.push(["page.json", pj]);
+        built.push({ pageId, same, reused, files });
         created.push({ id: pageId, name: pageLabel(page), tiles: page.tiles.length, slicers: slicers.length });
     }
+
+    // Seiten im Bericht, die nicht in der Spec stehen: melden; --prune entfernt nur die von dwg aus dieser Spec
+    const labels = new Set(spec.pages.map(pageLabel));
+    const others = existing.filter(e => !labels.has(e.name));
+    const pruned = prune ? others.filter(e => e.dwg && e.spec === specMark) : [];
+    const stale = others.filter(e => !pruned.includes(e));
+
+    // schreiben: die alte Fassung einer Seite erst jetzt ersetzen
+    for (const b of built) {
+        for (const id of b.same) { fs.rmSync(path.join(pagesDir, id), { recursive: true, force: true }); }
+        pagesJson.pageOrder = pagesJson.pageOrder.filter(p => p === b.pageId || !b.same.includes(p));
+        for (const [rel, json] of b.files) { writeJson(path.join(pagesDir, b.pageId, rel), json); }
+        if (!b.reused) { pagesJson.pageOrder.push(b.pageId); }
+    }
+    for (const e of pruned) { fs.rmSync(path.join(pagesDir, e.id), { recursive: true, force: true }); }
+    pagesJson.pageOrder = pagesJson.pageOrder.filter(p => !pruned.some(e => e.id === p));
     if (!pagesJson.activePageName || !pagesJson.pageOrder.includes(pagesJson.activePageName)) {
         pagesJson.activePageName = pagesJson.pageOrder[0];
     }
     writeJson(path.join(pagesDir, "pages.json"), pagesJson);
-    const measures = writeExtensions(reportDir, spec.pages.map(pageLabel), scaled?.measures ?? []);
-    return { created, warnings, scaleMeasures: measures };
+    // Bericht-Measures der Skala: neu erzeugte und entfernte Seiten verlieren ihre alten
+    const measures = writeExtensions(reportDir, [...labels, ...pruned.map(e => e.name)], scaled?.measures ?? []);
+    return { created, warnings, scaleMeasures: measures, stale, pruned: pruned.map(({ id, name }) => ({ id, name })) };
 }
 
 /** Objekte zusammenführen (je Objekt Eigenschaften überlagern), ohne die Spec zu ändern */

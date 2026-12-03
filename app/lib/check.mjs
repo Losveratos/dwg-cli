@@ -4,13 +4,16 @@
 // jeder Abfrage stehen; mit --app fremde Schriften in der Rayfin-App (Links zu Schrift-Diensten); mit Modell
 // skalierende Kommas im Formatstring gebundener Measures (`#,##0.0,`, die Visuals zeigen sie falsch).
 // Alle Meldungen sind Befunde wie bei dwg lint und den Notationsregeln (docs/notation.md, 3.1):
-// { level, code, page, tile, text, hint, patch, rule } mit den Codes SPEC, FIELD, TIME_FILTER, FONT und FORMAT.
+// { level, code, page, tile, text, hint, patch, rule } mit den Codes SPEC, FIELD, VALUE_TYPE, DAX_MEASURE, TIME_FILTER, FONT
+// und FORMAT. VALUE_TYPE (mit Modell): Filter-, Slicer- und Vorgabewerte passen nicht zum Datentyp der Spalte, dieselbe
+// Prüfung (checkValues) wie in dwg app page und dwg pbip pages. DAX_MEASURE (Hinweis): freier DAX-Ausdruck als Kennzahl,
+// die App rechnet ihn, dwg pbip pages lehnt ihn ab.
 // Die Regeln selbst (--notation, --fix, waive) führt rules/lib/engine.mjs.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { readModel, resolveField, parseRef } from "../../pbip/lib/tmdl.mjs";
-import { specProblems, filterProblems, checkFields } from "./app.mjs";
+import { specProblems, filterProblems, fieldProblems, checkValues, isDaxMeasure } from "./app.mjs";
 import { foreignFonts } from "./fonts.mjs";
 import { scalingCommaWarning } from "../../templates/lib/formats.mjs";
 
@@ -125,7 +128,7 @@ export async function checkSpecFile(spec, { modelDir, model: given } = {}) {
         const pageFiltersOk = !filterProblems(page.filters, at).length;
         if (model && pageFiltersOk) {
             for (const f of page.filters ?? []) {
-                try { resolveField(model, f.column, "Grouping"); } catch (e) { findings.push(finding("error", "FIELD", pname, null, `${at}, Filter: ${e.message}`)); }
+                findings.push(...checkValues(`${at}, Filter`, model, f.column, f.values).map(p => finding("error", p.code, pname, null, p.text)));
             }
         }
         for (const tile of Array.isArray(page.tiles) ? page.tiles : []) {
@@ -140,9 +143,26 @@ export async function checkSpecFile(spec, { modelDir, model: given } = {}) {
                     filters: [...(page.filters ?? []), ...(tile.filters ?? [])], sortBy: tile.sortBy, showItemsWithNoData: tile.showItemsWithNoData,
                 });
             } catch (e) { findings.push(finding("error", "SPEC", pname, tileId(tile), `${tat}: ${e.message}`)); continue; }
+            for (const [role, refs] of Object.entries(tile.bindings)) {
+                if (roles.kind?.[role] !== "Measure") { continue; }
+                for (const ref of [].concat(refs).filter(r => typeof r === "string" && isDaxMeasure(r))) {
+                    findings.push(finding("info", "DAX_MEASURE", pname, tileId(tile), `${tat}, Rolle ${role}: DAX-Ausdruck statt Feldreferenz, nur App, \`pbip pages\` lehnt ab.`,
+                        "Für den Bericht ein Measure im Modell anlegen und als 'Tabelle'[Measure] binden."));
+                }
+            }
             if (model) {
-                findings.push(...checkFields(tile, model, roles).map(m => finding("error", "FIELD", pname, tileId(tile), `${at}, ${m}`)));
+                findings.push(...fieldProblems(tile, model, roles).map(p => finding("error", p.code, pname, tileId(tile), `${at}, ${p.text}`)));
                 findings.push(...modelFormatWarnings(tile, model, roles).map(w => finding("warn", "FORMAT", pname, tileId(tile), `${tat}, ${w}`)));
+            }
+            // Visual-Wechsel (nur App): weitere Fassungen wie in dwg app page prüfen
+            for (const a of Array.isArray(tile.alternatives) ? tile.alternatives : []) {
+                const aroles = ROLES[a?.visual];
+                if (!aroles || !a.bindings || typeof a.bindings !== "object" || Array.isArray(a.bindings) || filterProblems(a.filters, tat).length) { continue; }
+                const alt = { ...a, id: `${tile.id} · ${a.label}` };
+                try {
+                    daxQuery(a.visual, a.bindings, { filters: [...(page.filters ?? []), ...(a.filters ?? [])], sortBy: a.sortBy, showItemsWithNoData: a.showItemsWithNoData });
+                } catch (e) { findings.push(finding("error", "SPEC", pname, tileId(tile), `${at}, Kachel ${alt.id}: ${e.message}`)); continue; }
+                if (model) { findings.push(...fieldProblems(alt, model, aroles).map(p => finding("error", p.code, pname, tileId(tile), `${at}, ${p.text}`))); }
             }
         }
     }
@@ -151,6 +171,16 @@ export async function checkSpecFile(spec, { modelDir, model: given } = {}) {
         for (const s of slicers) {
             for (const ref of [s?.column, s?.sortBy].filter(r => typeof r === "string")) {
                 try { resolveField(model, ref, "Grouping"); } catch (e) { findings.push(finding("error", "FIELD", null, null, `Slicer „${s.label}“: ${e.message}`)); }
+            }
+            if (typeof s?.column === "string" && Array.isArray(s.default) && s.default.length) {
+                findings.push(...checkValues(`Slicer „${s.label}“, default`, model, s.column, s.default)
+                    .filter(p => p.code === "VALUE_TYPE").map(p => finding("error", p.code, null, null, p.text)));
+            }
+        }
+        for (const v of Array.isArray(spec?.savedFilters) ? spec.savedFilters : []) {
+            if (!v || typeof v.name !== "string" || !Array.isArray(v.filters) || filterProblems(v.filters, v.name).length) { continue; }
+            for (const f of v.filters) {
+                findings.push(...checkValues(`Gespeicherter Filter „${v.name}“`, model, f.column, f.values).map(p => finding("error", p.code, null, null, p.text)));
             }
         }
     }

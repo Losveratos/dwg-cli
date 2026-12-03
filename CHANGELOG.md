@@ -8,8 +8,26 @@
   (only where the page has a chip row, i.e. with saved filters). A tile whose query returns no rows no longer renders
   the visual (its landing page speaks to report authors) but says „Keine Daten für die aktuelle Auswahl“ / „No data
   for the current selection“ with a „Filter zurücksetzen“ / „Reset filters“ button (slicers to their defaults, cross
-  filter cleared). The wording is a proposal shared with ChartKitchen and P&L and not yet confirmed. Tests in
+  filter cleared). The wording is shared with ChartKitchen and P&L (confirmed 03.12.2026). Tests in
   `app/test/phone.mjs` and `app/test/shell.mjs` (test data: Poland only in 2025).
+
+- **`dwg check` green means both generators run (UX review 03.12.2026, DW-1 to DW-4).** With `--model`, `check` now
+  runs the same value check as `app page` and `pbip pages` (`checkValues` in `app/lib/app.mjs`, `pbip pages` uses it
+  too instead of its own copy): values in page and tile filters, slicer defaults and saved filters that do not match
+  the column type (`"2026"` on int64, `7` on text) are errors with the new code `VALUE_TYPE`; before, `check` ended with
+  exit 0 and `pbip pages` stopped. Fields of `alternatives` and `savedFilters` are checked against the model too. A
+  free DAX expression as a measure is a hint `DAX_MEASURE` („nur App, `pbip pages` lehnt ab“), not an error.
+  `pbip pages` builds all pages in memory before it writes: an aborted run leaves the report unchanged (before, the
+  page folder was deleted first, `pages.json` kept the old id and the next run made `validate` fail). Every page from
+  dwg carries the annotation `dwg.spec` (name of the spec) in `page.json`; at the end `pbip pages` names the pages in
+  the report that are not in the spec („Nicht in der Spec: …“), and the new `--prune` removes those with the mark of
+  the same spec. Pages built by hand, pages from older runs without mark and pages of another spec are only reported,
+  never deleted. `check --notation --strict` on a spec without notation now ends with
+  exit 1 (nothing was checked), the hint names the next step (`"specVersion": 2`); without `--strict` still exit 0.
+  Skill: new section „Notation und Skala“ with one command per step, slicers before `tile add` and the recipe for a
+  slicer added later, `app-spec.md` lists `specVersion`, `notation`, `formats`, `scale`, `scaleGroup` and the roles
+  `bubbleShare`, `bubbleSizePrevious`, `scaleMax`, `scaleVarMax`. Tests: `app/test/unit.mjs` (value types, DAX hint),
+  `pbip/test/unit.mjs` (abort, stale pages and `--prune`), `rules/test/engine.mjs` (`--notation --strict`).
 
 - **specVersion 4 (MockupKitchen 1.0, contract, 01.12.2026).** `dwg mockup build` takes the skill converter (reads 1 to
   4, hash with views and visual switch from v4) from the Kitchen 0.14.0 release stand (`claude/mk10-3b-doku` 14f9e90,

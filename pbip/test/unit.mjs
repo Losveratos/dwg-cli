@@ -233,4 +233,89 @@ test("Ergebnis gilt gegen die offiziellen PBIR-Schemas", () => {
     assert.equal(r.status, 0, r.stdout + r.stderr);
 });
 
+/** Dateien unter definition/ mit Inhalt, zum Vergleich vor und nach einem Lauf */
+function snapshotDefinition(d) {
+    const out = {};
+    const walk = rel => {
+        for (const e of fs.readdirSync(path.join(d, rel), { withFileTypes: true })) {
+            const r = path.join(rel, e.name);
+            if (e.isDirectory()) { walk(r); } else { out[r.split(path.sep).join("/")] = fs.readFileSync(path.join(d, r), "utf8"); }
+        }
+    };
+    walk("definition");
+    return out;
+}
+
+test("Abbruch von pbip pages lässt den Bericht unverändert, validate danach grün (DW-2)", () => {
+    const d = reportCopy();
+    const ids = addPages(d, SPEC).created.map(c => c.id);
+    const before = snapshotDefinition(d);
+    // zweite Seite mit DAX-Kennzahl: bricht beim Aufbau ab, nachdem die erste Seite schon gebaut ist
+    const bad = structuredClone(SPEC);
+    bad.pages[1].tiles[0].bindings.actual = "SUM('Sales Demo'[Value])";
+    assert.throws(() => addPages(d, bad), /ist keine Feldreferenz/);
+    assert.deepEqual(snapshotDefinition(d), before, "kein Ordner gelöscht, pages.json und Seiten unverändert");
+    // der nächste gute Lauf behält die Seiten-IDs, keine zweite Seite
+    const again = addPages(d, SPEC);
+    assert.deepEqual(again.created.map(c => c.id), ids);
+    const order = readJson(path.join(d, "definition", "pages", "pages.json")).pageOrder;
+    assert.equal(order.length, new Set(order).size);
+    assert.equal(order.length, Object.keys(before).filter(f => /^definition\/pages\/[^/]+\/page\.json$/.test(f)).length);
+    const r = spawnSync(process.execPath, [path.join(HERE, "validate.mjs"), d], { encoding: "utf8" });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+});
+
+test("Seiten, die nicht in der Spec stehen: gemeldet, --prune entfernt nur Seiten von dwg (DW-3)", () => {
+    const d = reportCopy();
+    const pagesDir = path.join(d, "definition", "pages");
+    const hand = readJson(path.join(pagesDir, "pages.json")).pageOrder;           // Seiten der Vorlage, ohne dwg-Kennung
+    assert.ok(hand.length >= 1);
+    const first = addPages(d, SPEC);
+    // eigene Seiten tragen die Kennung in page.json
+    for (const c of first.created) {
+        assert.deepEqual(readJson(path.join(pagesDir, c.id, "page.json")).annotations, [{ name: "dwg.spec", value: SPEC.name }]);
+    }
+    for (const id of hand) { assert.equal(readJson(path.join(pagesDir, id, "page.json")).annotations, undefined); }
+    assert.deepEqual(first.stale.map(s => [s.id, s.dwg]), hand.map(id => [id, false]));
+    // Seite umbenennen: die Altseite bleibt und wird gemeldet
+    const renamed = structuredClone(SPEC);
+    renamed.pages[2].name = "Abweichung je Land";
+    const old = first.created[2];
+    const second = addPages(d, renamed);
+    assert.deepEqual(second.stale.filter(s => s.dwg).map(s => [s.id, s.name]), [[old.id, old.name]]);
+    assert.ok(fs.existsSync(path.join(pagesDir, old.id, "page.json")), "ohne --prune bleibt die Altseite");
+    assert.deepEqual(second.pruned, []);
+    // --prune: nur die Altseite von dwg fällt weg, die Seiten der Vorlage bleiben
+    const third = addPages(d, renamed, { prune: true });
+    assert.deepEqual(third.pruned.map(p => p.id), [old.id]);
+    assert.ok(!fs.existsSync(path.join(pagesDir, old.id)));
+    for (const id of hand) { assert.ok(fs.existsSync(path.join(pagesDir, id, "page.json")), `Seite ${id} von Hand bleibt`); }
+    const pj = readJson(path.join(pagesDir, "pages.json"));
+    assert.ok(!pj.pageOrder.includes(old.id) && pj.pageOrder.includes(pj.activePageName));
+    assert.deepEqual(third.stale.map(s => [s.id, s.dwg]), hand.map(id => [id, false]));
+    // Seiten einer anderen Spec (andere Kennung) bleiben ebenfalls
+    const other = structuredClone(SPEC);
+    other.name = "Andere Spec";
+    other.pages = [other.pages[0]];
+    other.pages[0].name = "Nur hier";
+    const fourth = addPages(d, other, { prune: true });
+    assert.deepEqual(fourth.pruned, []);
+    assert.ok(fourth.stale.some(s => s.dwg && s.spec === SPEC.name));
+    const r = spawnSync(process.execPath, [path.join(HERE, "validate.mjs"), d], { encoding: "utf8" });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    // Kommandozeile: Meldung „nicht in der Spec“ und --prune
+    const specFile = path.join(path.dirname(d), "spec.json");
+    fs.writeFileSync(specFile, JSON.stringify(SPEC));
+    const cli = spawnSync(process.execPath, [path.join(ROOT, "dwg.mjs"), "pbip", "pages", "--report", d, "--spec", specFile], { encoding: "utf8" });
+    assert.equal(cli.status, 0, cli.stdout + cli.stderr);
+    assert.match(cli.stdout, /^Nicht in der Spec: /m);
+    assert.match(cli.stdout, /„C07 Abweichung je Land“ \(von dwg, --prune entfernt sie\)/);
+    assert.match(cli.stdout, /„C03 Nur hier“ \(aus der Spec „Andere Spec“, bleibt\)/);
+    assert.match(cli.stdout, /\(ohne dwg-Kennung, bleibt\)/);
+    const pr = spawnSync(process.execPath, [path.join(ROOT, "dwg.mjs"), "pbip", "pages", "--report", d, "--spec", specFile, "--prune"], { encoding: "utf8" });
+    assert.equal(pr.status, 0, pr.stdout + pr.stderr);
+    assert.match(pr.stdout, /^Entfernt \(--prune\): „C07 Abweichung je Land“$/m);
+    assert.ok(!/„C07 Abweichung je Land“ \(von dwg/.test(pr.stdout));
+});
+
 console.log(`pbip unit: ${n} Tests grün`);

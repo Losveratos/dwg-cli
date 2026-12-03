@@ -25,7 +25,7 @@ export const RULES_DIR = path.join(HERE, "rules");
 export const LEVELS = ["error", "warn", "info"];
 export const SCOPES = ["spec", "report", "app"];
 /** Codes, die nicht aus Regelmodulen kommen: check selbst, applyNotation, Ausnahmen */
-export const ENGINE_CODES = ["SPEC", "FIELD", "TIME_FILTER", "FONT", "FORMAT", "NOTATION", "WAIVE_UNUSED"];
+export const ENGINE_CODES = ["SPEC", "FIELD", "VALUE_TYPE", "DAX_MEASURE", "TIME_FILTER", "FONT", "FORMAT", "NOTATION", "WAIVE_UNUSED"];
 const CODE_RX = /^[A-Z][A-Z0-9_]*$/;
 /** Meldungen, die sich nicht ausnehmen lassen: eine kaputte Spec bleibt kaputt, eine Ausnahme nimmt sich nicht selbst aus */
 const NOT_WAIVABLE = new Set(["SPEC", "FIELD", "WAIVE_UNUSED"]);
@@ -230,7 +230,7 @@ const DEFAULT_SCANNERS = {
 };
 
 /**
- * Eine Prüfung: Meldungen von check (SPEC, FIELD, TIME_FILTER, FONT), mit notation auch applyNotation und die Regeln,
+ * Eine Prüfung: Meldungen von check (SPEC, FIELD, VALUE_TYPE, DAX_MEASURE, TIME_FILTER, FONT), mit notation auch applyNotation und die Regeln,
  * dann Ausnahmen und --only. Wurden Regeln für die Spec wegen SPEC-Fehlern übersprungen, bleiben die SPEC-Fehler auch
  * mit --only stehen.
  * @param {object} o
@@ -244,20 +244,21 @@ const DEFAULT_SCANNERS = {
  * @param {string} [o.rulesDir]           Regelordner (Tests)
  * @param {object} [o.scanners]           { report: async () => scanReport, app: async () => scanApp } (Tests)
  * @returns {Promise<{ pages: number|null, tiles: number|null, findings: object[], counts: object, notes: string[],
- *   unfiltered: object[] }>} unfiltered: alle Befunde vor --only
+ *   unfiltered: object[], notationSkipped: boolean }>} unfiltered: alle Befunde vor --only; notationSkipped: mit notation
+ *   eine Spec ohne Notation, die Regeln für die Spec liefen nicht (dwg check --strict endet dann mit Exit 1)
  */
 export async function runCheck({ spec = null, model = null, reportDir = null, appDir = null, notation = false, data = null, only = null,
     rulesDir = RULES_DIR, scanners = DEFAULT_SCANNERS } = {}) {
     const base = spec ? await checkSpecFile(spec, { model }) : { pages: null, tiles: null, findings: [] };
     let findings = [...base.findings];
-    const evaluated = new Set(spec ? ["SPEC", "FIELD", "TIME_FILTER", "FORMAT"] : []);
+    const evaluated = new Set(spec ? ["SPEC", "FIELD", "VALUE_TYPE", "DAX_MEASURE", "TIME_FILTER", "FORMAT"] : []);
     if (appDir && isRayfinApp(appDir)) {
         try { findings.push(...fontFindings(appDir)); } catch (e) { throw new InputError(e.message); }
         evaluated.add("FONT");
     }
     const notes = [];
     const wanted = only?.length ? new Set(only) : null;
-    let keepSpec = false, known = null;
+    let keepSpec = false, known = null, notationSkipped = false;
 
     if (notation) {
         const { rules: all, findings: loadProblems } = await loadRules(rulesDir);
@@ -282,7 +283,9 @@ export async function runCheck({ spec = null, model = null, reportDir = null, ap
         const runs = all.filter(r => (!wanted || wanted.has(r.code)) && r.scopes.some(s => active[s]));
         const specRules = all.filter(r => r.scopes.includes("spec") && (!wanted || wanted.has(r.code)));
         if (spec && !notationSpec && specRules.length) {
-            notes.push("Spec ohne Notation (specVersion 2 oder notation-Block): Regeln für die Spec übersprungen.");
+            notes.push('Spec ohne Notation (specVersion 2 oder notation-Block): Regeln für die Spec übersprungen. ' +
+                'Nächster Schritt: "specVersion": 2 in die Spec setzen und erneut prüfen.');
+            notationSkipped = true;
         } else if (notationSpec && broken && specRules.length) {
             notes.push("Regeln für die Spec übersprungen: erst die SPEC-Fehler beheben.");
             keepSpec = true;
@@ -305,7 +308,7 @@ export async function runCheck({ spec = null, model = null, reportDir = null, ap
     if (spec) { findings = applyWaivers(spec, findings, { evaluated, known }); }
     const unfiltered = findings;
     if (wanted) { findings = findings.filter(f => wanted.has(f.code) || (keepSpec && f.code === "SPEC" && f.level === "error")); }
-    return { pages: base.pages, tiles: base.tiles, findings, counts: countFindings(findings), notes, unfiltered };
+    return { pages: base.pages, tiles: base.tiles, findings, counts: countFindings(findings), notes, unfiltered, notationSkipped };
 }
 
 /**
