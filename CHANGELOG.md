@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **App: filter state on the phone and an empty state for readers (UX review 03.12.2026, DA-1, DA-2).** Phone format:
+  the burger button counts the slicers that differ from their default (badge, accessible name „Filter, 1 aktiv“ /
+  „Filters, 1 active“), and the chip row shows the active slicers as chips with ×, like the filter bar in landscape
+  (only where the page has a chip row, i.e. with saved filters). A tile whose query returns no rows no longer renders
+  the visual (its landing page speaks to report authors) but says „Keine Daten für die aktuelle Auswahl“ / „No data
+  for the current selection“ with a „Filter zurücksetzen“ / „Reset filters“ button (slicers to their defaults, cross
+  filter cleared). The wording is shared with ChartKitchen and P&L (confirmed 03.12.2026). Tests in
+  `app/test/phone.mjs` and `app/test/shell.mjs` (test data: Poland only in 2025).
+
 - **`dwg check` green means both generators run (UX review 03.12.2026, DW-1 to DW-4).** With `--model`, `check` now
   runs the same value check as `app page` and `pbip pages` (`checkValues` in `app/lib/app.mjs`, `pbip pages` uses it
   too instead of its own copy): values in page and tile filters, slicer defaults and saved filters that do not match
@@ -13,7 +22,7 @@
   dwg carries the annotation `dwg.spec` (name of the spec) in `page.json`; at the end `pbip pages` names the pages in
   the report that are not in the spec („Nicht in der Spec: …“), and the new `--prune` removes those with the mark of
   the same spec. Pages built by hand, pages from older runs without mark and pages of another spec are only reported,
-  never deleted (proposal, open for confirmation). `check --notation --strict` on a spec without notation now ends with
+  never deleted. `check --notation --strict` on a spec without notation now ends with
   exit 1 (nothing was checked), the hint names the next step (`"specVersion": 2`); without `--strict` still exit 0.
   Skill: new section „Notation und Skala“ with one command per step, slicers before `tile add` and the recipe for a
   slicer added later, `app-spec.md` lists `specVersion`, `notation`, `formats`, `scale`, `scaleGroup` and the roles

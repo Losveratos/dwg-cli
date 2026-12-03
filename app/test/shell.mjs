@@ -87,7 +87,7 @@ const fresh = async () => { const all = await queries(); const out = all.slice(s
 const settle = async () => {
     await page.waitForTimeout(300);
     await page.waitForFunction(() => [...document.querySelectorAll("[data-dwg-tile]")].length > 0
-        && [...document.querySelectorAll("[data-dwg-tile]")].every(t => t.querySelector("svg") || t.querySelector("[role=alert]")), null, { timeout: 30000 });
+        && [...document.querySelectorAll("[data-dwg-tile]")].every(t => t.querySelector("svg") || t.querySelector("[role=alert]") || t.querySelector("[data-dwg-empty]")), null, { timeout: 30000 });
     await page.waitForTimeout(600);
 };
 const tileIds = () => page.$$eval("[data-dwg-tile]", els => els.map(e => e.dataset.dwgTile));
@@ -227,6 +227,28 @@ check("Zurücksetzen: Startauswahl, jede Kachel einmal neu", q.length === ids.le
     `${q.length} neue Abfragen`);
 check("Zurücksetzen ist danach inaktiv",
     await page.$$eval("aside[aria-label=Filter] button", els => els.some(e => e.textContent === "Zurücksetzen" && e.disabled)));
+
+// 4b. Leerzustand: Jahr 2026 und Land Poland (Poland hat nur 2025) ergibt null Zeilen. Die Kachel zeichnet das Visual
+// nicht (keine Landing Page „noch keine Daten, Felder im Bearbeitungsmodus“), sondern einen Satz für Leser und
+// „Filter zurücksetzen“ (Slicer auf die Vorgabe, Querfilter weg)
+await page.click(slicerButton("Land", "Poland"));
+await settle();
+await fresh();
+const empty = await page.evaluate(() => [...document.querySelectorAll("[data-dwg-tile]")].map(t => ({ id: t.dataset.dwgTile,
+    text: t.querySelector("[data-dwg-empty]")?.textContent ?? "", all: t.textContent, svg: !!t.querySelector("svg"), reset: !!t.querySelector("[data-dwg-empty] button") })));
+check("null Zeilen: jede Kachel zeigt „Keine Daten für die aktuelle Auswahl“ und „Filter zurücksetzen“",
+    empty.length === ids.length && empty.every(e => e.text.includes("Keine Daten für die aktuelle Auswahl") && e.text.includes("Filter zurücksetzen") && e.reset), JSON.stringify(empty.map(e => e.text)));
+check("null Zeilen: kein Visual, kein Text der Landing Page im DOM",
+    empty.every(e => !e.svg && !/no data yet|noch keine Daten|Bearbeitungsmodus|edit mode/i.test(e.all)), JSON.stringify(empty.map(e => ({ id: e.id, svg: e.svg }))));
+check("Leerzustand ist kein Fehler", await noAlerts());
+await page.screenshot({ path: path.join(OUT, "4c-leer.png"), fullPage: true });
+await page.click("[data-dwg-tile] [data-dwg-empty] button");
+await settle();
+q = await fresh();
+check("„Filter zurücksetzen“ in der Kachel: Vorgabe Jahr 2026, ohne Land, Visuals wieder da",
+    q.length === ids.length && q.every(x => x.includes("TREATAS({2026}, 'Calender'[Year])") && !x.includes("'Sales Demo'[Country])"))
+    && (await pressed("Land")).join() === "Alle" && !(await page.$("[data-dwg-empty]")) && (await page.$$eval("[data-dwg-tile] svg", els => els.length)) > 0,
+    `${q.length} neue Abfragen`);
 
 // 5. Seitenwechsel: nur die neue Seite fragt ab, Slicer bleiben
 await page.click(slicerButton("Land", "Germany"));
