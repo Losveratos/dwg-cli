@@ -712,4 +712,29 @@ await test("Markenprüfung: kein „IBCS“ in Paketname, Binary, Befehlen, Hilf
     assert.match((await loadRules(TEST_RULES)).rules.find(r => r.code === "DEMO_FLAG").rule, /IBCS/);
 });
 
+await test("dwg check --notation --strict: Spec ohne Notation (frisch aus tile add) ergibt Exit 1, ohne --strict Exit 0", () => {
+    const file = path.join(tmp, "frisch.json");
+    const add = spawnSync(process.execPath, [DWG, "tile", "add", "--spec", file, "--new-page", "Umsatz", "--template", "C03", "--model", MODEL,
+        "--actual", "'Sales Demo'[AC]", "--previousYear", "'Sales Demo'[PY]"],
+        { encoding: "utf8", cwd: ROOT });
+    assert.equal(add.status, 0, add.stdout + add.stderr);
+    assert.equal(JSON.parse(fs.readFileSync(file, "utf8")).specVersion, undefined, "tile add legt die Spec ohne Notation an");
+    const next = /Spec ohne Notation \(specVersion 2 oder notation-Block\): Regeln für die Spec übersprungen\. Nächster Schritt: "specVersion": 2 in die Spec setzen/;
+    let r = dwg(["--spec", file, "--model", MODEL, "--notation"]);
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, next);
+    r = dwg(["--spec", file, "--model", MODEL, "--notation", "--strict"]);
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(r.stdout, next);
+    assert.match(r.stdout, /--strict: die Spec wurde nicht nach Notation geprüft, darum Exit 1\./);
+    const j = JSON.parse(dwg(["--spec", file, "--model", MODEL, "--notation", "--strict", "--json"]).stdout);
+    assert.ok(j.notes.some(n => next.test(n)), j.notes.join("\n"));
+    // mit specVersion 2 laufen die Regeln, --strict scheitert nicht mehr am Überspringen
+    const spec = JSON.parse(fs.readFileSync(file, "utf8"));
+    spec.specVersion = 2;
+    fs.writeFileSync(file, JSON.stringify(spec));
+    r = dwg(["--spec", file, "--model", MODEL, "--notation", "--json"]);
+    assert.ok(!JSON.parse(r.stdout).notes.some(n => /Spec ohne Notation/.test(n)), r.stdout);
+});
+
 console.log(`rules engine: ${n} Tests grün`);

@@ -370,6 +370,77 @@ await test("dwg check: feste Jahres- und Monatsfilter als Hinweis, Flags und Sze
     assert.match(r.stdout, /^1 Seiten, 4 Kacheln, \d+ Fehler, 3 Warnungen, 0 Hinweise$/m);
 });
 
+/** Kopie von „DWG GuV.Report“ im Temp-Ordner, verbunden mit dem Demo-Modell (wie pbip/test/unit.mjs) */
+function reportCopy() {
+    const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "dwg-check-pbip-")), "Test.Report");
+    fs.cpSync(path.join(ROOT, "examples", "DWG GuV.Report"), dir, { recursive: true });
+    const f = path.join(dir, "definition.pbir");
+    const pbir = JSON.parse(fs.readFileSync(f, "utf8"));
+    pbir.datasetReference.byPath.path = path.relative(dir, MODEL).split(path.sep).join("/");
+    fs.writeFileSync(f, JSON.stringify(pbir, null, 2));
+    return dir;
+}
+
+await test("dwg check --model: Werttypen wie die Generatoren (VALUE_TYPE); grün heißt, pbip pages und app page laufen", async () => {
+    const { addPages } = await import("../../pbip/lib/report.mjs");
+    const good = JSON.parse(fs.readFileSync(path.join(ROOT, "app", "test", "rahmen-spec.json"), "utf8"));
+    good.slicers[0] = { column: "'dim-jahr'[Jahr]", label: "Jahr", default: [2026] };
+    good.savedFilters = [{ name: "Vorjahr", filters: [{ column: "'dim-jahr'[Jahr]", values: [2025] }] }];
+    good.chipRow = false;                                                                 // Rechtecke der Spec ohne Chip-Zeile
+    const bad = structuredClone(good);
+    bad.slicers[0].default = ["2026"];                                                    // Text auf int64
+    bad.pages[2].filters = [{ column: "'Sales Demo'[Country]", values: [7] }];            // Zahl auf Text
+    bad.pages[0].tiles[1].filters = [{ column: "'Sales Demo'[Region]", values: [7] }];
+    bad.savedFilters[0].filters[0].values = ["2025"];
+    const file = path.join(checkTmp, "werttypen.json");
+    fs.writeFileSync(file, JSON.stringify(bad));
+    const r = dwg("check", "--spec", file, "--model", MODEL, "--json");
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    const j = JSON.parse(r.stdout);
+    const vt = j.findings.filter(f => f.code === "VALUE_TYPE");
+    assert.equal(vt.length, 4, JSON.stringify(j.findings, null, 1));
+    assert.ok(vt.every(f => f.level === "error"));
+    assert.deepEqual(vt.map(f => [f.page, f.tile]).sort((a, b) => String(a).localeCompare(String(b))),
+        [[null, null], [null, null], ["Abweichung nach Land", null], ["Säulen im Zeitverlauf", "land"]].sort((a, b) => String(a).localeCompare(String(b))));
+    const text = vt.map(f => f.text).join("\n");
+    assert.match(text, /Slicer „Jahr“, default, 'dim-jahr'\[Jahr\]: "2026" ist keine ganze Zahl \(Spalte int64\)/);
+    assert.match(text, /Seite „Abweichung nach Land“, Filter, 'Sales Demo'\[Country\]: 7 ist kein Text/);
+    assert.match(text, /Kachel land, Filter, 'Sales Demo'\[Region\]: 7 ist kein Text/);
+    assert.match(text, /Gespeicherter Filter „Vorjahr“, 'dim-jahr'\[Jahr\]: "2025" ist keine ganze Zahl/);
+    assert.ok(!j.findings.some(f => f.code === "FIELD"), "Werttypen sind keine Feldfehler");
+    // dieselben Fälle lehnen die Generatoren ab
+    assert.throws(() => addPages(reportCopy(), bad), /Werte passen nicht zum Datentyp/);
+    await assert.rejects(generateAppPages({ appDir: fakeApp(), spec: bad, connector: "guv", model: MODEL }), /ist keine ganze Zahl/);
+    // grün in check: beide Generatoren laufen durch
+    fs.writeFileSync(file, JSON.stringify(good));
+    const g = dwg("check", "--spec", file, "--model", MODEL);
+    assert.equal(g.status, 0, g.stdout + g.stderr);
+    assert.match(g.stdout, / 0 Fehler, /);
+    assert.equal(addPages(reportCopy(), good).created.length, 3);
+    assert.ok((await generateAppPages({ appDir: fakeApp(), spec: good, connector: "guv", model: MODEL })).written.length);
+});
+
+await test("dwg check: DAX als Kennzahl ist ein Hinweis (nur App, pbip pages lehnt ab), kein Fehler", async () => {
+    const { addPages } = await import("../../pbip/lib/report.mjs");
+    const spec = structuredClone(SPEC);
+    spec.pages[0].tiles[1].bindings.actual = "SUM('Sales Demo'[Value])";
+    delete spec.pages[0].filters;                                         // fester Jahresfilter wäre eine Warnung
+    const file = path.join(checkTmp, "dax.json");
+    fs.writeFileSync(file, JSON.stringify(spec));
+    for (const extra of [[], ["--model", MODEL]]) {
+        const r = dwg("check", "--spec", file, ...extra, "--json");
+        assert.equal(r.status, 0, r.stdout + r.stderr);
+        const j = JSON.parse(r.stdout);
+        const dax = j.findings.filter(f => f.code === "DAX_MEASURE");
+        assert.equal(dax.length, 1, JSON.stringify(j.findings, null, 1));
+        assert.deepEqual([dax[0].level, dax[0].page, dax[0].tile], ["info", "dwg Spike", spec.pages[0].tiles[1].id]);
+        assert.match(dax[0].text, /Rolle actual: DAX-Ausdruck statt Feldreferenz, nur App, `pbip pages` lehnt ab/);
+        assert.equal(j.counts.error, 0);
+    }
+    assert.equal(dwg("check", "--spec", file, "--model", MODEL, "--strict").status, 0, "ein Hinweis ist keine Warnung");
+    assert.throws(() => addPages(reportCopy(), spec), /ist keine Feldreferenz/);
+});
+
 const GOOGLE_INDEX = `<!doctype html>
 <html lang="de">
   <head>

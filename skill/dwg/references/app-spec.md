@@ -39,12 +39,15 @@ Navigation `specs/showcase.json` (Abschnitt „App-Rahmen“ unten).
 | `pages[].filters` | feste Seitenfilter (`TREATAS` in der App, Seitenfilter in Power BI). Die App zeigt feste Filter als nicht klickbare Chips im Seitenkopf. Für wählbare Zeiträume besser ein Slicer mit `default`; `dwg check` weist auf feste Jahres-, Monats- und Datumswerte hin. Optional `label`: Beschriftung im Chip und auf der Filterkarte in Power BI (Standard: Spaltenname, z. B. für englische Apps auf einem deutschen Modell) |
 | `tiles[].visual` | `chartkitchen` oder `pnl` |
 | `tiles[].rect` | `[x, y, Breite, Höhe]` in Seitenpixeln |
-| `tiles[].bindings` | Rolle → Feld. Spalten immer mit Tabelle: `'Tabelle'[Spalte]`. Kennzahlen: Modell-Measure `'Tabelle'[Measure]` (Pflicht für Power BI) oder ein DAX-Ausdruck (nur App) |
+| `tiles[].bindings` | Rolle → Feld. Spalten immer mit Tabelle: `'Tabelle'[Spalte]`. Kennzahlen: Modell-Measure `'Tabelle'[Measure]` (Pflicht für Power BI) oder ein DAX-Ausdruck (nur App; `dwg check` meldet ihn als Hinweis `DAX_MEASURE`, `pbip pages` lehnt ab) |
 | `tiles[].filters` | feste Filter nur dieser Kachel, zusätzlich zu den Seitenfiltern (App: TREATAS in dieser Abfrage, Chip im Seitenkopf mit „nur <Kachel>“; Power BI: Visual-Filter), z. B. nur die echten GuV-Blöcke einer Kontendimension |
 | `tiles[].sortBy` | Sortierspalte je gruppierender Spalte (App: ORDER BY; Power BI: muss im Modell als „Nach Spalte sortieren“ stehen) |
 | `tiles[].sortBy` mit Measure | `{ "'T'[Spalte]": { "measure": "actual", "desc": true } }`: ORDER BY über ein Measure, nur für die innerste (letzte) gruppierende Spalte (bei äußeren Ebenen, z. B. P&L `levels` oder ChartKitchen mit `series`, stattdessen die Visual-Optionen nutzen: `chart.sortMode`, `columns.sort`). `measure` ist eine gebundene Measure-Rolle (`actual`, ohne Klammern) oder ein Measure-Verweis (`[Umsatz AC]`, `'T'[Umsatz AC]`); ein nicht gebundenes Measure kommt als Zusatzspalte `IGNORE(…)` in die Abfrage und ändert die Zeilenmenge nicht. `desc` sortiert absteigend. Power BI: ChartKitchen mit gebundener Rolle bekommt eine `query.sortDefinition` (in Desktop noch nicht gegengeprüft); P&L und nicht gebundene Measures nur einen Hinweis, dort bestimmt `columns.sort` bzw. `chart.sortMode` die Reihenfolge |
 | `tiles[].showItemsWithNoData` | Elemente ohne Daten behalten (App: ADDMISSINGITEMS, mit Filtern in CALCULATETABLE, aufgefüllt wird nur innerhalb der Filter; Power BI: `showAll`), z. B. GuV-Formelzeilen |
 | `tiles[].displayNames` | Anzeigename je Ergebnisspalte; Measure-Spalten heißen im Ergebnis wie die Rolle, z. B. `[actual]` |
+| `tiles[].formats` | nur App: Formatstring je Measure-Rolle, `{ "[actual]": "#,##0" }` (auch unter dem Measure: `'T'[M]`, `T[M]`, `[M]`). Geht vor dem Formatstring aus dem Modell, den `app page --model` sonst übernimmt; nötig bei dynamischen Formatstrings. Power BI nimmt immer den Formatstring des Measures |
+| `tiles[].measure` | nur mit Notation (siehe unten): `{ "unit", "kind", "good", "scaleGroup" }`, Einheit, Art und Wertungsrichtung der Kennzahl |
+| `tiles[].scale` | nicht von Hand setzen: Skalengruppe, die `app page` aus der Notation in die erzeugte Seite schreibt (nur App) |
 | `tiles[].objects` | Formatbereich-Objekte des Visuals, Namen wie in `capabilities.json` bzw. PBIR `visual.json` |
 | `tiles[].options` | nur App: Live-Optionen in einem einklappbaren Panel rechts neben dem Visual, `[{ "id", "label", "choices": [{ "label", "set": { "<objekt>": { "<eigenschaft>": wert } } }] }]`. Jede Wahl mischt `set` über `objects` (Reihenfolge der Optionen), ohne neue Abfrage. Startwahl: die Wahl, deren Werte alle schon in `objects` stehen (bei mehreren die mit den meisten Eigenschaften). Jedes `set` muss mindestens eine Eigenschaft setzen, die Beschriftungen je Option sind eindeutig. Speichert das Visual selbst eine dieser Formateigenschaften (persistProperties), zeigt das Panel die passende Wahl (oder keine, wenn keine passt), und ein Klick im Panel gilt wieder, auch auf die schon gedrückte Wahl. Die Bedienleiste der P&L (Ebene, Einheit, Dichte, Ansicht) speichert dagegen einen eigenen Leserzustand: Das Panel zeigt ihn nicht an; eine andere Wahl im Panel gewinnt (die P&L übernimmt geänderte Formatwerte), ein erneuter Klick auf die schon gedrückte Wahl ändert nichts. „Kopfzeilen aus“ in der Kopfleiste geht vor Optionen auf `titleBlock`, `toolbar`, `ibcsTitle` und `chart.chartButtons`. Power BI: ignoriert, der Bericht bekommt nur `objects` |
 
@@ -53,7 +56,7 @@ Text (`"Germany"`) für string, `true`/`false` für boolean, `null` für leer. *
 oder `"2026-03-01T00:00:00"`. Die App filtert damit per `DATE(2026, 3, 1)` (mit Uhrzeit `+ TIME(…)`), Power BI
 bekommt `datetime'2026-03-01T00:00:00'` wie von Desktop geschrieben. Mit `--model` (App) bzw. immer (PBIP) prüft dwg
 die Werte gegen den `dataType` im TMDL und bricht bei falschem Typ ab (`[2026]` auf einer Textspalte träfe still
-nichts). `dwg app page --model` schreibt außerdem den Datentyp der benutzten Spalten als `columnTypes` in die
+nichts). `dwg check --model` prüft dasselbe vorher, auch `savedFilters[].filters`, und meldet `VALUE_TYPE` (Fehler). `dwg app page --model` schreibt außerdem den Datentyp der benutzten Spalten als `columnTypes` in die
 erzeugte Seite: Abfrageergebnisse tragen keine Typen (Datum kommt als ISO-Text), so wird nur eine dateTime-Spalte
 zum Datum und eine Textspalte mit Werten wie `2026-01-01` bleibt Text. Ohne `--model` gilt ISO-Text als Datum.
 
@@ -131,6 +134,51 @@ Filter, Slicer) und Tab-Leiste. Schriftfaktor der Visuals: ChartKitchen `labels.
 P&L `style.fontPreset: uhd`, `fontZoom: 160` (das Visual deckelt bei 2,2), ohne `layout.maximize`. `dwg lint` prüft
 Mindestgrößen mit dem Faktor der Seite (Warnung unter 432 × 243, Fehler unter 270 × 162).
 
+## Notation: `specVersion`, `notation`, `measure`
+
+Die Notationsregeln (`dwg check --notation`) und die gemeinsame Skala je Einheit wirken nur, wenn die Spec
+`"specVersion": 2` hat oder einen `notation`-Block trägt. Ohne beides überspringt `check --notation` die Regeln für die
+Spec; mit `--strict` endet es dann mit Exit 1, ohne `--strict` mit Exit 0 und dem Hinweis auf `"specVersion": 2`.
+Ablauf im Skill: Ablauf F. Beispiel: `specs/notation.json`.
+
+```json
+{
+  "specVersion": 2,
+  "notation": {
+    "entity": "Muster Holding · Konzern",
+    "currency": "EUR",
+    "terms": { "AC": "Ist", "PY": "VJ", "PL": "Budget", "FC": "Prognose" },
+    "colors": { "preset": "blueOrange" },
+    "scaling": "m",
+    "scale": "page",
+    "waive": [{ "rule": "SCALE_MIXED", "page": "Kosten und Quote", "reason": "Verlauf und Struktur bewusst nebeneinander" }]
+  },
+  "pages": [{ "name": "Umsatz", "notation": { "scaling": "k" },
+    "tiles": [{ "id": "umsatz", "visual": "chartkitchen", "measure": { "unit": "EUR", "kind": "flow", "good": "up" }, "…": "…" }] }]
+}
+```
+
+| Feld | Bedeutung | Standard |
+| --- | --- | --- |
+| `specVersion` | `2` schaltet die Notation ein (auch ohne `notation`-Block). Specs aus `tile add` und ältere Specs haben kein Feld | keine Notation |
+| `notation.entity` | Zeile „wer“ des Titelblocks (berichtende Einheit) | leer, dann Befund `TITLE_LINES` |
+| `notation.currency` | ISO-Code der Währung, wenn der Formatstring eine Währung zeigt, aber keinen Code (`€`) | keiner |
+| `notation.terms` | Hausbegriffe je Szenario (`AC`, `PY`, `PL`, `FC`) für Titel, Köpfe, Legenden | Kürzel |
+| `notation.colors` | `preset` (`blueOrange`) oder `good`, `bad` als Hex | Visual-Standard |
+| `notation.scaling` | Berichtseinheit `k`, `m`, `b` oder `auto` | `auto` |
+| `notation.scale` | `page`: gemeinsame Skala je Einheit auf einer Seite (App zur Laufzeit, Power BI über `dwg scale snapshot` und die Rollen `scaleMax`/`scaleVarMax`); `off`: jede Kachel skaliert selbst | `page` |
+| `notation.waive` | Ausnahmen: `[{ "rule", "page"?, "tile"?, "reason" }]`, `reason` ist Pflicht. Der Befund bleibt mit `waived` stehen und sperrt nicht; ohne Treffer meldet `check` `WAIVE_UNUSED` | keine |
+| `pages[].notation` | dieselben Felder je Seite, das Feld der Seite gilt vor dem der Spec; `waive` dort ohne `page` | Spec |
+| `tiles[].measure.unit` | `EUR`, `USD`, … (ISO 4217), `%`, `pp`, `Stk`, `h`, `FTE`, freier Text: Skalengruppe, Einheit im Titel. Ohne Angabe aus dem Formatstring des Modells oder dem Measure-Namen | abgeleitet |
+| `tiles[].measure.kind` | `flow` (Periodensumme), `stock` (Stichtag), `ratio` (Quote, Δ in pp) | `ratio` bei `%`, sonst `flow` |
+| `tiles[].measure.good` | `up` (mehr ist gut), `down` (Kosten), `neutral`: Wertungsfarbe | `down` bei Kosten im Namen, sonst `up` |
+| `tiles[].measure.scaleGroup` | Name: Skalengruppe erzwingen; `false`: Kachel aus der Gruppe nehmen (Lupe, Ausreißer) | Gruppe aus Einheit und Richtung |
+
+Prüfen und korrigieren: `node dwg.mjs check --spec <spec> --model <X>.SemanticModel --notation --fix`, dann
+`--notation --strict`. Skala für Power BI vor `pbip pages`: `node dwg.mjs scale snapshot --spec <spec> --model
+<X>.SemanticModel` schreibt `<spec>.scale.json`, `pbip pages` nimmt die Datei selbst (`--scale <datei>`, `--no-scale`).
+Explizite `objects` einer Kachel gewinnen immer gegen die Notation.
+
 ## ChartKitchen byDatenWG (`chartkitchen`)
 
 `objects.chart.orientation`: `columns` `bars` `line` `waterfall` `intwaterfall` `catbridge` `table` `pareto`
@@ -149,6 +197,8 @@ Mindestgrößen mit dem Faktor der Seite (Warnung unter 432 × 243, Fehler unter
 | `xValue` | Kennzahl | 1 | X axis (Scatter) |
 | `xPrevious` | Kennzahl | 1 | X axis PY (Scatter, optional) |
 | `bubbleSize` | Kennzahl | 1 | Bubble size (optional) |
+| `bubbleSizePrevious` | Kennzahl | 1 | Bubble size PY (Scatter: zweite Blase in VJ-Farbe mit eigener Größe hinter der AC-Blase) |
+| `bubbleShare` | Kennzahl | 1 | Bubble share (mit `bubbleSize`: Anteil der Blase als Sektor ab 12 Uhr, z. B. eigener Umsatz im Marktvolumen; Pflichtrolle von Template C24) |
 | `series` | Spalte | 1 | Stack Series (Gestapelt) |
 | `colgroup` | Spalte | 2 | Spalten (Matrix) |
 | `filterInfo` | Kennzahl | 1 | Filter-Info (Fußzeile) |
@@ -157,6 +207,12 @@ Mindestgrößen mit dem Faktor der Seite (Warnung unter 432 × 243, Fehler unter
 | `rowType` | Spalte | 1 | Waterfall Type (sum/delta) |
 | `trend` | Spalte | 1 | Trend (time) |
 | `fcFlag` | Spalte | 1 | Forecast Flag (1/0) |
+| `scaleMax` | Kennzahl | 1 | Scale maximum (ein Wert für das ganze Visual, wirkt wie „Skala Minimum Maximum“ und folgt den Slicern) |
+| `scaleVarMax` | Kennzahl | 1 | Variance scale maximum (wie `scaleMax` für die Abweichungs-Panels) |
+
+`scaleMax` und `scaleVarMax` bindet `pbip pages` selbst an Bericht-Measures, wenn `<spec>.scale.json` aus `dwg scale
+snapshot` neben einer Notations-Spec liegt; die App gleicht die Skala zur Laufzeit an und braucht die Rollen nicht.
+Von Hand binden geht auch (z. B. ein Measure mit `ALLSELECTED` über alle Kacheln einer Seite).
 
 Häufige Objekte: `chart.invertList` („Kosten, Opex“: mehr ist schlecht), `chart.invert` (ganze Kachel),
 `chart.sortByImpact`, `chart.topN`, `chart.multiplesSameScale`, `chart.cardTrendChart` (`off` `sparkline` `columns`),
@@ -187,6 +243,9 @@ im Kitchen-Repo, Doku `chartkitchen-doku.html`.
 | `sortOrder` | Spalte | 1 | Sort order |
 | `comment` | Spalte | 1 | Comment |
 | `filterInfo` | Kennzahl | 1 | Filter info (footer) |
+| `reportMonth` | Kennzahl | 1 | Report month (Text oder Zahl, z. B. `SELECTEDVALUE` einer eigenen Monatstabelle; geht vor `columns.reportMonth`) |
+| `scaleMax` | Kennzahl | 1 | Scale maximum (wie bei ChartKitchen, für die Werte) |
+| `scaleVarMax` | Kennzahl | 1 | Variance scale maximum (für Δ-Balken und integrierte Δ-Wasserfälle) |
 | `fcFy` | Kennzahl | 1 | FC Full Year (outlook) |
 | `plFy` | Kennzahl | 1 | PL Full Year |
 

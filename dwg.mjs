@@ -43,7 +43,9 @@ const HELP = `dwg · eine App-Spec für Fabric App und Power BI
   app page --app <Rayfin-App> --spec <datei> --connector <name> [--model <Y.SemanticModel>]
                                          Seiten in eine Rayfin-App schreiben; Schriften lokal statt Google Fonts,
                                          mit --model auch fabscan.json (Konnektor → Modell für fabscan)
-  pbip new|register|pages …              Power-BI-Projekt erzeugen (dwg pbip ohne Argumente: Hilfe)
+  pbip new|register|pages …              Power-BI-Projekt erzeugen (dwg pbip ohne Argumente: Hilfe);
+                                         pages [--prune] nennt Seiten, die nicht in der Spec stehen, --prune entfernt
+                                         davon die von dwg angelegten
   validate [<X.Report> …]                PBIR gegen die offiziellen Schemas prüfen
   scale snapshot --spec <datei> [--report <X.Report>] [--model <Y.SemanticModel>] [--template <Z.Report>]
                  [--data <datensatz.mjs>] [--out <datei>] [--json] [--strict]
@@ -69,8 +71,12 @@ const HELP = `dwg · eine App-Spec für Fabric App und Power BI
                                          der Befunde an, schreibt die Spec und prüft erneut. --only filtert Codes.
                                          --json: { pages, tiles, findings, counts, notes }. Ohne --spec
                                          geht auch --report (mit --notation) oder --app.
+                                         Mit --model auch Werttypen von Filtern, Slicer-Vorgaben und gespeicherten
+                                         Filtern (VALUE_TYPE, wie pbip pages und app page); DAX als Kennzahl ist ein
+                                         Hinweis (DAX_MEASURE: nur App, pbip pages lehnt ab).
                                          Exit 0 ohne Fehler (--strict: auch ohne Warnungen), 1 bei Befunden,
-                                         2 bei Aufruf- oder Lesefehlern
+                                         2 bei Aufruf- oder Lesefehlern. --notation --strict auf einer Spec ohne
+                                         Notation: Exit 1 (nichts geprüft, Hinweis nennt "specVersion": 2)
   mockup build [--kitchen <pfad>] [--check]
                                          Pixelraster, Prüfungen und Skill-Konverter aus dem Kitchen-Repo holen
   mockup import --in <mockup-spec.json | Export-ZIP> --out <app-spec.json> [--model <Y.SemanticModel>] [--width 1920 --height 1080]
@@ -97,7 +103,8 @@ const CHECK_OPTS = new Set(["spec", "model", "report", "app", "notation", "data"
 
 /**
  * dwg check: Exit 0 ohne Fehler (mit --strict auch ohne Warnungen), 1 bei Befunden über der Schwelle, 2 bei Aufruf-
- * oder Lesefehlern. Befunde mit Ausnahme (waived) zählen nicht.
+ * oder Lesefehlern. Befunde mit Ausnahme (waived) zählen nicht. --notation --strict auf einer Spec ohne Notation
+ * (nichts nach Notation geprüft) ergibt Exit 1.
  */
 async function check(argv) {
     try {
@@ -141,8 +148,11 @@ async function check(argv) {
             res = await runCheck(opts);
         }
         const { pages, tiles, findings, counts, notes, fix } = res;
+        // --notation --strict auf einer Spec ohne Notation: nichts geprüft ist kein Bestehen
+        const unchecked = Boolean(a.strict && res.notationSkipped);
+        if (unchecked) { notes.push("--strict: die Spec wurde nicht nach Notation geprüft, darum Exit 1."); }
         console.log(a.json ? JSON.stringify({ pages, tiles, findings, counts, notes, ...(fix ? { fix } : {}) }, null, 2) : formatCheck(res, { notes }));
-        return counts.error || (a.strict && counts.warn) || fix?.broken.length ? 1 : 0;
+        return counts.error || (a.strict && counts.warn) || fix?.broken.length || unchecked ? 1 : 0;
     } catch (e) {
         console.error(`Fehler: ${e.message}`);
         return 2;

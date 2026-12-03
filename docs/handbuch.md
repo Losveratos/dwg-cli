@@ -74,6 +74,8 @@ node dwg.mjs pbip new --out "dwg Spike.Report" --name "dwg Spike" \
 node dwg.mjs pbip register --report "dwg Spike.Report" --pbiviz <ChartKitchen.pbiviz> --pbiviz <PnL.pbiviz>
 node dwg.mjs pbip pages --report "dwg Spike.Report" --spec specs/spike.json
 node dwg.mjs validate "dwg Spike.Report"
+# Seiten, die nicht mehr in der Spec stehen (umbenannt, entfernt), nennt pbip pages am Ende; --prune entfernt die von dwg
+node dwg.mjs pbip pages --report "dwg Spike.Report" --spec specs/spike.json --prune
 
 # Templates ansehen und eine Kachel aus einem Template anlegen, Felder schlägt dwg aus dem Modell vor (siehe unten)
 node dwg.mjs templates
@@ -121,7 +123,22 @@ npm run test:all
 | `group`, `template`, `description` (Seite) | Navigation oben, „C03 Name“, Erklärtext im Kopf der Seite | Seitenname „C03 Name“, Kopf-Textfeld |
 
 **Regel für beide Ziele:** Kennzahlen sind Modell-Measures (`'Tabelle'[Measure]`). Freie DAX-Ausdrücke gehen nur in
-der App; `dwg pbip` lehnt sie ab, `dwg app page --model` lässt sie durch.
+der App; `dwg pbip` lehnt sie ab, `dwg app page --model` lässt sie durch, `dwg check` meldet sie als Hinweis
+(`DAX_MEASURE`).
+
+**`dwg pbip pages`** baut zuerst alle Seiten der Spec im Speicher und schreibt erst danach. Bricht der Aufbau ab (zum
+Beispiel an einer DAX-Kennzahl oder einem Wert vom falschen Typ), bleibt der Bericht unverändert und `validate` grün.
+Eine Seite mit gleichem Anzeigenamen wird ersetzt, ihre ID bleibt. Jede Seite von dwg trägt in `page.json` die
+Annotation `dwg.spec` mit dem Namen der Spec. Am Ende nennt der Befehl die Seiten, die im Bericht stehen, aber nicht in
+der Spec, je mit dem, was `--prune` täte:
+
+```
+Nicht in der Spec: „GuV Statement“ (ohne dwg-Kennung, bleibt), „C07 Abweichung je Land“ (von dwg, --prune entfernt sie)
+```
+
+`--prune` entfernt nur Seiten mit der Kennung derselben Spec (umbenannte oder gestrichene Seiten). Von Hand gebaute
+Seiten, Seiten aus älteren dwg-Läufen ohne Kennung und Seiten einer anderen Spec bleiben immer; sie werden nur
+gemeldet. Bericht-Measures der Skala auf entfernten Seiten fallen mit weg.
 
 ## Was `dwg app page` in die App schreibt
 
@@ -224,7 +241,8 @@ Für Apps mit vielen Seiten (Showcase mit allen Templates). In der Spec: `slicer
   Interaktivität).
 - **Power BI:** Seitenname „C03 Säulen im Zeitverlauf“, im Kopf ein Textfeld (Titel, Gruppe, Erklärtext), im Filter-Panel
   je Slicer ein nativer Slicer (Dropdown, Startauswahl, Sync-Gruppe je Spalte, Filter „ist nicht leer“), Fußtext,
-  Kacheln auf denselben Rechtecken. Wiederholte Läufe behalten die Seiten-IDs.
+  Kacheln auf denselben Rechtecken. Wiederholte Läufe behalten die Seiten-IDs; Seiten, die nicht mehr in der Spec
+  stehen, nennt `pbip pages` am Ende, `--prune` entfernt die von dwg angelegten.
 - **Tests:** `app/test/unit.mjs` (App-Datei, Zonen, Layout-Vertrag, Pixelraster, Slicer-Prüfung), `pbip/test/unit.mjs`
   (Kopf, Fuß, Slicer-Stapel, Sync-Gruppen, „nicht leer“, gleiche Rechtecke, Schemas), Vitest in der App
   (`dwg-page.spec.ts`), Browser-Test `app/test/shell.mjs` (74 Prüfungen: Seitenmenü mit Suche, Esc und Klick daneben,
@@ -285,7 +303,9 @@ Bericht dafür nötig ist. Jede Meldung ist ein Befund wie bei `dwg lint` (`leve
 dazu `patch`, `rule` und bei Ausnahmen `waived`, siehe `docs/notation.md` 3.1): je Befund eine Zeile „Stufe CODE: Satz“,
 am Ende „n Seiten, m Kacheln, e Fehler, w Warnungen, h Hinweise“. Exit 0 ohne Fehler (mit `--strict` auch ohne
 Warnungen), Exit 1 bei Befunden über der Schwelle, Exit 2 bei Aufruf- oder Lesefehlern (Datei fehlt, JSON kaputt, Modell
-nicht lesbar, unbekannte Option oder unbekannter Code bei `--only`). `--json` liefert
+nicht lesbar, unbekannte Option oder unbekannter Code bei `--only`). `--notation --strict` auf einer Spec ohne Notation
+endet mit Exit 1: es wurde nichts nach Notation geprüft, der Hinweis nennt den nächsten Schritt (`"specVersion": 2` in
+die Spec setzen). Ohne `--strict` bleibt es bei Exit 0 mit diesem Hinweis. `--json` liefert
 `{ pages, tiles, findings, counts: { error, warn, info, waived }, notes }`. `--only` zeigt nur die genannten Codes
 (groß oder klein geschrieben); SPEC-Fehler bleiben stehen, wenn ihretwegen Regeln übersprungen wurden. `--notation`
 schaltet die Notationsregeln aus `rules/lib/rules/` zu (Dateien mit `_` am Anfang sind Hilfsmodule); sie prüfen nur
@@ -301,7 +321,15 @@ dabei neue SPEC- oder FIELD-Fehler, schreibt es nichts (Exit 1). Geprüft wird o
   Slicer, Auflösung, Seitenkennungen und `rect` im Inhaltsbereich.
 - *Rollen und Bindungen* je Kachel mit `daxQuery` aus dem Adapter, derselbe Aufruf wie in `dwg app page`, nur ohne zu
   schreiben: unbekannte Rollen, falsche Anzahl Felder, ungültige Spaltenreferenzen.
-- *Felder* (nur mit `--model`, Code `FIELD`): Bindungen, Filter und Slicer müssen im Modell vorkommen.
+- *Felder* (nur mit `--model`, Code `FIELD`): Bindungen, Filter, Slicer, gespeicherte Filter und die Fassungen eines
+  Visual-Wechsels (`alternatives`) müssen im Modell vorkommen.
+- *Werttypen* (nur mit `--model`, Code `VALUE_TYPE`, Fehler): Werte in `pages[].filters`, `tiles[].filters`,
+  `slicers[].default` und `savedFilters[].filters` passen zum Datentyp der Spalte (`"2026"` auf einer int64-Spalte, `7`
+  auf einer Textspalte). Dieselbe Prüfung (`checkValues`) wie in `dwg app page` und `dwg pbip pages`: was `check` mit
+  `--model` ohne Fehler durchlässt, scheitert dort nicht an Werttypen.
+- *Hinweis DAX als Kennzahl* (`DAX_MEASURE`, auch ohne `--model`): eine Measure-Rolle mit freiem DAX-Ausdruck statt
+  Feldreferenz. Nur App, `pbip pages` lehnt ab; für den Bericht ein Measure im Modell anlegen. Kein Fehler, auch mit
+  `--strict` nicht.
 - *Warnung feste Zeitfilter* (`TIME_FILTER`): `pages[].filters` oder `tiles[].filters` auf Jahr, Quartal, Monat, Woche oder Datum
   (nach dem Spaltennamen, mit `--model` auch `dateTime`-Spalten) stehen still in jeder Abfrage und lassen sich in der App
   nicht ändern; dort erscheinen sie nur als Chip im Seitenkopf. Die Warnung nennt den passenden Slicer mit Vorgabe

@@ -4,7 +4,7 @@
 // Einstieg normalerweise über `node dwg.mjs pbip …`, direkt geht auch:
 //   node pbip/dwg-pbip.mjs new      --out "dwg Spike.Report" --name "dwg Spike" --model "<X>.SemanticModel" --template "<Y>.Report"
 //   node pbip/dwg-pbip.mjs register --report "dwg Spike.Report" --pbiviz <datei.pbiviz> [--pbiviz …]
-//   node pbip/dwg-pbip.mjs pages    --report "dwg Spike.Report" --spec specs/spike.json [--scale <spec>.scale.json | --no-scale]
+//   node pbip/dwg-pbip.mjs pages    --report "dwg Spike.Report" --spec specs/spike.json [--scale <spec>.scale.json | --no-scale] [--prune]
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -34,10 +34,22 @@ const HELP = `dwg pbip · App-Spec → Power-BI-Projekt (PBIR)
 
   new       --out <X.Report> --name <Anzeigename> --model <Y.SemanticModel> --template <Z.Report>
   register  --report <X.Report> --pbiviz <datei.pbiviz> [--pbiviz …]
-  pages     --report <X.Report> --spec <app-spec.json> [--scale <datei> | --no-scale]
+  pages     --report <X.Report> --spec <app-spec.json> [--scale <datei> | --no-scale] [--prune]
             Liegt <spec>.scale.json neben der Spec (dwg scale snapshot), bekommt jede Kachel einer Skalengruppe ein
-            Bericht-Measure für die Rolle scaleMax (und scaleVarMax), nur bei Specs mit Notation
+            Bericht-Measure für die Rolle scaleMax (und scaleVarMax), nur bei Specs mit Notation.
+            Seiten werden erst geschrieben, wenn alle gebaut sind: ein Abbruch lässt den Bericht unverändert.
+            Am Ende stehen die Seiten, die im Bericht sind, aber nicht in der Spec („Nicht in der Spec“).
+            --prune entfernt davon die Seiten, die dwg aus dieser Spec angelegt hat (Annotation dwg.spec in
+            page.json); von Hand gebaute Seiten bleiben immer
 `;
+
+/** Seite im Bericht, die nicht in der Spec steht, mit dem, was --prune mit ihr täte */
+const staleLabel = spec => p => {
+    const name = `„${p.name ?? p.id}“`;
+    if (!p.dwg) { return `${name} (ohne dwg-Kennung, bleibt)`; }
+    if (p.spec !== (typeof spec.name === "string" ? spec.name : "")) { return `${name} (aus der Spec „${p.spec}“, bleibt)`; }
+    return `${name} (von dwg, --prune entfernt sie)`;
+};
 
 export function main(argv) {
     const a = args(argv);
@@ -54,13 +66,16 @@ export function main(argv) {
         const specFile = need(a, "spec");
         const spec = readSpec(specFile);
         if (a.scale === true) { throw new Error("--scale braucht eine Datei."); }
+        if (a.prune != null && a.prune !== true) { throw new Error(`--prune hat keinen Wert („${a.prune}“).`); }
         const auto = scaleFileOf(specFile);
         const scaleFile = a["no-scale"] ? null : a.scale ?? (isNotationSpec(spec) && fs.existsSync(auto) ? auto : null);
         const scale = scaleFile ? readScaleFile(scaleFile) : null;
-        const { created, warnings, scaleMeasures } = addPages(need(a, "report"), spec, { scale });
+        const { created, warnings, scaleMeasures, stale, pruned } = addPages(need(a, "report"), spec, { scale, prune: Boolean(a.prune) });
         for (const p of created) { console.log(`Seite „${p.name}“: ${p.tiles} Kacheln (${p.id})`); }
         if (scale) { console.log(`Skala: ${scaleMeasures} Bericht-Measures aus ${path.basename(scaleFile)} (Stand ${scale.stand})`); }
         for (const w of warnings) { console.log(`Hinweis: ${w}`); }
+        if (pruned.length) { console.log(`Entfernt (--prune): ${pruned.map(p => `„${p.name}“`).join(", ")}`); }
+        if (stale.length) { console.log(`Nicht in der Spec: ${stale.map(staleLabel(spec)).join(", ")}`); }
     } else {
         console.log(HELP);
         if (cmd) { throw new Error(`Unbekannter Befehl: ${cmd}`); }

@@ -301,12 +301,18 @@ export function checkSpec(spec) {
     if (problems.length) { throw new Error(`Spec passt nicht:\n  ${problems.join("\n  ")}`); }
 }
 
-/** Filterwerte gegen den Datentyp der Spalte prüfen (Text auf einer Zahlenspalte träfe still nichts) */
-function checkValues(where, model, column, values) {
+/**
+ * Filterwerte gegen den Datentyp der Spalte prüfen (Text auf einer Zahlenspalte träfe still nichts). Gemeinsam für
+ * dwg check, dwg app page und dwg pbip pages. Probleme mit Code: FIELD (Spalte fehlt im Modell) oder VALUE_TYPE.
+ * @returns {{ code: "FIELD" | "VALUE_TYPE", text: string }[]}
+ */
+export function checkValues(where, model, column, values) {
     let col;
-    try { col = resolveField(model, column, "Grouping"); } catch (e) { return [`${where}: ${e.message}`]; }
-    return (values ?? []).map(v => valueProblem(v, col.dataType)).filter(Boolean).map(p => `${where}, ${column}: ${p}`);
+    try { col = resolveField(model, column, "Grouping"); } catch (e) { return [{ code: "FIELD", text: `${where}: ${e.message}` }]; }
+    return (values ?? []).map(v => valueProblem(v, col.dataType)).filter(Boolean).map(p => ({ code: "VALUE_TYPE", text: `${where}, ${column}: ${p}` }));
 }
+
+const texts = problems => problems.map(p => p.text);
 
 /** `'Tabelle'[Spalte]`, wie normColumn() in dwg-page.ts (Schlüssel für columnTypes) */
 const columnKey = (table, name) => `'${table.replace(/'/g, "''")}'[${name.replace(/]/g, "]]")}]`;
@@ -370,32 +376,39 @@ export function tileFormats(tile, model, roles, notes) {
 }
 
 /** Felder der Spec gegen ein TMDL-Modell prüfen (optional, wenn das Modell als PBIP vorliegt) */
-export function checkFields(tile, model, roles) {
+export const checkFields = (tile, model, roles) => texts(fieldProblems(tile, model, roles));
+
+/** wie checkFields, je Problem mit Code (FIELD oder VALUE_TYPE, siehe checkValues) */
+export function fieldProblems(tile, model, roles) {
     const problems = [];
+    const field = text => problems.push({ code: "FIELD", text });
     for (const [role, refs] of Object.entries(tile.bindings)) {
         for (const ref of [].concat(refs)) {
             const kind = roles.kind[role];
-            if (kind === "Measure") {
-                try { parseRef(ref); } catch { continue; }          // freier DAX-Ausdruck: nur in der App erlaubt
-            }
+            if (kind === "Measure" && isDaxMeasure(ref)) { continue; }   // freier DAX-Ausdruck: nur in der App erlaubt
             try { resolveField(model, ref, kind === "Measure" ? "Measure" : "Grouping"); }
-            catch (e) { problems.push(`Kachel ${tile.id}, Rolle ${role}: ${e.message}`); }
+            catch (e) { field(`Kachel ${tile.id}, Rolle ${role}: ${e.message}`); }
         }
     }
     // sortBy nach Measure: Rolle (actual) gilt ohne Prüfung, sonst muss der Verweis ein Measure des Modells sein
     for (const [col, s] of Object.entries(tile.sortBy ?? {})) {
         const m = isObject(s) && typeof s.measure === "string" ? s.measure.trim() : "";
         if (!m || (roles.kind[m] === "Measure" && tile.bindings[m] != null)) { continue; }
-        try { parseRef(m); } catch { problems.push(`Kachel ${tile.id}, sortBy ${col}: „${m}“ ist weder eine gebundene Measure-Rolle noch ein Measure-Verweis.`); continue; }
+        try { parseRef(m); } catch { field(`Kachel ${tile.id}, sortBy ${col}: „${m}“ ist weder eine gebundene Measure-Rolle noch ein Measure-Verweis.`); continue; }
         try { resolveField(model, m, "Measure"); }
         catch (e) {
             const role = /^\[(.+)\]$/.exec(m)?.[1];
             const hint = role && roles.kind[role] === "Measure" && tile.bindings[role] != null ? ` Die gebundene Rolle heißt ${role} (ohne Klammern).` : "";
-            problems.push(`Kachel ${tile.id}, sortBy ${col}: ${e.message}${hint}`);
+            field(`Kachel ${tile.id}, sortBy ${col}: ${e.message}${hint}`);
         }
     }
     for (const f of tile.filters ?? []) { problems.push(...checkValues(`Kachel ${tile.id}, Filter`, model, f.column, f.values)); }
     return problems;
+}
+
+/** Bindung einer Measure-Rolle, die keine Feldreferenz ist (freier DAX-Ausdruck): die App rechnet sie, pbip pages lehnt ab */
+export function isDaxMeasure(ref) {
+    try { parseRef(ref); return false; } catch { return true; }
 }
 
 export async function generateAppPages({ appDir, spec, connector, model: modelDir }) {
@@ -472,7 +485,7 @@ export async function generateAppPages({ appDir, spec, connector, model: modelDi
             }
         }
         if (model) {
-            for (const f of page.filters ?? []) { problems.push(...checkValues(`Seite „${page.name}“, Filter`, model, f.column, f.values)); }
+            for (const f of page.filters ?? []) { problems.push(...texts(checkValues(`Seite „${page.name}“, Filter`, model, f.column, f.values))); }
         }
         const name = slug(page.name);
         const pagesDir = path.join(src, "dwg", "pages");
@@ -519,7 +532,7 @@ export async function generateAppPages({ appDir, spec, connector, model: modelDi
             for (const ref of [s.column, s.sortBy].filter(Boolean)) {
                 try { resolveField(model, ref, "Grouping"); } catch (e) { problems.push(`Slicer „${s.label}“: ${e.message}`); }
             }
-            if (s.default?.length) { problems.push(...checkValues(`Slicer „${s.label}“, default`, model, s.column, s.default)); }
+            if (s.default?.length) { problems.push(...texts(checkValues(`Slicer „${s.label}“, default`, model, s.column, s.default))); }
         }
     }
     const appName = slug(spec.name ?? "app");
@@ -536,7 +549,7 @@ export async function generateAppPages({ appDir, spec, connector, model: modelDi
     };
     if (model) {
         for (const v of spec.savedFilters ?? []) {
-            for (const f of v.filters) { problems.push(...checkValues(`Gespeicherter Filter „${v.name}“`, model, f.column, f.values)); }
+            for (const f of v.filters) { problems.push(...texts(checkValues(`Gespeicherter Filter „${v.name}“`, model, f.column, f.values))); }
         }
     }
     // Datentyp je Slicer-Spalte und je Spalte der gespeicherten Filter (Datumswerte)
