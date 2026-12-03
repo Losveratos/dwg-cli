@@ -15,6 +15,8 @@ for (const year of [2025, 2026]) {
         const date = `${year}-${String(m).padStart(2, "0")}-01T00:00:00`;
         calender.push([date, year, m, MONTHS[m - 1]]);
         COUNTRIES.forEach((country, i) => {
+            // Poland nur 2025: Jahr 2026 und Land Poland ergibt null Zeilen (Leerzustand der Kachel)
+            if (country === "Poland" && year === 2026) { return; }
             const base = (900 - i * 110) * (1 + 0.08 * Math.sin(m / 2)) * (year === 2026 ? 1.06 : 1);
             const ac = Math.round(base * (0.9 + 0.2 * rnd()));
             fact.push([country, date, ac, Math.round(base / 1.06 * (0.9 + 0.2 * rnd())), Math.round(base * 1.02)]);

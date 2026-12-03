@@ -101,7 +101,7 @@ const tileText = id => page.$eval(`[data-dwg-tile="${id}"]`, el => el.textConten
 await page.goto(`http://localhost:${server.address().port}/index.html`);
 const tiles = await page.evaluate(() => 0);   // Platzhalter, echte Zahl nach dem Rendern
 await page.waitForFunction(() => document.querySelectorAll("[data-dwg-tile]").length > 0
-    && [...document.querySelectorAll("[data-dwg-tile]")].every(t => t.querySelector("svg") || t.querySelector("[role=alert]")), null, { timeout: 30000 });
+    && [...document.querySelectorAll("[data-dwg-tile]")].every(t => t.querySelector("svg") || t.querySelector("[role=alert]") || t.querySelector("[data-dwg-empty]")), null, { timeout: 30000 });
 await page.waitForTimeout(500);
 const ids = await page.$$eval("[data-dwg-tile]", els => els.map(e => e.dataset.dwgTile));
 void tiles;

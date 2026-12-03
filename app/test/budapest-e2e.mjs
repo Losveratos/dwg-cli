@@ -98,7 +98,7 @@ async function runPage(pageId) {
     const settle = async () => {
         await page.waitForTimeout(400);
         await page.waitForFunction(() => [...document.querySelectorAll("[data-dwg-tile]")].length > 0
-            && [...document.querySelectorAll("[data-dwg-tile]")].every(t => t.querySelector("svg") || t.querySelector("[role=alert]")), null, { timeout: 30000 });
+            && [...document.querySelectorAll("[data-dwg-tile]")].every(t => t.querySelector("svg") || t.querySelector("[role=alert]") || t.querySelector("[data-dwg-empty]")), null, { timeout: 30000 });
         await page.waitForTimeout(500);
     };
     const rects = () => page.$$eval("[data-dwg-tile]", els => els.map(e => {

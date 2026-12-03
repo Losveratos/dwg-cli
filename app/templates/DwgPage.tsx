@@ -8,7 +8,9 @@
 // einen Schalter, jede Fassung fragt beim Wechsel neu ab. `phone` legt den Schriftfaktor 2,7 unter die Objekte der
 // Visuals (Handy-Format). Sprache der Bedienelemente `lang` (Standard de), Gebietsschema der
 // Visuals `locale` (Standard aus lang). Kacheln mit Skalengruppe (Notation, Feld `scale`) bekommen einen gemeinsamen
-// Maßstab je Einheit (dwg-scale.ts, docs/notation.md 4.4). Von `dwg app page` geschrieben, wird bei jedem Lauf ersetzt.
+// Maßstab je Einheit (dwg-scale.ts, docs/notation.md 4.4). Liefert eine Abfrage null Zeilen, zeichnet die Kachel das
+// Visual nicht (dessen Startseite richtet sich an Berichtsautoren), sondern einen Satz für Leser und „Filter zurücksetzen“.
+// Von `dwg app page` geschrieben, wird bei jedem Lauf ersetzt.
 
 import { useEffect, useMemo, useReducer, useRef, useState, type CSSProperties } from 'react';
 
@@ -232,6 +234,8 @@ interface TileProps {
   scale?: ScaleCoordinator | null;
   /** Handy-Format: Schriftfaktor 2,7 für die Visuals */
   phone: boolean;
+  /** Leerzustand: Filter zurücksetzen (Slicer der Shell auf die Vorgabe, Querfilter weg); ohne: kein Knopf */
+  onReset?: () => void;
 }
 
 /** Zustand der Skala als Text am DOM (Tests, Fehlersuche): Phase, Messungen, Runde, Befunde */
@@ -253,7 +257,7 @@ function withScale(objects: VisualObjects | undefined, patch: VisualObjects): Vi
   return out;
 }
 
-function DwgTile({ tile, page, connection, selection, extraFilters, clearToken, isDark, hideHeaders, fit, onSelect, onNeed, c, k, t, locale, scale, phone }: TileProps) {
+function DwgTile({ tile, page, connection, selection, extraFilters, clearToken, isDark, hideHeaders, fit, onSelect, onNeed, c, k, t, locale, scale, phone, onReset }: TileProps) {
   const wrap = useRef<HTMLDivElement>(null);
   // Skala: Runde der Injektion, mit der das Visual gerade rendert, und die Skalen-Objekte (als Text verglichen, damit
   // ein Neuzeichnen der Seite ohne neue Werte das Visual nicht neu rendert)
@@ -366,6 +370,13 @@ function DwgTile({ tile, page, connection, selection, extraFilters, clearToken, 
         });
       }
     : undefined;
+  // null Zeilen (Filter ohne Treffer): Leerzustand statt Visual. Mit Skala meldet die Kachel leere Achsen, damit die
+  // übrigen Kacheln der Gruppe nicht auf die Frist warten
+  const empty = !!table && table.rows.length === 0 && !message;
+  useEffect(() => {
+    if (empty) reportScale();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [empty, q.query, roundNow]);
   // Leser-Schalter im Visual (YTD, Vergleich, Ansicht …) erkennt die Skala an der nächsten Messung (dwg-scale.ts)
   const pnlNeed = onNeed && tile.visual === 'pnl' ? measure : null;
   const onRendered = pnlNeed || scaleOn ? () => { pnlNeed?.(); reportScale(); } : undefined;
@@ -377,7 +388,7 @@ function DwgTile({ tile, page, connection, selection, extraFilters, clearToken, 
         data-dwg-scale={scaleOn ? (scaleHidden ? 'measure' : 'shown') : undefined}
         data-dwg-scale-state={scaleOn ? scaleStateText(scale!, tile.id) : undefined}
       >
-        {table && (
+        {table && !empty && (
           <DwgVisual
             visual={tile.visual}
             table={table}
@@ -395,6 +406,41 @@ function DwgTile({ tile, page, connection, selection, extraFilters, clearToken, 
             onRendered={onRendered}
             onError={(err) => setRenderError({ query: q.query, message: err instanceof Error ? err.message : String(err) })}
           />
+        )}
+        {empty && (
+          <div
+            data-dwg-empty={tile.id}
+            style={{
+              position: 'absolute',
+              inset: 0,
+              display: 'grid',
+              placeItems: 'center',
+              boxSizing: 'border-box',
+              padding: Math.round(12 * k),
+              textAlign: 'center',
+            }}
+          >
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: Math.round(10 * k) }}>
+              <p style={{ margin: 0, font: `500 ${13 * k}px/${18 * k}px ${FONT}`, color: c.muted }}>{t.noData}</p>
+              {onReset && (
+                <button
+                  type="button"
+                  onClick={onReset}
+                  style={{
+                    font: `500 ${12 * k}px/${16 * k}px ${FONT}`,
+                    padding: `${4 * k}px ${12 * k}px`,
+                    borderRadius: 999,
+                    border: `${Math.max(1, Math.round(k))}px solid ${c.accent}`,
+                    background: c.accentSoft,
+                    color: c.accentStrong,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {t.resetFilters}
+                </button>
+              )}
+            </div>
+          </div>
         )}
         {isLoading && (
           <div
@@ -526,6 +572,11 @@ interface PageProps {
   crossFilter?: boolean;
   /** Handy-Format: Schriftfaktor 2,7 für ChartKitchen und P&L (Spec-Werte gehen vor) */
   phone?: boolean;
+  /**
+   * Filter von außen auf die Vorgabe zurücksetzen (Slicer der Shell); nur setzen, wenn sie davon abweichen. Der Knopf
+   * im Leerzustand ruft es auf und hebt dazu den Querfilter der Seite auf.
+   */
+  onResetFilters?: () => void;
 }
 
 interface SwitchProps {
@@ -601,6 +652,7 @@ export function DwgPage({
   uiScale = 1,
   crossFilter = true,
   phone = false,
+  onResetFilters,
 }: PageProps) {
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
@@ -650,6 +702,13 @@ export function DwgPage({
     setSelection(null);
     setClearToken((n) => n + 1);
   };
+  // Leerzustand: Querfilter aufheben und die Filter von außen zurücksetzen; nichts davon aktiv, dann kein Knopf
+  const resetAll = selection || onResetFilters
+    ? () => {
+        if (selection) clear();
+        onResetFilters?.();
+      }
+    : undefined;
   const w = fixedWidth ?? width;
   const narrow = !fixedWidth && w > 0 && w < 900;
   // Grundkontext der Skala: Slicer und Kachelgröße (Seite = eigene Koordination); eine Klick-Auswahl friert ein
@@ -739,6 +798,7 @@ export function DwgPage({
                 locale={loc}
                 scale={scale}
                 phone={phone}
+                onReset={resetAll}
               />
             </section>
             );

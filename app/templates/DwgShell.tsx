@@ -16,7 +16,9 @@
 // „phone“ (Handy, MockupKitchen-Vorlage „Handy · Übersicht“): Seite 1080 px breit im Hochformat, auf die Gerätebreite
 // skaliert (höchstens PHONE_MAX_WIDTH, auf breiten Bildschirmen mittig), senkrecht scrollbar. Kopf mit Burger-Knopf,
 // Seitentitel und Ansichten-Schalter, darunter die Chip-Zeile der gespeicherten Filter, unten die Tab-Leiste (bis zu
-// fünf Seiten). Das Burger-Menü liegt über der Seite: alle Seiten, gespeicherte Filter, Slicer.
+// fünf Seiten). Das Burger-Menü liegt über der Seite: alle Seiten, gespeicherte Filter, Slicer. Der Burger-Knopf zählt
+// die Slicer, die von der Vorgabe abweichen; die Chip-Zeile zeigt die aktiven Slicer als Chips mit × (wie die
+// Filterleiste im Querformat), vor den gespeicherten Filtern.
 // Gespeicherte Filter (app.savedFilters) stehen auch im Querformat als Chip-Zeile unter dem Seitenkopf; mit
 // app.chipRow false (MockupKitchen ab 0.13) ohne Zeile: im Handy nur im Burger, im Querformat oben im Filter-Panel
 // bzw. ohne Panel neben dem Seitentitel. Ansichten
@@ -68,6 +70,7 @@ import {
   type DwgLang,
   type DwgPageSpec,
   type DwgResolution,
+  type DwgSlicerChip,
   type DwgSlicerSpec,
   type DwgSlicerState,
   type DwgUiText,
@@ -466,17 +469,7 @@ function FilterBar({ app, page, state, setState, defaults, c, k, isDark, height,
   const { t, lang, locale } = loc;
   const chips = slicerChips(app.slicers, state, defaults, lang, locale);
   const changed = app.slicers.some((s) => !sameValues(state[s.column] ?? [], defaults[s.column] ?? []));
-  const list = useRef<HTMLUListElement>(null);
   const bar = useRef<HTMLDivElement>(null);
-  const remove = (column: string, index: number) => {
-    setState((prev) => ({ ...prev, [column]: [] }));
-    // Fokus auf den nächsten Chip (sonst den vorigen, sonst „Filter“), der Knopf × verschwindet mit dem Chip
-    requestAnimationFrame(() => {
-      const left = [...(list.current?.querySelectorAll<HTMLButtonElement>('button[data-dwg-chip-remove]') ?? [])];
-      (left[Math.min(index, left.length - 1)] ?? bar.current?.querySelector<HTMLButtonElement>('[data-dwg-toggle=filter]'))?.focus();
-    });
-  };
-  const font = `500 ${11.5 * k}px/${15 * k}px ${FONT}`;
   return (
     <div
       ref={bar}
@@ -510,52 +503,15 @@ function FilterBar({ app, page, state, setState, defaults, c, k, isDark, height,
         {t.filters}
         {chips.length > 0 && <span aria-label={t.active(chips.length)}>({chips.length})</span>}
       </button>
-      <ul ref={list} aria-label={t.activeFilters} style={{ display: 'flex', flexWrap: height ? 'nowrap' : 'wrap', gap: 6 * k, margin: 0, padding: 0, listStyle: 'none', minWidth: 0 }}>
-        {chips.map((chip, i) => (
-          <li
-            key={chip.column}
-            data-dwg-filter-chip={chip.column}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 2 * k,
-              padding: `${1 * k}px ${2 * k}px ${1 * k}px ${9 * k}px`,
-              borderRadius: 999,
-              border: `1px solid ${chip.changed ? c.accent : c.border}`,
-              background: chip.changed ? c.accentSoft : c.surface,
-              color: c.text,
-              font,
-              whiteSpace: 'nowrap',
-            }}
-          >
-            <span>
-              <span style={{ color: c.muted }}>{chip.label}:</span> {chip.values}
-            </span>
-            <button
-              type="button"
-              data-dwg-chip-remove={chip.column}
-              aria-label={t.removeChip(chip.label, chip.values)}
-              title={t.removeChipTitle}
-              onClick={() => remove(chip.column, i)}
-              style={{
-                display: 'grid',
-                placeItems: 'center',
-                width: 20 * k,
-                height: 20 * k,
-                padding: 0,
-                border: 0,
-                borderRadius: 999,
-                background: 'transparent',
-                color: c.muted,
-                font: `500 ${14 * k}px/1 ${FONT}`,
-                cursor: 'pointer',
-              }}
-            >
-              ×
-            </button>
-          </li>
-        ))}
-      </ul>
+      <SlicerChipList
+        chips={chips}
+        onRemove={(column) => setState((prev) => ({ ...prev, [column]: [] }))}
+        fallback={() => bar.current?.querySelector<HTMLButtonElement>('[data-dwg-toggle=filter]')}
+        c={c}
+        k={k}
+        t={t}
+        nowrap={!!height}
+      />
       {chips.length === 0 && <span style={{ font: `400 ${11.5 * k}px/${15 * k}px ${FONT}`, color: c.muted, whiteSpace: 'nowrap' }}>{t.noFilter}</span>}
       <FixedFilterChips
         page={page}
@@ -572,6 +528,89 @@ function FilterBar({ app, page, state, setState, defaults, c, k, isDark, height,
         </button>
       )}
     </div>
+  );
+}
+
+/**
+ * Aktive Slicer als Chips mit × (hebt den Filter auf, Auswahl „Alle“): Filterleiste im Querformat und Chip-Zeile im
+ * Handy. Nach dem Entfernen wandert der Fokus zum nächsten Chip, sonst zum vorigen, sonst auf `fallback`.
+ */
+function SlicerChipList({
+  chips,
+  onRemove,
+  fallback,
+  c,
+  k,
+  t,
+  nowrap,
+  style,
+}: {
+  chips: DwgSlicerChip[];
+  onRemove: (column: string) => void;
+  fallback: () => HTMLElement | null | undefined;
+  c: Palette;
+  k: number;
+  t: DwgUiText;
+  nowrap?: boolean;
+  style?: CSSProperties;
+}) {
+  const list = useRef<HTMLUListElement>(null);
+  const remove = (column: string, index: number) => {
+    onRemove(column);
+    // der Knopf × verschwindet mit dem Chip
+    requestAnimationFrame(() => {
+      const left = [...(list.current?.querySelectorAll<HTMLButtonElement>('button[data-dwg-chip-remove]') ?? [])];
+      (left[Math.min(index, left.length - 1)] ?? fallback())?.focus();
+    });
+  };
+  const font = `500 ${11.5 * k}px/${15 * k}px ${FONT}`;
+  return (
+    <ul ref={list} aria-label={t.activeFilters} style={{ display: 'flex', flexWrap: nowrap ? 'nowrap' : 'wrap', gap: 6 * k, margin: 0, padding: 0, listStyle: 'none', minWidth: 0, ...style }}>
+      {chips.map((chip, i) => (
+        <li
+          key={chip.column}
+          data-dwg-filter-chip={chip.column}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 2 * k,
+            padding: `${1 * k}px ${2 * k}px ${1 * k}px ${9 * k}px`,
+            borderRadius: 999,
+            border: `${Math.max(1, Math.round(k * 0.8))}px solid ${chip.changed ? c.accent : c.border}`,
+            background: chip.changed ? c.accentSoft : c.surface,
+            color: c.text,
+            font,
+            whiteSpace: 'nowrap',
+          }}
+        >
+          <span>
+            <span style={{ color: c.muted }}>{chip.label}:</span> {chip.values}
+          </span>
+          <button
+            type="button"
+            data-dwg-chip-remove={chip.column}
+            aria-label={t.removeChip(chip.label, chip.values)}
+            title={t.removeChipTitle}
+            onClick={() => remove(chip.column, i)}
+            style={{
+              display: 'grid',
+              placeItems: 'center',
+              width: 20 * k,
+              height: 20 * k,
+              padding: 0,
+              border: 0,
+              borderRadius: 999,
+              background: 'transparent',
+              color: c.muted,
+              font: `500 ${14 * k}px/1 ${FONT}`,
+              cursor: 'pointer',
+            }}
+          >
+            ×
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -1089,6 +1128,9 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
     setSaved({ name: v.name, extra: r.extra });
   };
   const extra = activeSaved && saved ? saved.extra : null;
+  // Slicer, die von der Vorgabe abweichen (Zähler am Burger-Knopf); Zurücksetzen für den Leerzustand der Kacheln
+  const changedCount = app.slicers.filter((s) => !sameValues(state[s.column] ?? [], defaults[s.column] ?? [])).length;
+  const resetFilters = useCallback(() => setState(() => defaults), [defaults]);
   // eine Referenz je Auswahl: Theme, Fenstergröße, Auflösung und Kopfzeilen lösen keine neuen Abfragen aus
   const filters = useMemo(
     () => [...slicerFilters(app.slicers, state, app.columnTypes), ...(extra ?? [])],
@@ -1334,6 +1376,7 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
       />
     ) : null;
     const box = (b: DwgBox): CSSProperties => ({ position: 'absolute', boxSizing: 'border-box', left: b.x, top: b.y, width: b.w, height: b.h });
+    const phoneChips = slicerChips(app.slicers, state, defaults, lang, app.locale);
     return (
       <div
         ref={ref}
@@ -1360,10 +1403,11 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
                     data-dwg-burger-toggle=""
                     aria-expanded={burger}
                     aria-controls={BURGER_ID}
-                    aria-label={t.openBurger}
-                    title={t.openBurger}
+                    aria-label={changedCount ? `${t.openBurger} (${t.burgerCount(changedCount)})` : t.openBurger}
+                    title={changedCount ? `${t.openBurger} (${t.burgerCount(changedCount)})` : t.openBurger}
                     onClick={() => setBurger(true)}
                     style={{
+                      position: 'relative',
                       display: 'grid',
                       placeItems: 'center',
                       flex: 'none',
@@ -1377,6 +1421,29 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
                     }}
                   >
                     <Icon d={ICON_MENU} size={22 * kp} />
+                    {changedCount > 0 && (
+                      <span
+                        aria-hidden
+                        data-dwg-burger-count=""
+                        style={{
+                          position: 'absolute',
+                          top: -7 * kp,
+                          right: -7 * kp,
+                          minWidth: 18 * kp,
+                          height: 18 * kp,
+                          boxSizing: 'border-box',
+                          padding: `0 ${5 * kp}px`,
+                          borderRadius: 999,
+                          border: `${Math.round(kp)}px solid ${c.surface}`,
+                          background: c.accentStrong,
+                          color: c.onAccent,
+                          font: `700 ${11 * kp}px/${16 * kp}px ${FONT}`,
+                          textAlign: 'center',
+                        }}
+                      >
+                        {changedCount}
+                      </span>
+                    )}
                   </button>
                   <div style={{ minWidth: 0, flex: '1 1 auto' }}>
                     <h1 style={{ margin: 0, font: `500 ${10.5 * kp}px/${14 * kp}px ${FONT}`, color: c.muted, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{title ?? app.name}</h1>
@@ -1389,15 +1456,34 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
                 </header>
               )}
               {pz?.chips && (
-                <SavedFilterChips
-                  app={app}
-                  active={activeSaved}
-                  onApply={applySaved}
-                  c={c}
-                  k={kp * 0.9}
-                  t={t}
-                  style={{ ...box(pz.chips), padding: `0 ${pz.content.x}px`, background: c.surface, borderBottom: `1px solid ${c.border}` }}
-                />
+                <div
+                  data-dwg-phone-chips=""
+                  style={{
+                    ...box(pz.chips),
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 8 * kp * 0.9,
+                    padding: `0 ${pz.content.x}px`,
+                    overflowX: 'auto',
+                    whiteSpace: 'nowrap',
+                    background: c.surface,
+                    borderBottom: `1px solid ${c.border}`,
+                  }}
+                >
+                  {phoneChips.length > 0 && (
+                    <SlicerChipList
+                      chips={phoneChips}
+                      onRemove={(column) => setState((prev) => ({ ...prev, [column]: [] }))}
+                      fallback={() => burgerButton.current}
+                      c={c}
+                      k={kp * 0.9}
+                      t={t}
+                      nowrap
+                      style={{ flex: 'none' }}
+                    />
+                  )}
+                  <SavedFilterChips app={app} active={activeSaved} onApply={applySaved} c={c} k={kp * 0.9} t={t} style={{ flex: 'none' }} />
+                </div>
               )}
               <div style={{ position: 'absolute', left: 0, top: 0, width: page.width, height: page.height, pointerEvents: 'none' }}>
                 <DwgPage
@@ -1414,6 +1500,7 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
                   crossFilter={app.crossFilter !== false}
                   phone
                   fitVisuals
+                  onResetFilters={changedCount ? resetFilters : undefined}
                   showFixedFilters={false}
                   fixedWidth={page.width}
                   chipStyle={
@@ -1687,6 +1774,7 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
                 uiScale={scaled ? k * 0.85 : 1}
                 crossFilter={app.crossFilter !== false}
                 fitVisuals
+                onResetFilters={changedCount ? resetFilters : undefined}
                 onTileNeed={scaled ? onTileNeed : undefined}
                 showFixedFilters={false}
                 fixedWidth={scaled ? base : undefined}

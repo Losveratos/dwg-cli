@@ -96,7 +96,7 @@ const axesOf = marks => tileAxes(readScale({ querySelectorAll: () => marks.map(a
 async function settle() {
     await page.waitForFunction(() => {
         const t = [...document.querySelectorAll("[data-dwg-tile]")];
-        return t.length > 0 && t.every(x => x.querySelector("svg") || x.querySelector("[role=alert]"));
+        return t.length > 0 && t.every(x => x.querySelector("svg") || x.querySelector("[role=alert]") || x.querySelector("[data-dwg-empty]"));
     }, null, { timeout: 45000 });
     let prev = "";
     for (let i = 0; i < 30; i++) {
