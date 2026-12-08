@@ -28,7 +28,7 @@ zu öffnen oder das Repo zu klonen. Ohne Repo kannst du Specs entwerfen und erkl
 | Templates | `templates/`, `visuals/dist/templates.json` | `dwg templates` (47 Templates: 24 ChartKitchen, 23 P&L einschließlich der Ansichtsvorlage 11A ROI-Baum, Rollen Pflicht/empfohlen/optional), `dwg tile add` (Kachel aus Template, Feldvorschläge aus dem TMDL) |
 | App-Generator | `app/` | `dwg app page` schreibt Adapter, `DwgPage`/`DwgShell` und die Seiten in eine Rayfin-App |
 | PBIP-Generator | `pbip/` | `dwg pbip new` · `register` · `pages`, `dwg validate` gegen die offiziellen PBIR-Schemas |
-| MockupKitchen-Bausteine | `mockup/`, `layout/` | `dwg lint --spec` (Pixelraster, Barrierefreiheit), `dwg mockup import` (mockup-spec.json oder Export-ZIP aus MockupKitchen, specVersion 3 und 4 → App-Spec, auch Handy-Format), `dwg mockup export` (App-Spec → MockupKitchen-Stand, zurück mit `import --base`), `dwg mockup build` (aus dem Kitchen-Repo holen; nicht von Hand ändern, `--check` läuft in der CI) |
+| MockupKitchen-Bausteine | `mockup/`, `layout/` | `dwg lint --spec` (Pixelraster, Barrierefreiheit), `dwg mockup import` (mockup-spec.json oder Export-ZIP aus MockupKitchen, specVersion 3 und 4 → App-Spec, auch Handy-Format), `dwg mockup export` (App-Spec → MockupKitchen-Stand, zurück mit `import --base`), `dwg mockup open` (Rundlauf im Browser ohne Dateien von Hand), `dwg mockup build` (aus dem Kitchen-Repo holen; nicht von Hand ändern, `--check` läuft in der CI) |
 | Beispiele | `specs/`, `examples/` | `spike.json`, `guv.json`, `showcase.json` (jedes Template eine Seite) mit Modellen und Berichten |
 
 ## Voraussetzungen
@@ -154,6 +154,34 @@ je Kachel (`alternatives`, Schalter oben rechts, jede Fassung fragt neu ab) und 
    Formatbereich und Anzeigenamen gleicher Felder bleiben. Seiten und Spec behalten, was MockupKitchen nicht kennt
    (`group`, `template`, `filters`, `notation`, `footer`, `visualHeaders`, Seitengrößen). Ohne `--base` fehlt all das.
 
+## Ablauf H · Rundlauf: Vorschlag, MockupKitchen, zurück, Deploy
+
+Für „mach einen Vorschlag, ich ändere ihn in MockupKitchen, dann deployen“. Keine Datei von Hand öffnen oder exportieren.
+
+1. **Vorschlag:** Spec aus Templates bauen (Ablauf A, `tile add … --model <X>.SemanticModel`), `dwg check` grün.
+2. **Öffnen:** `node dwg.mjs mockup open --spec <spec> [--out <neu.json>] [--model <X>.SemanticModel] [--kitchen <Klon>]`.
+   Im Hintergrund starten (der Befehl wartet auf Michael). Er nennt die Adresse und öffnet den Browser. Server nur auf
+   127.0.0.1, zufälliges Token, MockupKitchen aus dem Kitchen-Klon (`--kitchen`, `DWG_KITCHEN`), sonst live über
+   denselben Server (`--live`).
+3. **Michael ändert** und klickt „Zurück an dwg“. dwg führt `mockup import --base` aus (Ausgangs-Spec = Stand beim
+   Öffnen), schreibt die Spec (ohne `--out` die Spec selbst) und endet mit „Fertig“, Hinweisen und `dwg lint`.
+   Verschobene oder getauschte Kacheln behalten ID, Formatbereich und Filter (dwg merkt sich die Kachel als `dwgId`).
+   Hat jemand die Ziel-Datei inzwischen geändert, schreibt dwg daneben (`<name>.aus-mockup.json`). `--stay` lässt den
+   Server weiterlaufen, jede Rückgabe schreibt neu. Strg+C bricht ab, die Spec bleibt dann unverändert.
+4. **Weiter wie gewohnt:** `dwg check`, dann `dwg app page` und `rayfin up` bzw. `dwg pbip pages` und `fab import`.
+
+**Live mitarbeiten (Agent und Michael auf derselben Seite):** Solange `mockup open` läuft, ohne Knopf:
+`node dwg.mjs mockup pull --out stand.json` holt, was Michael gerade sieht (als App-Spec, mit `--base`-Merge),
+`node dwg.mjs mockup push --in stand.json --if-rev <rev>` schiebt einen geänderten Stand hinein; die Seite zeigt ihn
+binnen 1,5 s, Rückgängig geht. `--if-rev` (rev aus `pull --json`) verhindert, dass ein Agent Michaels neuere Änderung
+überschreibt (409: erst neu `pull`). Mit `--no-browser` gibt `mockup open` nur die Adresse aus, dann im eingebauten
+Browser des Agenten öffnen. Mehrere Sitzungen: `--port` oder `--spec` wählen. API (`/__dwg/`, Kopfzeile
+`X-DWG-Token`, Sitzungsdatei `%TEMP%\dwg-mockup-sessions\<port>.json`) steht im README.
+
+Beispiel: `node dwg.mjs mockup open --spec specs/showcase.json --out showcase.edit.json --kitchen ../PowerBI-Kitchen-`.
+Felder, die eine neuere MockupKitchen schreibt und dieses dwg noch nicht kennt, fallen mit Hinweis weg
+(`mockup build` holt sie). Voraussetzung: MockupKitchen ab 0.15.1 (`assets/mockup/dwg-bridge.js`).
+
 ## Ablauf C · Derselbe Bericht in Power BI
 
 ```bash
@@ -255,6 +283,8 @@ Kacheln, dann die Notation einschalten. Je Schritt ein Befehl:
 | Abweichung −30 % auf jeder Zeile | Ist YTD gegen Plan Gesamtjahr; „PL bis Ist“-Measure oder `period` binden |
 | `Konnektor "<x>" fehlt` | erst `rayfin connector add` bzw. Block in `rayfin.yml` |
 | `mockup import`: „navPosition 'tabs' is not one of …“ | Skill-Konverter älter als Kitchen 0.13: `node dwg.mjs mockup build --kitchen <Kitchen main>` |
+| `mockup open`: „kennt den Rückweg noch nicht (dwg-bridge.js fehlt)“ | Kitchen-Klon älter als 0.15.1: `git pull` im Klon oder anderen Klon mit `--kitchen` |
+| `mockup open`: Knopf meldet „dwg läuft nicht mehr“ | Befehl beendet (nach der Rückgabe oder Strg+C); neu starten oder mit `--stay` laufen lassen |
 | `mockup import`: „specVersion 5 kennt dwg noch nicht“ | MockupKitchen ist neuer als dwg: `node dwg.mjs update`; im Repo `mockup build --kitchen <Kitchen main>` |
 | `mockup build --check` in der CI rot | im Kitchen-Repo liegt ein neuerer Stand der Bausteine: `node dwg.mjs mockup build --kitchen <Kitchen main>`, `npm test`, committen |
 | Handy-Kacheln 82 px zu tief, niedriger als im Mockup | Chip-Zeile im Mockup aus, App-Spec ohne `chipRow: false` (älteres dwg): neu importieren |

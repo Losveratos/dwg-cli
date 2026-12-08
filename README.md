@@ -49,6 +49,7 @@ flowchart LR
 | Add a tile | `dwg tile add` | a tile from a template in your spec; missing fields are suggested from your model (TMDL) |
 | Import a sketch | `dwg mockup import` | a [MockupKitchen](https://datenwgknowledgekitchen.com/mockup-kitchen.html) export becomes a spec |
 | Sketch a spec | `dwg mockup export` | a spec becomes a MockupKitchen draft (open it there, change it, export, `mockup import --base` brings it back) |
+| Round trip | `dwg mockup open` | opens the spec in MockupKitchen in your browser; „Back to dwg“ writes the changed spec, no files by hand |
 | Check | `dwg lint` | pixel grid and accessibility (contrast, minimum sizes, titles) |
 | Fabric App | `dwg app page` | pages, DAX queries, navigation, filter panel and the visual adapter written into a Rayfin app |
 | Power BI | `dwg pbip new · register · pages`, `dwg validate` | a PBIR report with the custom visuals registered, validated against the official schemas |
@@ -195,9 +196,56 @@ clear (several measure families, a structure axis), it stops and lists candidate
 | `lint --spec … [--strict] [--json]` | pixel grid and accessibility |
 | `check --spec … [--model …] [--report …] [--app …] [--notation] [--data …] [--json] [--strict] [--fix] [--only CODE,…]` | check a spec without an app or a report: structure (`SPEC`), roles and bindings per tile, with `--model` also the fields (`FIELD`); warnings for fixed year, month or date filters (`TIME_FILTER`, a slicer with a default is usually better) and, with `--app`, fonts loaded from third-party servers (`FONT`). `--notation` adds the notation rules (specs with `specVersion` 2 or a `notation` block; `--report`/`--app` for rules on the report and the app code, also without `--spec`), `--fix` applies their patches and writes the spec once. Findings with `code`, `page`, `tile`, `patch`; exit 0 without errors (`--strict`: without warnings), 1 on findings, 2 on call or read errors |
 | `mockup build`, `mockup import --in … --out … [--base <spec>]` | MockupKitchen building blocks and import; `--base` takes back what MockupKitchen cannot hold (format pane, sort, display names, filters, footer, ids, page sizes) from the spec a `mockup export` started from |
+| `mockup open --spec <spec> [--out <spec>] [--model …] [--kitchen <clone> \| --live] [--port <n>] [--no-browser] [--stay] [--keep]` | the round trip without files by hand: a small server on 127.0.0.1 with a random token serves MockupKitchen (Kitchen clone, else the live page through the same server) and the draft; „Back to dwg“ posts the export, dwg runs `mockup import --base` and writes the spec (in place without `--out`), then exits (`--stay` keeps it running). Moved tiles keep their id and format. Ctrl+C cancels. `--no-browser` only prints the address (for a browser inside the agent) |
+| `mockup pull [--out <spec>] [--port <n> \| --spec <spec>] [--json]`, `mockup push --in <spec> [--port <n> \| --spec <spec>] [--if-rev <n>]` | live with an open `mockup open`: `pull` gives the current state of the page as app spec at any time (stdout without `--out`), `push` puts an app spec into the open page, which applies it at once (undo works). `--if-rev` only if nobody changed the state since that rev (else 409) |
 | `mockup export --in <spec> --out <name.mockup.json \| mockup-spec.json \| name.zip> [--model …]` | a spec as MockupKitchen draft: `.mockup.json` opens in MockupKitchen 0.14 (File › Open), `mockup-spec.json` is the export spec (specVersion 4), `.zip` both. Pages, grid, tiles with roles, frame (header, navigation, filter, footer, tab bar, burger), format and design (with `design` the surface style of MockupKitchen 0.15 and all zone colors); anything else as a hint |
 
 Run `node dwg.mjs` for the full help.
+
+### Round trip with MockupKitchen
+
+```bash
+node dwg.mjs mockup open --spec specs/showcase.json --out showcase.edit.json --kitchen ../PowerBI-Kitchen-
+#   opens MockupKitchen with all 47 showcase pages; change something, click „Zurück an dwg“ / „Back to dwg“
+node dwg.mjs app page --app <Rayfin-App> --spec showcase.edit.json --connector <name>
+node dwg.mjs pbip pages --report <X.Report> --spec showcase.edit.json
+```
+
+1. A spec comes from dwg (`tile add`, templates) or from Claude.
+2. `mockup open` exports it as MockupKitchen draft and opens `mockup-kitchen.html?dwg=<url>&token=…`. MockupKitchen
+   loads the draft only from 127.0.0.1 or localhost; without the parameter it behaves as before.
+3. Change pages, tiles, layout in MockupKitchen, then „Back to dwg“.
+4. dwg merges the export with the original spec (`--base`) and writes it. What MockupKitchen cannot hold (format pane,
+   sort, filters, ids, page sizes) comes from the original spec. Continue with `app page` / `pbip pages` and deploy.
+
+#### Agent and human on the same page
+
+While `mockup open` runs, an agent reads and writes the open page without the button:
+
+```bash
+node dwg.mjs mockup open --spec specs/showcase.json --out showcase.edit.json --no-browser   # in the background
+node dwg.mjs mockup pull --out stand.json          # what the human sees right now, as app spec
+#   change stand.json (dwg tile add, Claude …)
+node dwg.mjs mockup push --in stand.json --if-rev 3  # the open page shows it within 1.5 s
+```
+
+The page sends every change as draft (after 0.8 s) and asks for a new agent state every 1.5 s while it is visible.
+`pull`/`push` find the session via `%TEMP%/dwg-mockup-sessions/<port>.json` (address, token; removed at the end);
+with several sessions `--port` or `--spec` picks one. HTTP under `/__dwg/` with header `X-DWG-Token`, 127.0.0.1 only:
+
+| | |
+|---|---|
+| `GET state[?since=<rev>]` | `{rev, origin, file, state, spec}`, 204 if nothing is newer than `since`; `origin` is `dwg`, `agent` or `page` |
+| `POST state` | `{appSpec}` or `{state}`, optional `ifRev`: new state for the page (409 if the rev moved on) |
+| `GET app-spec` | current state as app spec (`mockup import --base`): `{rev, file, appSpec, hints, moved}` |
+| `POST draft`, `POST return` | from the page: draft, and the handover of the button |
+
+In Node the same is `openMockup({ …, onReady: h => h.getState() / h.setState() / h.getAppSpec() })`
+(`mockup/lib/open.mjs`) and `pull`/`push` from `mockup/lib/session.mjs`.
+
+MockupKitchen with the round trip: Kitchen repo from version 0.15.1 (`assets/mockup/dwg-bridge.js`). Without a clone
+dwg serves the live page through its own server, once the live page has the round trip. Fields a newer MockupKitchen
+writes and this dwg does not know yet are dropped with a hint (`node dwg.mjs mockup build` brings them in).
 
 ## The spec
 
@@ -250,6 +298,7 @@ you when a newer version is published than the adapter has, and when `.pbiviz` o
 
 ```bash
 npm test               # adapter, generators, templates, Mini-DAX, app pages and shell in the browser, PBIR schemas, parity
+                       # mockup/test/open-browser.mjs needs a Kitchen clone with dwg-bridge.js (DWG_KITCHEN), else skipped
 npm run test:showcase  # renders all 47 showcase pages, screenshots in app/test/out/showcase/
 npm run test:all       # also rebuilds the adapter from the Kitchen repo
 ```
