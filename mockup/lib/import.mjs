@@ -1,7 +1,11 @@
 // dwg mockup import: aus einem MockupKitchen-Export (mockup-spec.json) wird eine dwg App-Spec.
 //
 //   node dwg.mjs mockup import --in <mockup-spec.json | Name-fabric-app-export.zip> --out <app-spec.json>
-//                                  [--model <X.SemanticModel>] [--width 1920 --height 1080] [--json]
+//                                  [--model <X.SemanticModel>] [--width 1920 --height 1080] [--base <app-spec.json>] [--json]
+//
+// --base: die App-Spec, aus der `dwg mockup export` den MockupKitchen-Stand gemacht hat. Was MockupKitchen nicht trägt
+// (Formatbereich, sortBy, displayNames, Filter, Formate, IDs, Seitengrößen, Fußtext, Notation), kommt von dort zurück,
+// für jede Kachel, deren Art, Rollen und Optionen in MockupKitchen gleich blieben (mergeBase).
 //
 // MockupKitchen 0.7 bis 0.9: Handy-Format (canvas.base 400, form phone → resolution phone, Seite 1080 × 1920, ohne Umrechnen),
 // app.shell (Navigation tabs, Burger, gespeicherte Filter, Querfilter), zones.chips.views, Ansichten (viewGroup) und
@@ -32,6 +36,7 @@ import { readJsonFile } from "../../templates/lib/readspec.mjs";
 import { checkSpec, layoutOf, PHONE, LANGS } from "../../app/lib/app.mjs";
 import { VISUAL_DEFAULTS } from "../../notation/lib/apply.mjs";
 import { readModel, resolveField } from "../../pbip/lib/tmdl.mjs";
+import { stateOf, specOf, signature, sameFrac, canon } from "./export.mjs";
 
 /** ChartKitchen-Formatbereich, den dwg nicht aus dem Mockup übernimmt (App: Hell/Dunkel per Schalter, Schrift skaliert anders) */
 const CK_DROP = new Set(["colors.appearance", "labels.fontScale", "labels.fontSize", "categoryAxis.fontSize", "ibcsTitle.show", "ibcsTitle.kpi", "chart.chartButtons"]);
@@ -275,7 +280,7 @@ const GROUPING_ROLE = /^(category|series|colgroup|multiples|rowType|trend|fcFlag
  * @param {{ model?: object, width?: number, height?: number }} opts  model = readModel(...) für Prüfung, Sortierspalten, Datentypen
  * @returns {{ spec: object, hints: string[] }}
  */
-export function buildSpec(mockup, slots, { model, width, height } = {}) {
+export function buildSpec(mockup, slots, { model, width, height, pageSize } = {}) {
     const hints = [];
     const old = checkSpecVersion(mockup);
     if (old) { hints.push(old); }
@@ -343,11 +348,14 @@ export function buildSpec(mockup, slots, { model, width, height } = {}) {
     if (savedFilters.length) { spec.savedFilters = savedFilters; if (!chipRow) { spec.chipRow = false; } }
     if (shell.crossFilter === false) { spec.crossFilter = false; }
     spec.pages = [];
-    const to = layoutOf({ ...spec, navigation }, { width: W, height: H });
+    const to0 = layoutOf({ ...spec, navigation }, { width: W, height: H });
 
     const customColors = new Set();
     for (const page of mockup.pages ?? []) {
         const tiles = [];
+        // --base: jede Seite in ihrer Größe aus der Ausgangs-Spec (MockupKitchen hat eine Größe für alle Seiten)
+        const size = pageSize?.(page);
+        const to = size ? layoutOf({ ...spec, navigation }, size) : to0;
         for (const v of page.visuals ?? []) {
             const label = `Seite „${page.name}“, ${v.title || v.label || v.kind}`;
             const free = page.pixelFree === true || v.pixelFree === true;
@@ -401,7 +409,7 @@ export function buildSpec(mockup, slots, { model, width, height } = {}) {
                 if (info?.sortBy) { (t.sortBy ??= {})[ref] = `'${m[1]}'[${info.sortBy}]`; }
             }
         }
-        const out = { name: page.name, width: W, height: H, ...(page.pixelFree === true ? { pixelFree: true } : {}), tiles };
+        const out = { name: page.name, width: size?.width ?? W, height: size?.height ?? H, ...(page.pixelFree === true ? { pixelFree: true } : {}), tiles };
         if (page.question) { out.description = page.question; }
         // Ansichten (ab 0.8.0): Seiten mit gleicher viewGroup sind eine Seite mit Umschalter, die Filter bleiben
         if (page.viewGroup) { out.viewGroup = page.viewGroup; out.viewLabel = page.viewLabel || page.name; }
@@ -482,13 +490,155 @@ export function readMockupInput(input) {
     catch (e) { throw new Error(`${input}: ${specs[0]} ist kein gültiges JSON (${e.message}).`); }
 }
 
-/** CLI-Einstieg: liest (JSON oder Export-ZIP), konvertiert, schreibt; liefert { spec, hints } */
-export function importMockup({ input, output, modelDir, width, height }) {
+// ---------------------------------------------------------------------------------------------------- --base
+const clone = o => (o === undefined ? undefined : JSON.parse(JSON.stringify(o)));
+const same = (a, b) => canon(a ?? null) === canon(b ?? null);
+const setOrDrop = (o, key, value) => { if (value === undefined) { delete o[key]; } else { o[key] = clone(value); } };
+const isObj = o => o && typeof o === "object" && !Array.isArray(o);
+function deepMerge(a, b) {
+    if (!isObj(a) || !isObj(b)) { return clone(b ?? a); }
+    const out = clone(a);
+    for (const [k, v] of Object.entries(b)) { out[k] = isObj(v) && isObj(out[k]) ? deepMerge(out[k], v) : clone(v); }
+    return out;
+}
+// Optionen einer Kachel, wie MockupKitchen sie trägt. Ein P&L-Template legt MockupKitchen (ab 0.11) zusätzlich flach in
+// customVisualProps („columns.showPY“ …) und als visualTemplate ab; das folgt aus dem Template und zählt nicht als Änderung.
+export function propsOf(v) {
+    const cv = { ...(v.customVisualProps ?? {}) };
+    const vt = v.visualTemplate;
+    const tpl = vt?.id ?? cv["columns.template"] ?? null;
+    delete cv["columns.template"]; delete cv["columns.templateApplied"];
+    if (vt?.objects) { for (const [o, props] of Object.entries(vt.objects)) { for (const k of Object.keys(props)) { delete cv[`${o}.${k}`]; } } }
+    return { ck: v.chartKitchenProps ?? null, cv: Object.keys(cv).length ? cv : null, tpl };
+}
+// Schlüssel von displayNames und sortBy: Feldverweis oder [Rolle]
+const refsOf = t => new Set([...Object.values(t.bindings ?? {}).flat(), ...Object.keys(t.bindings ?? {}).map(r => `[${r}]`)]);
+const keepFor = (map, refs) => { const o = Object.fromEntries(Object.entries(map ?? {}).filter(([k]) => refs.has(k))); return Object.keys(o).length ? o : undefined; };
+
+/** Vorbereitung für --base: MockupKitchen-Stand der Ausgangs-Spec (wie `dwg mockup export` ihn schreibt) und Seitengrößen */
+export function prepareBase(base, { model } = {}) {
+    if (!Array.isArray(base?.pages)) { throw new Error("--base ist keine App-Spec (pages fehlt)."); }
+    const { state, placed } = stateOf(base, { model });
+    const was = specOf(state);
+    const pageIndex = new Map(state.pages.map((p, i) => [p.id, i]));
+    const phone = was.canvas.form === "phone";
+    const pageSize = page => {
+        const bp = base.pages[pageIndex.get(page.id)];
+        if (!bp) { return undefined; }
+        return { width: bp.width ?? (phone ? PHONE.width : 1920), height: bp.height ?? (phone ? PHONE.height : 1080) };
+    };
+    return { base, state, placed, was, pageIndex, pageSize };
+}
+
+/**
+ * --base: Ausgangs-Spec und MockupKitchen-Stand zusammenführen. Was MockupKitchen gegenüber dem Export unverändert lässt
+ * (gleicher Vergleich wie Export → Export), kommt aus der Ausgangs-Spec; was dort geändert wurde, aus dem Import.
+ * Kachel: Art, Rollen, Optionen und Visual-Wechsel gleich → Kachel der Ausgangs-Spec (Formatbereich, sortBy, displayNames,
+ * Filter, Formate); Lage gleich (gleiche Brüche) → Rechteck der Ausgangs-Spec. Seite und Spec: Schlüssel, die MockupKitchen
+ * nicht kennt (id, group, template, background, filters, notation, footer, visualHeaders, …), bleiben immer.
+ */
+export function mergeBase(built, mockup, prep) {
+    const { base, placed, was, pageIndex } = prep;
+    const hints = [];
+    const wasVisual = new Map(was.pages.flatMap(p => p.visuals.map(v => [v.stableId, v])));
+    const wasPage = new Map(was.pages.map(p => [p.id, p]));
+    const pages = [];
+    const keptPages = new Set();
+    (mockup.pages ?? []).forEach((mp, i) => {
+        const bt = built.pages[i];
+        if (!bt) { return; }
+        const bi = pageIndex.get(mp.id), bp = base.pages[bi], wp = wasPage.get(mp.id);
+        if (!bp || !wp) { pages.push(bt); return; }
+        keptPages.add(bi);
+        const mvById = new Map((mp.visuals ?? []).map(v => [v.stableId || v.id.replace(/^mk_/, ""), v]));
+        const tiles = bt.tiles.map(t => {
+            const pl = placed.get(t.id), mv = mvById.get(t.id), bv = wasVisual.get(t.id);
+            if (!pl || !mv || !bv) { return { order: Infinity, tile: t }; }
+            const old = pl.tile;
+            const kindSame = signature(mv) === signature(bv);
+            const propsSame = same(propsOf(mv), propsOf(bv));
+            let o;
+            if (kindSame) {
+                o = clone(old);
+                if (!propsSame) { setOrDrop(o, "objects", deepMerge(old.objects, t.objects)); }
+            } else {
+                o = clone(t);
+                if (t.visual === old.visual && mv.kind === bv.kind) {
+                    setOrDrop(o, "objects", deepMerge(old.objects, t.objects));
+                    for (const key of ["formats", "filters", "options", "showItemsWithNoData", "measure"]) { if (o[key] === undefined && old[key] !== undefined) { o[key] = clone(old[key]); } }
+                }
+                const refs = refsOf(o);
+                setOrDrop(o, "displayNames", { ...keepFor(old.displayNames, refs), ...o.displayNames });
+                if (!Object.keys(o.displayNames ?? {}).length) { delete o.displayNames; }
+                setOrDrop(o, "sortBy", { ...keepFor(old.sortBy, refs), ...o.sortBy });
+                if (!Object.keys(o.sortBy ?? {}).length) { delete o.sortBy; }
+            }
+            o.id = old.id;
+            setOrDrop(o, "title", mv.title === bv.title && mv.titleShown === bv.titleShown ? old.title : t.title);
+            const posSame = mv.cell && bv.cell ? sameFrac(mv.cell, bv.cell) : same(mv.rect, bv.rect);
+            setOrDrop(o, "rect", posSame ? old.rect : t.rect);
+            setOrDrop(o, "pixelFree", same(mv.pixelFree, bv.pixelFree) ? old.pixelFree : t.pixelFree);
+            return { order: base.pages[pl.page].tiles.indexOf(old), tile: o };
+        });
+        // Kacheln, die der Export nicht nach MockupKitchen bringen konnte (überdeckt), kommen aus der Ausgangs-Spec zurück
+        const inMockup = new Set(tiles.map(x => x.tile.id));
+        bp.tiles.forEach((t, ti) => {
+            if (inMockup.has(t.id) || [...placed.values()].some(x => x.tile === t)) { return; }
+            tiles.push({ order: ti, tile: clone(t) });
+            hints.push(`Seite „${bp.name}“, Kachel ${t.id}: war in MockupKitchen nicht darstellbar, aus --base übernommen.`);
+        });
+        tiles.sort((a, b) => a.order - b.order);
+        const o = { ...clone(bp), tiles: tiles.map(x => x.tile) };
+        setOrDrop(o, "name", mp.name === wp.name ? bp.name : bt.name);
+        setOrDrop(o, "description", (mp.question ?? "") === (wp.question ?? "") ? bp.description : bt.description);
+        const navSame = (mp.role ?? "nav") === (wp.role ?? "nav") && same(mp.viewGroup, wp.viewGroup) && same(mp.viewLabel, wp.viewLabel) && same(mp.views, wp.views);
+        for (const key of ["tab", "viewGroup", "viewLabel"]) { setOrDrop(o, key, navSame ? bp[key] : bt[key]); }
+        setOrDrop(o, "pixelFree", same(mp.pixelFree, wp.pixelFree) ? bp.pixelFree : bt.pixelFree);
+        pages.push(o);
+    });
+    base.pages.forEach((p, i) => { if (!keptPages.has(i)) { hints.push(`Seite „${p.name}“ fehlt im Mockup und entfällt.`); } });
+
+    const spec = clone(base);
+    spec.pages = pages;
+    const takeIf = (unchanged, key) => setOrDrop(spec, key, unchanged ? base[key] : built[key]);
+    takeIf(mockup.report?.name === was.report.name, "name");
+    takeIf((mockup.report?.purpose ?? "") === (was.report.purpose ?? "") && (mockup.report?.audience ?? "") === (was.report.audience ?? ""), "about");
+    takeIf(mockup.meta?.lang === was.meta.lang, "lang");
+    const aliasOf = s => Object.fromEntries((s.fields ?? []).filter(f => f?.alias).map(f => [f.ref, f.alias]));
+    const slicersOf = s => { const a = aliasOf(s); return (s.zones?.filter?.slicers ?? []).map(x => ({ ref: x.ref, type: x.type ?? "dropdown", default: x.default || null, alias: x.alias || a[x.ref] || "" })); };
+    takeIf(same(slicersOf(mockup), slicersOf(was)), "slicers");
+    const viewsOf = s => (s.app?.shell?.savedFilters ?? s.zones?.chips?.views ?? []).map(v => ({ name: v.name, filters: v.filters }));
+    const chipsOf = s => !(s.app?.shell?.chipRow === false || s.zones?.chips?.on === false);
+    const viewsSame = same(viewsOf(mockup), viewsOf(was)) && chipsOf(mockup) === chipsOf(was);
+    takeIf(viewsSame, "savedFilters"); takeIf(viewsSame, "chipRow");
+    const frameOf = s => ({ nav: s.app?.shell?.navigation ?? s.zones?.footer?.navPosition ?? s.zones?.header?.navPosition, res: s.app?.shell?.resolution, w: s.canvas?.width, h: s.canvas?.height, base: s.canvas?.base ?? null });
+    const frameSame = same(frameOf(mockup), frameOf(was));
+    takeIf(frameSame, "navigation"); takeIf(frameSame, "resolution");
+    if (mockup.app?.shell?.crossFilter === false) { spec.crossFilter = false; }
+    const footer = mockup.zones?.footer?.text ?? "";
+    if (footer !== (was.zones.footer?.text ?? "")) { setOrDrop(spec, "footer", footer || undefined); }
+    // Gestaltung: dwg hat feste Shell-Farben; nur der Seitenhintergrund hat in der Spec einen Platz (pages[].background)
+    const bg = mockup.design?.colors?.pageBackground ?? mockup.design?.pageBackground;
+    if (bg && bg !== (was.design.colors?.pageBackground ?? was.design.pageBackground)) {
+        for (const p of spec.pages) { p.background = bg; }
+        hints.push(`Seitenhintergrund aus MockupKitchen (${bg}) für alle Seiten übernommen.`);
+    }
+    const designRest = d => { const o = clone(d ?? {}); delete o.pageBackground; delete o.colors?.pageBackground; delete o.fontScale; delete o.cornerRadius; return o; };
+    if (!same(designRest(mockup.design), designRest(was.design))) { hints.push("Gestaltung in MockupKitchen geändert (Kopfband, Akzent, Kacheln): die dwg-Shell hat feste Farben, nicht übernommen."); }
+    checkSpec(spec);
+    return { spec: JSON.parse(JSON.stringify(spec)), hints };
+}
+
+/** CLI-Einstieg: liest (JSON oder Export-ZIP), konvertiert, schreibt; liefert { spec, hints }. base: App-Spec, aus der
+ * `dwg mockup export` den Stand gemacht hat (holt zurück, was MockupKitchen nicht trägt) */
+export function importMockup({ input, output, modelDir, width, height, base }) {
     const mockup = readMockupInput(input);
     if (!mockup.pages || !mockup.meta) { throw new Error(`${input} ist kein MockupKitchen-Export (meta und pages fehlen).`); }
     checkSpecVersion(mockup, input);   // vor dem Konverter: ab Version 5 klare Meldung statt Fehler aus Python
     const model = modelDir ? readModel(modelDir) : undefined;
-    const result = buildSpec(mockup, runSkill(mockup, { lang: langOf(mockup) }), { model, width, height });
+    const prep = base ? prepareBase(typeof base === "string" ? readJsonFile(base, "App-Spec (--base)") : base, { model }) : null;
+    let result = buildSpec(mockup, runSkill(mockup, { lang: langOf(mockup) }), { model, width, height, pageSize: prep?.pageSize });
+    if (prep) { const merged = mergeBase(result.spec, mockup, prep); result = { spec: merged.spec, hints: [...result.hints, ...merged.hints] }; }
     if (output) { fs.writeFileSync(output, JSON.stringify(result.spec, null, 2) + "\n"); }
     return result;
 }

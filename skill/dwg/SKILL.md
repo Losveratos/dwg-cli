@@ -7,7 +7,7 @@ description: >
   eintragen, alles ohne Fabric testen (Mini-DAX, Browser-Test). Auslösen, wenn der Nutzer sinngemäß sagt „dwg“,
   „App-Spec“, „bau mir eine Fabric-App-Seite mit ChartKitchen/P&L“, „dieselbe Seite als Power-BI-Bericht“,
   „Seite aus Template C03/T04B“, „Spec in die App schreiben“, „PBIP aus der Spec“, „ChartKitchen in der Fabric App“,
-  „MockupKitchen-Export als App“, „Fabric App fürs Handy“, „Tab-Leiste“, „Burger-Menü“, „gespeicherte Filter“,
+  „MockupKitchen-Export als App“, „Spec in MockupKitchen öffnen“, „Fabric App fürs Handy“, „Tab-Leiste“, „Burger-Menü“, „gespeicherte Filter“,
   „neues Visual-Release in die Apps/Berichte bringen“.
 ---
 
@@ -28,7 +28,7 @@ zu öffnen oder das Repo zu klonen. Ohne Repo kannst du Specs entwerfen und erkl
 | Templates | `templates/`, `visuals/dist/templates.json` | `dwg templates` (47 Templates: 24 ChartKitchen, 23 P&L einschließlich der Ansichtsvorlage 11A ROI-Baum, Rollen Pflicht/empfohlen/optional), `dwg tile add` (Kachel aus Template, Feldvorschläge aus dem TMDL) |
 | App-Generator | `app/` | `dwg app page` schreibt Adapter, `DwgPage`/`DwgShell` und die Seiten in eine Rayfin-App |
 | PBIP-Generator | `pbip/` | `dwg pbip new` · `register` · `pages`, `dwg validate` gegen die offiziellen PBIR-Schemas |
-| MockupKitchen-Bausteine | `mockup/`, `layout/` | `dwg lint --spec` (Pixelraster, Barrierefreiheit), `dwg mockup import` (mockup-spec.json oder Export-ZIP aus MockupKitchen, specVersion 3 und 4 → App-Spec, auch Handy-Format), `dwg mockup build` (aus dem Kitchen-Repo holen; nicht von Hand ändern, `--check` läuft in der CI) |
+| MockupKitchen-Bausteine | `mockup/`, `layout/` | `dwg lint --spec` (Pixelraster, Barrierefreiheit), `dwg mockup import` (mockup-spec.json oder Export-ZIP aus MockupKitchen, specVersion 3 und 4 → App-Spec, auch Handy-Format), `dwg mockup export` (App-Spec → MockupKitchen-Stand, zurück mit `import --base`), `dwg mockup build` (aus dem Kitchen-Repo holen; nicht von Hand ändern, `--check` läuft in der CI) |
 | Beispiele | `specs/`, `examples/` | `spike.json`, `guv.json`, `showcase.json` (jedes Template eine Seite) mit Modellen und Berichten |
 
 ## Voraussetzungen
@@ -130,6 +130,25 @@ je Kachel (`alternatives`, Schalter oben rechts, jede Fassung fragt neu ab) und 
    bis drei Zeilen und läuft in der Kachel; P&L im Handy-Format in voller Breite und hoch planen.
 5. **Power BI:** `dwg pbip pages` legt Handy-Seiten 1080 × 1920 an, aber ohne Slicer, Tab-Leiste, gespeicherte Filter
    und Visual-Wechsel (Hinweis in der Ausgabe); Ansichten werden eigene Seiten.
+
+## Ablauf G · Vorhandene Spec in MockupKitchen weiterskizzieren
+
+1. **Export:** `node dwg.mjs mockup export --in <spec> --out <name>.mockup.json [--model <X>.SemanticModel]`.
+   Die Arbeitsdatei öffnet MockupKitchen 0.14 über Datei › Öffnen. `--out mockup-spec.json` schreibt die Export-Spec
+   (specVersion 4, die öffnet MockupKitchen nicht, nur `mockup import` liest sie), `--out <name>.zip` beides.
+   Übertragen werden Seiten, Lage (Raster mit den Brüchen des dwg-Rasters, pixelgleich zurück), Kacheln mit Art und
+   Rollen (ChartKitchen-Modus → Art, P&L-Template und Ansicht, KPI, Visual-Wechsel), Ansichten, Rahmen (Kopf, Seitenmenü
+   oder Tab-Leiste, Filter links bzw. Burger, Fuß mit Text, gespeicherte Filter, Chip-Zeile), Format (Querformat,
+   Handy 1080 × 1920 @ 400) und Gestaltung (Shell-Farben von dwg, Seitenhintergrund).
+2. **Hinweise lesen:** Rollen ohne Platz in MockupKitchen (P&L-Kontenrollen, Karten-Kategorie, Forecast bei gestapelten
+   Säulen), doppelte Kachel-IDs (in MockupKitchen mit Präfix `p<Seite>_`), überdeckte Kacheln, Kacheln außerhalb des
+   Inhaltsbereichs, verschiedene Seitengrößen, `crossFilter: false`. Mit `--model` kennt MockupKitchen die Felder.
+3. **In MockupKitchen ändern, exportieren** (mockup-spec.json oder ZIP).
+4. **Zurück:** `node dwg.mjs mockup import --in <Export> --out <spec> --base <Ausgangs-Spec>`. Ohne Änderung kommt die
+   Ausgangs-Spec unverändert zurück. Je Kachel gilt: Art, Rollen und Optionen gleich → Kachel aus `--base` (Formatbereich,
+   `sortBy`, `displayNames`, Filter, Formate, IDs); Lage gleich → Rechteck aus `--base`; sonst gilt MockupKitchen,
+   Formatbereich und Anzeigenamen gleicher Felder bleiben. Seiten und Spec behalten, was MockupKitchen nicht kennt
+   (`group`, `template`, `filters`, `notation`, `footer`, `visualHeaders`, Seitengrößen). Ohne `--base` fehlt all das.
 
 ## Ablauf C · Derselbe Bericht in Power BI
 

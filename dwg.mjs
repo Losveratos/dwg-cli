@@ -13,7 +13,8 @@
 //   node dwg.mjs check --spec <app-spec.json> [--model <X.SemanticModel>] [--report <X.Report>] [--app <Rayfin-App>]
 //                      [--notation] [--data <pfad>] [--json] [--strict] [--fix] [--only CODE,…]   Spec ohne App und Bericht prüfen
 //   node dwg.mjs mockup build [--kitchen <pfad>] [--check]          Pixelraster, Prüfungen, Skill-Konverter holen
-//   node dwg.mjs mockup import --in <mockup-spec.json | Export-ZIP> --out <app-spec.json> [--model <Y.SemanticModel>]
+//   node dwg.mjs mockup import --in <mockup-spec.json | Export-ZIP> --out <app-spec.json> [--model <Y.SemanticModel>] [--base <app-spec.json>]
+//   node dwg.mjs mockup export --in <app-spec.json> --out <name.mockup.json | mockup-spec.json | name.zip> [--model <Y.SemanticModel>]
 //   node dwg.mjs templates [<ID>] [--visual chartkitchen|pnl] [--lang en] [--json]  Template-Katalog
 //   node dwg.mjs tile add --spec <datei> --page <Seite> --template <ID> [--model <Y.SemanticModel>] …  Kachel anlegen
 import { spawnSync } from "node:child_process";
@@ -26,6 +27,7 @@ import { formatCheck } from "./app/lib/check.mjs";
 import { runCheck, readInputs, fixLoop, writeSpec, knownCodes, InputError } from "./rules/lib/engine.mjs";
 import { lintSpec, formatFindings } from "./mockup/lib/lint.mjs";
 import { importMockup } from "./mockup/lib/import.mjs";
+import { exportMockup, MK_VERSION } from "./mockup/lib/export.mjs";
 import { findTemplate, formatList, formatTemplate, loadCatalog } from "./templates/lib/catalog.mjs";
 import { addTile, formatResult } from "./templates/lib/tile.mjs";
 import { readSpec } from "./templates/lib/readspec.mjs";
@@ -80,7 +82,14 @@ const HELP = `dwg · eine App-Spec für Fabric App und Power BI
   mockup build [--kitchen <pfad>] [--check]
                                          Pixelraster, Prüfungen und Skill-Konverter aus dem Kitchen-Repo holen
   mockup import --in <mockup-spec.json | Export-ZIP> --out <app-spec.json> [--model <Y.SemanticModel>] [--width 1920 --height 1080]
-                                         MockupKitchen-Export in eine App-Spec übersetzen, Nicht-Abbildbares als Hinweis
+               [--base <app-spec.json>]
+                                         MockupKitchen-Export in eine App-Spec übersetzen, Nicht-Abbildbares als Hinweis.
+                                         --base: Ausgangs-Spec eines mockup export; was MockupKitchen nicht trägt
+                                         (Formatbereich, sortBy, Filter, Fußtext, IDs, Seitengrößen), kommt von dort
+  mockup export --in <app-spec.json> --out <name.mockup.json | mockup-spec.json | name.zip> [--model <Y.SemanticModel>]
+                                         App-Spec als MockupKitchen-Stand: .mockup.json öffnet MockupKitchen 0.14
+                                         (Datei › Öffnen), mockup-spec.json ist die Export-Spec (specVersion 4), .zip beides.
+                                         Seiten, Raster, Kacheln mit Rollen, Rahmen, Format und Gestaltung; Rest als Hinweis
   templates [<ID>] [--visual chartkitchen|pnl] [--lang en] [--json]
                                          Templates von ChartKitchen und P&L: Zweck, Pflicht- und Kannrollen, Einstellungen
   tile add --spec <datei> (--page <Seite> | --new-page "<Name>" [--group "<Gruppe>"] [--description "…"]) --template <ID>
@@ -200,7 +209,8 @@ try {
         const a = args(rest);
         for (const k of ["in", "out"]) { if (!a[k] || a[k] === true) { throw new Error(`--${k} fehlt.`); } }
         const num = v => (v == null || v === true ? undefined : Number(v));
-        const r = importMockup({ input: a.in, output: a.out, modelDir: a.model === true ? undefined : a.model, width: num(a.width), height: num(a.height) });
+        if (a.base === true) { throw new Error("--base braucht die Ausgangs-Spec (App-Spec, aus der `dwg mockup export` den Stand gemacht hat)."); }
+        const r = importMockup({ input: a.in, output: a.out, modelDir: a.model === true ? undefined : a.model, width: num(a.width), height: num(a.height), base: a.base });
         const tiles = r.spec.pages.reduce((s, p) => s + p.tiles.length, 0);
         if (a.json) { console.log(JSON.stringify(r, null, 2)); }
         else {
@@ -209,6 +219,19 @@ try {
             const l = lintSpec(r.spec);
             console.log(`\ndwg lint: ${l.counts.error} Fehler, ${l.counts.warn} Warnungen, ${l.counts.info} Hinweise (Details: node dwg.mjs lint --spec ${a.out})`);
             console.log(`Weiter: node dwg.mjs app page --app <Rayfin-App> --spec ${a.out} --connector <name>${a.model && a.model !== true ? ` --model "${a.model}"` : ""}`);
+        }
+    } else if (cmd === "mockup" && sub === "export") {
+        const a = args(rest);
+        for (const k of ["in", "out"]) { if (!a[k] || a[k] === true) { throw new Error(`--${k} fehlt.`); } }
+        const r = exportMockup({ input: a.in, output: a.out, modelDir: a.model === true ? undefined : a.model });
+        const tiles = r.spec.pages.reduce((s, p) => s + p.visuals.length, 0);
+        if (a.json) { console.log(JSON.stringify({ kind: r.kind, files: r.files, hints: r.hints, spec: r.spec }, null, 2)); }
+        else {
+            const what = { work: `Arbeitsdatei für MockupKitchen ${MK_VERSION}`, spec: "Export-Spec (specVersion 4)", zip: "ZIP mit mockup-spec.json und Arbeitsdatei" }[r.kind];
+            console.log(`${a.out}: ${what}, ${r.spec.pages.length} Seiten, ${tiles} Kacheln, ${(r.spec.zones.filter?.slicers ?? []).length} Slicer`);
+            if (r.hints.length) { console.log(`\nHinweise (${r.hints.length}):\n  ${r.hints.join("\n  ")}`); }
+            if (r.kind !== "spec") { console.log("\nIn MockupKitchen: Datei › Öffnen, die Arbeitsdatei wählen."); }
+            console.log(`Zurück: node dwg.mjs mockup import --in <MockupKitchen-Export> --out <app-spec.json> --base ${a.in}`);
         }
     } else if (cmd === "templates") {
         const a = args([sub, ...rest].filter(Boolean));

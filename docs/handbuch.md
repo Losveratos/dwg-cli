@@ -36,13 +36,13 @@ Einen fremden Skill gleichen Namens ersetzt er nur mit `--force`. Für Claude De
 
 | Ordner | Inhalt |
 | --- | --- |
-| [`dwg.mjs`](../dwg.mjs) | einziger Einstieg: `visuals build`, `app page`, `pbip …`, `validate`, `lint`, `check`, `mockup build`, `mockup import`, `templates`, `tile add` |
+| [`dwg.mjs`](../dwg.mjs) | einziger Einstieg: `visuals build`, `app page`, `pbip …`, `validate`, `lint`, `check`, `mockup build`, `mockup import`, `mockup export`, `templates`, `tile add` |
 | [`visuals/`](../visuals) | Adapter `@visuals`: ChartKitchen und P&L außerhalb von Power BI, `daxQuery()`. `dist/` ist committet. Eingebunden sind derzeit ChartKitchen 1.60.0.0 und P&L Statement 1.10.0.0 (`dwg doctor` prüft den Stand) |
 | [`app/`](../app) | Generator für Rayfin-Apps und Vorlagen (`DwgPage`, `DwgVisual`, `dwg-page.ts`), Browser-Test mit Mock-Konnektor |
 | [`pbip/`](../pbip) | Generator für PBIP/PBIR und Schema-Prüfung |
 | [`templates/`](../templates) | Template-Katalog lesen (`dwg templates`), Feldvorschläge aus dem Modell und `dwg tile add`; Katalog `visuals/dist/templates.json` erzeugt `visuals build` |
 | [`layout/`](../layout) | `pixelgrid.mjs`: Pixelraster nach MockupKitchen (Zonen, Ränder, Linien, Kacheln, Übertragung zwischen Auflösungen), eine Quelle für Generator, Shell, PBIP, Lint und Import. **Erzeugt** mit `dwg mockup build` aus `assets/mockup/pixelgrid.js` im Kitchen-Repo, das MockupKitchen selbst lädt; Tests gegen die Tabellen des Konzepts (`layout/test.mjs`) |
-| [`mockup/`](../mockup) | MockupKitchen-Bausteine: `build.mjs` (holen), `lib/lint.mjs` (`dwg lint`), `lib/import.mjs` (`dwg mockup import`), `vendor/` (geholt, mit Manifest), Beispiel-Mockup und Tests |
+| [`mockup/`](../mockup) | MockupKitchen-Bausteine: `build.mjs` (holen), `lib/lint.mjs` (`dwg lint`), `lib/import.mjs` (`dwg mockup import`), `lib/export.mjs` (`dwg mockup export`), `vendor/` (geholt, mit Manifest), Beispiel-Mockup und Tests |
 | [`skill/`](../skill) | Skill `dwg` für Claude Code (`skill/dwg`) und als Paket für Claude Desktop (`skill/dwg.zip`) |
 | [`specs/`](../specs) | Beispiel-Specs: `spike.json` (vier Kacheln), `guv.json` (Statement und Baum), `showcase.json` (jedes Template eine Seite) |
 | [`examples/`](../examples) | Modelle und Berichte dazu: „ChartKitchen byDatenWG Demo“ (TMDL), „DWG GuV.Report“, Showcase mit Datenvertrag, Generator, TMDL und Bericht |

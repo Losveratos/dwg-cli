@@ -2,6 +2,60 @@
 
 ## Unreleased
 
+- **`dwg mockup export`: a spec back into MockupKitchen, and `mockup import --base` (08.12.2026).** New command
+  `dwg mockup export --in <app-spec.json> --out <name.mockup.json | mockup-spec.json | name.zip> [--model …]`, the
+  reverse of `mockup import` (`mockup/lib/export.mjs`). `.mockup.json` is the MockupKitchen 0.14 work file (`MK.state`
+  version 2, File › Open). `mockup-spec.json` is the export spec (specVersion 4, hash like MockupKitchen; MockupKitchen
+  itself does not open an export spec, `mockup import` reads it). `.zip` holds both, like „Alles als ZIP herunterladen“.
+  Tile positions become fractions in the pitch space of the dwg grid (denominators 1, 12, 24, 48, 96, else the pitch)
+  and a MockupKitchen grid layout with integer weights. MockupKitchen returns the fractions as `visuals[].cell`, so
+  the import places tiles on the same pixels.
+
+  Mapping:
+
+  | dwg | MockupKitchen |
+  |---|---|
+  | pages, `description`, `tab: false` | pages, question, role detail |
+  | `viewGroup`, `viewLabel` | views (`viewOf`) |
+  | `pixelFree` | `pixelFree` |
+  | ChartKitchen `chart.orientation` and bound roles | kind, the reverse of the converter's CK_ROLE |
+  | P&L template or period | pnlmega |
+  | P&L T05A/B | pnlbs |
+  | P&L view tree or sankey | pnltree, pnlsankey |
+  | references (plan, previousYear, forecast) | by field name, else by the tile scenario |
+  | `alternatives` | visual switch |
+  | slicers | filter zone left, burger on the phone, list or dropdown, default and alias |
+  | `navigation`, `resolution` | header navigation, tab bar, burger; landscape, or phone 1080 × 1920 @ 400 |
+  | `savedFilters`, `chipRow` | chip views |
+  | `footer` | footer text |
+  | `name` | header title |
+  | dwg shell colours and `pages[].background` | `design` |
+
+  `--base <app-spec.json>` on `mockup import` brings back what MockupKitchen cannot hold. For each tile whose kind,
+  roles and options are unchanged in MockupKitchen, it keeps the base tile. If the fractions are unchanged, it keeps
+  the base rect. Changed tiles come from MockupKitchen, and the format pane and display names of fields that are
+  still bound stay. Pages keep `group`, `template`, `filters`, `notation` and their own size. The spec keeps
+  `footer`, `visualHeaders`, `notation`, `specVersion` and `crossFilter`. Overlapped tiles return.
+
+  Known losses without `--base`:
+  - `objects`, `sortBy`, `displayNames`, tile and page filters, `formats`, `measure`, `options`
+  - page `group`, `template`, `background`, `notation`, `visualHeaders`
+  - P&L account roles (`account`, `accountName`, `sortOrder`, `formulaDef`, `signConvention`, `displayInvert`, `varianceInvert`, `comment`, `fcFy`, `plFy`)
+  - card `category`, stacked-column `forecast`, scatter `previousYear` and `xPrevious`
+  - `crossFilter: false`
+  - different page sizes (MockupKitchen has one canvas size)
+  - tile ids that repeat across pages (prefix `p<page>_`)
+  - overlapping tiles
+  - tiles outside the content area (pushed in)
+
+  Every loss is a hint. The design zone tones from the MockupKitchen surface styles (`design.surface`, `headerRule`,
+  `colors.panelInk`, `footerInk`, `navBackground`, `navInk`) are not written yet. They wait for the Kitchen merge and
+  `dwg mockup build`, because the vendored schema rejects them today.
+
+  Tests:
+  - `mockup/test/export.mjs`: 17 specs, namely `specs/*.json`, `rahmen-spec` and the app specs of the contract and 0.13.2 goldens. With `--base` they come back unchanged. Without it, structure, position and bindings stay apart from the reported losses. Also changes coming through, ZIP, overlap and phone.
+  - `mockup/test/export-browser.mjs`: Playwright against the Kitchen repo, 8 specs. The work file opens with no console errors and the same page and tile counts. `MK_EXPORT.buildSpec()` matches the dwg export in pages, ids, kinds, roles, fractions, options, zones, shell, design and canvas. That export, imported with `--base`, gives the original spec. Skipped without `DWG_KITCHEN`.
+
 - **App: filter state on the phone and an empty state for readers (UX review 03.12.2026, DA-1, DA-2).** Phone format:
   the burger button counts the slicers that differ from their default (badge, accessible name „Filter, 1 aktiv“ /
   „Filters, 1 active“), and the chip row shows the active slicers as chips with ×, like the filter bar in landscape
