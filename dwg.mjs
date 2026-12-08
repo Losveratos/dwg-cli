@@ -15,6 +15,8 @@
 //   node dwg.mjs mockup build [--kitchen <pfad>] [--check]          Pixelraster, Prüfungen, Skill-Konverter holen
 //   node dwg.mjs mockup import --in <mockup-spec.json | Export-ZIP> --out <app-spec.json> [--model <Y.SemanticModel>] [--base <app-spec.json>]
 //   node dwg.mjs mockup export --in <app-spec.json> --out <name.mockup.json | mockup-spec.json | name.zip> [--model <Y.SemanticModel>]
+//   node dwg.mjs mockup open --spec <app-spec.json> [--out <app-spec.json>] [--model <Y.SemanticModel>] [--kitchen <Klon> | --live]
+//                                                                  in MockupKitchen öffnen, „Zurück an dwg“ schreibt die Spec
 //   node dwg.mjs templates [<ID>] [--visual chartkitchen|pnl] [--lang en] [--json]  Template-Katalog
 //   node dwg.mjs tile add --spec <datei> --page <Seite> --template <ID> [--model <Y.SemanticModel>] …  Kachel anlegen
 import { spawnSync } from "node:child_process";
@@ -28,6 +30,7 @@ import { runCheck, readInputs, fixLoop, writeSpec, knownCodes, InputError } from
 import { lintSpec, formatFindings } from "./mockup/lib/lint.mjs";
 import { importMockup } from "./mockup/lib/import.mjs";
 import { exportMockup, MK_VERSION } from "./mockup/lib/export.mjs";
+import { openMockup, shownPath } from "./mockup/lib/open.mjs";
 import { findTemplate, formatList, formatTemplate, loadCatalog } from "./templates/lib/catalog.mjs";
 import { addTile, formatResult } from "./templates/lib/tile.mjs";
 import { readSpec } from "./templates/lib/readspec.mjs";
@@ -90,6 +93,12 @@ const HELP = `dwg · eine App-Spec für Fabric App und Power BI
                                          App-Spec als MockupKitchen-Stand: .mockup.json öffnet MockupKitchen 0.14
                                          (Datei › Öffnen), mockup-spec.json ist die Export-Spec (specVersion 4), .zip beides.
                                          Seiten, Raster, Kacheln mit Rollen, Rahmen, Format und Gestaltung; Rest als Hinweis
+  mockup open --spec <app-spec.json> [--out <app-spec.json>] [--model <Y.SemanticModel>] [--kitchen <Klon> | --live]
+              [--port <n>] [--no-browser] [--stay] [--keep]
+                                         App-Spec in MockupKitchen öffnen (lokaler Server nur auf 127.0.0.1, zufälliges
+                                         Token). Nach „Zurück an dwg“ wie mockup import --base: schreibt die Spec (ohne
+                                         --out die Spec selbst) und endet; --stay läuft weiter. MockupKitchen aus dem
+                                         Kitchen-Klon (--kitchen, DWG_KITCHEN), sonst live. Abbrechen mit Strg+C
   templates [<ID>] [--visual chartkitchen|pnl] [--lang en] [--json]
                                          Templates von ChartKitchen und P&L: Zweck, Pflicht- und Kannrollen, Einstellungen
   tile add --spec <datei> (--page <Seite> | --new-page "<Name>" [--group "<Gruppe>"] [--description "…"]) --template <ID>
@@ -100,6 +109,41 @@ const HELP = `dwg · eine App-Spec für Fabric App und Power BI
                                          --title ist die Titelzeile im Visual (ibcsTitle bzw. titleBlock), --description
                                          der Erklärtext der Seite
 `;
+
+/** Optionen von mockup open */
+const OPEN_OPTS = new Set(["spec", "out", "model", "kitchen", "live", "port", "no-browser", "stay", "keep"]);
+
+/** dwg mockup open: Exit 0 nach der Rückgabe, 130 bei Strg+C ohne Rückgabe, 1 bei Fehlern */
+async function mockupOpen(argv) {
+    const a = args(argv);
+    const unknown = Object.keys(a).filter(k => k !== "_" && !OPEN_OPTS.has(k));
+    if (unknown.length || a._.length) { throw new Error(`${[...unknown.map(k => `--${k}`), ...a._].join(", ")} gibt es bei mockup open nicht (${[...OPEN_OPTS].map(k => `--${k}`).join(", ")}).`); }
+    const one = k => {
+        if (a[k] == null) { return undefined; }
+        if (a[k] === true || Array.isArray(a[k])) { throw new Error(`--${k} braucht genau einen Wert.`); }
+        return a[k];
+    };
+    for (const k of ["live", "no-browser", "stay", "keep"]) { if (a[k] != null && a[k] !== true) { throw new Error(`--${k} hat keinen Wert („${a[k]}“).`); } }
+    if (a.live && a.kitchen) { throw new Error("--live und --kitchen schließen sich aus."); }
+    const port = one("port") == null ? 0 : Number(one("port"));
+    if (!Number.isInteger(port) || port < 0 || port > 65535) { throw new Error(`--port „${a.port}“ ist keine Portnummer.`); }
+    const ac = new AbortController();
+    const onSig = () => { console.log("\nStrg+C: beende …"); ac.abort(); };
+    process.once("SIGINT", onSig);
+    try {
+        const r = await openMockup({ spec: one("spec"), out: one("out"), model: one("model"), kitchen: one("kitchen"), live: !!a.live, port,
+            browser: !a["no-browser"], stay: !!a.stay, keep: !!a.keep, signal: ac.signal });
+        const rel = shownPath;
+        console.log(r.aborted ? `\nBeendet nach ${r.returns} Rückgabe(n). Zuletzt: ${rel(r.file)}.` : `\nFertig:${rel(r.file)}${r.unchanged ? " (unverändert)" : ""}.`);
+        const m = one("model");
+        console.log(`Weiter: node dwg.mjs app page --app <Rayfin-App> --spec "${rel(r.file)}" --connector <name>${m ? ` --model "${m}"` : ""}`);
+        console.log(`   oder: node dwg.mjs pbip pages --report <X.Report> --spec "${rel(r.file)}"`);
+        return 0;
+    } catch (e) {
+        if (e.aborted) { console.log(`Abgebrochen. ${one("out") ?? one("spec")} ist unverändert.`); return 130; }
+        throw e;
+    } finally { process.removeListener("SIGINT", onSig); }
+}
 
 /** Optionen von tile add, die keine Datenrolle sind */
 /** gültige Werte für templates --visual */
@@ -233,6 +277,8 @@ try {
             if (r.kind !== "spec") { console.log("\nIn MockupKitchen: Datei › Öffnen, die Arbeitsdatei wählen."); }
             console.log(`Zurück: node dwg.mjs mockup import --in <MockupKitchen-Export> --out <app-spec.json> --base ${a.in}`);
         }
+    } else if (cmd === "mockup" && sub === "open") {
+        process.exit(await mockupOpen(rest));
     } else if (cmd === "templates") {
         const a = args([sub, ...rest].filter(Boolean));
         const cat = loadCatalog();

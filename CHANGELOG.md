@@ -2,6 +2,29 @@
 
 ## Unreleased
 
+- **`dwg mockup open`: round trip with MockupKitchen without files by hand (08.12.2026).** New command
+  `dwg mockup open --spec <app-spec.json> [--out …] [--model …] [--kitchen <clone> | --live] [--port] [--no-browser]
+  [--stay] [--keep]` (`mockup/lib/open.mjs`). It exports the spec as MockupKitchen draft, starts a small server on
+  127.0.0.1 only (random port, random token as header `X-DWG-Token`, host check against DNS rebinding, foreign origins
+  rejected, only `mockup-kitchen.html`, the legal pages and `assets/` without dot files), and opens
+  `mockup-kitchen.html?dwg=<url>&token=…`. MockupKitchen 0.15.1 (`dwg-bridge.js`) loads the draft and shows
+  „Zurück an dwg“ / „Back to dwg“, which posts the export spec and the work file. dwg runs `mockup import --base`
+  with the spec as it was when opened and writes the result (the spec itself without `--out`; next to it as
+  `.aus-mockup.json` if the file changed meanwhile), prints hints and `dwg lint`, and exits (`--stay`: keeps running).
+  Ctrl+C exits with 130 and leaves the spec untouched. Without a Kitchen clone the live page is served through the same
+  server (read only, same origin, so no local network prompt).
+  - Moved tiles keep their identity: MockupKitchen ties a tile to its leaf, so dragging a tile onto another swapped
+    ids, format pane and filters. dwg now tags every sketch with `dwgId` and renames the leaf ids in the returned export
+    before the import (`identityMap`, `applyIdentity`). A copied tile counts as new, the original keeps its id.
+  - Fields a newer MockupKitchen writes that the vendored skill schema does not know yet (MockupKitchen 0.15:
+    `visuals[].typography.auto`) are dropped with a hint instead of failing the import (`fitToSchema`). Once
+    `mockup build` brings the new schema, nothing is dropped.
+  - Test `mockup/test/open-browser.mjs` (in `npm test`, skipped without a Kitchen clone with `dwg-bridge.js`): server
+    security, open, drag a tile onto another, reload, foreign address, „Back to dwg“, spec checked against the original,
+    Ctrl+C.
+  - Known: `mockup/test/export-browser.mjs` fails against MockupKitchen 0.15 (`typography.auto` in the vendored schema,
+    design fields); the vendor update is the pending zone colours follow-up.
+
 - **`dwg mockup export`: a spec back into MockupKitchen, and `mockup import --base` (08.12.2026).** New command
   `dwg mockup export --in <app-spec.json> --out <name.mockup.json | mockup-spec.json | name.zip> [--model …]`, the
   reverse of `mockup import` (`mockup/lib/export.mjs`). `.mockup.json` is the MockupKitchen 0.14 work file (`MK.state`
