@@ -112,7 +112,9 @@ const HELP = `dwg · eine App-Spec für Fabric App und Power BI
                                          --if-rev nur, wenn sich der Stand seit dem pull nicht geändert hat
   mcp [--kitchen <Klon> | --live]        MCP-Server über stdio für Claude und andere Agenten: MockupKitchen im Chat
                                          (MCP Apps) oder als Adresse auf 127.0.0.1, Werkzeuge kitchen_open,
-                                         kitchen_get_state, kitchen_apply, kitchen_handover, dwg_build_app, dwg_build_pbip.
+                                         kitchen_attach, kitchen_get_state, kitchen_apply, kitchen_wait, kitchen_handover,
+                                         dwg_check, dwg_build_app, dwg_build_pbip. Dieselbe Sitzung wie mockup open:
+                                         mockup pull|push gehen auch auf eine per MCP geöffnete Seite.
                                          Einrichten: claude mcp add dwg -- node <pfad>/dwg.mjs mcp
   templates [<ID>] [--visual chartkitchen|pnl] [--lang en] [--json]
                                          Templates von ChartKitchen und P&L: Zweck, Pflicht- und Kannrollen, Einstellungen

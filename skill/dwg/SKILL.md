@@ -192,23 +192,28 @@ den echten Pfaden aus.
 - Claude Desktop, VS Code, andere: `{ "mcpServers": { "dwg": { "command": "node", "args": ["<pfad>/dwg-cli/dwg.mjs", "mcp"] } } }`
   (Claude Desktop: Einstellungen › Entwickler › Konfiguration bearbeiten, danach ganz beenden und neu starten;
   VS Code: `.vscode/mcp.json` mit `servers`). Claude Code: danach neue Sitzung.
-- MockupKitchen kommt aus dem Kitchen-Klon (`DWG_KITCHEN`, `../PowerBI-Kitchen-`, `dwg mcp --kitchen <Klon>`), sonst
-  von der Live-Seite (nur lesen). Relative Pfade gelten zuerst im Ordner, in dem der Client den Server startet, dann im
-  dwg-cli-Ordner; sicher sind absolute Pfade.
+- MockupKitchen kommt aus dem Kitchen-Klon ab 0.15.1 (`DWG_KITCHEN`, `../PowerBI-Kitchen-`, `dwg mcp --kitchen <Klon>`),
+  sonst von der Live-Seite (nur lesen); ein älterer, selbst gefundener Klon führt mit Hinweis zur Live-Seite. Relative
+  Pfade gelten zuerst im Ordner, in dem der Client den Server startet, dann im dwg-cli-Ordner; sicher sind absolute Pfade.
+
+Es ist dieselbe Sitzung wie bei `mockup open` (gleiche API, gleiche Sitzungsdatei): `mockup pull`/`push --port <n>`
+wirken auch auf eine per `kitchen_open` geöffnete Seite (den Port nennt `kitchen_open`). Läuft schon `mockup open`,
+hängt `kitchen_attach(port?, spec?)` den Agenten an diese Seite; danach wirken die Werkzeuge unten dort.
 
 **Ablauf:**
 1. `kitchen_open(spec, model?, out?)`. Im Chat (Claude Desktop, VS Code) erscheint MockupKitchen direkt, mit Knopf
-   „Vollbild“. Ohne MCP Apps (Claude Code) gibt es eine Adresse auf 127.0.0.1: im Terminal öffnet dwg den Browser, in
-   der Desktop-App die Adresse im Browser-Bereich öffnen. Das Token steht in der Adresse, nicht weitergeben.
+   „Vollbild“. Ohne MCP Apps (Claude Code) gibt es die Adresse von `mockup open` auf 127.0.0.1: im Terminal öffnet dwg
+   den Browser, in der Desktop-App die Adresse im Browser-Bereich öffnen. Das Token steht in der Adresse, nicht weitergeben.
 2. Michael ändert. `kitchen_get_state()` liest den Stand als App-Spec mit allen Änderungen, auch ohne Übergabe
    (`detail: "full"`, bei großen Specs mit `page`). Nach Änderungen der Seite dauert das einige Sekunden (Import über
    den Konverter).
 3. `kitchen_apply` schiebt eine Änderung live hinein: `patch` (JSON Patch auf die App-Spec, Pfade wie
    `/pages/0/tiles/1/title`), `merge` oder `spec`. Schreibt keine Datei. Michael macht sie mit Strg+Z rückgängig.
-4. Michael klickt „An den Agenten übergeben“. Im Chat kommt dazu eine Nachricht; sonst wartet der Agent mit
-   `kitchen_wait` (kehrt beim Klick zurück, `on: "change"` schon bei jeder Änderung).
-   `kitchen_handover()` führt wie `mockup import --base` zusammen, schreibt die Spec (ohne `out` die Spec selbst,
-   bei fremder Änderung `<name>.aus-mockup.json`) und nennt den Pfad.
+4. Michael klickt „Zurück an dwg“: dwg schreibt die Spec wie `mockup import --base` (ohne `out` die Spec selbst, bei
+   fremder Änderung `<name>.aus-mockup.json`). Im Chat kommt dazu eine Nachricht; sonst wartet der Agent mit
+   `kitchen_wait` (kehrt beim Klick zurück, `on: "change"` schon bei jeder Änderung). `kitchen_handover()` nennt Pfad
+   und Befunde; ohne Klick schreibt es den aktuellen Stand selbst. Nach `kitchen_attach` löst es die Übergabe in
+   `mockup open` aus (ohne `--stay` endet es danach).
 5. `dwg_check`, dann Michael fragen und `dwg_build_app` bzw. `dwg_build_pbip` (oder die Befehle direkt).
 
 Grenzen: Was MockupKitchen nicht trägt, kommt über `--base` zurück, solange Art und Rollen der Kachel gleich bleiben.

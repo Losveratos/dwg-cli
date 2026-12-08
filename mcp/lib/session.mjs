@@ -1,35 +1,34 @@
-// Sitzung von dwg mcp: eine App-Spec, offen in MockupKitchen (im Chat oder im Browser), gemeinsam mit dem Agenten.
+// Sitzung von dwg mcp: eine App-Spec, offen in MockupKitchen, gemeinsam mit dem Agenten.
 //
-// Quelle der Wahrheit ist der Stand der Seite. Die Oberfläche schickt ihn gedrosselt als Entwurf (Export-Spec und
-// Arbeitsstand von MockupKitchen); der Agent liest ihn als App-Spec (mockup import --base, im Speicher) und schiebt
-// Änderungen als App-Spec oder Patch zurück, die Oberfläche holt sie beim nächsten Abgleich ab (rev).
-// Geschrieben wird nur bei kitchen_handover, und nur in die Datei, die der Aufrufer genannt hat.
+// Es gibt nur eine Quelle für den Stand: die Live-Sitzung von `dwg mockup open` (createLive in mockup/lib/open.mjs).
+//   LocalKitchen   kitchen_open: die Sitzung läuft in diesem Prozess, mit derselben HTTP-API und Sitzungsdatei wie
+//                  `mockup open`; `dwg mockup pull|push` und der Browser sprechen mit ihr, die Ansicht im Chat über
+//                  kitchen_sync mit denselben Anfragen (ohne HTTP)
+//   RemoteKitchen  kitchen_attach: eine laufende `dwg mockup open`-Sitzung, über deren Sitzungsdatei und API
+// Geschrieben wird beim Klick auf „Zurück an dwg“ (wie mockup open) oder mit kitchen_handover.
 import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { stateOf } from "../../mockup/lib/export.mjs";
-import { importMockup } from "../../mockup/lib/import.mjs";
+import { specOf } from "../../mockup/lib/export.mjs";
 import { lintSpec } from "../../mockup/lib/lint.mjs";
-import { readModel } from "../../pbip/lib/tmdl.mjs";
-import { tagState, identityMap, applyIdentity, fitToSchema, SCHEMA_FILE } from "../../mockup/lib/open.mjs";
+import { createLive, serveLive } from "../../mockup/lib/open.mjs";
+import { pickSession, callSession, listSessions } from "../../mockup/lib/session.mjs";
 import { applyPatch, mergePatch } from "./patch.mjs";
 
 const sha = s => crypto.createHash("sha256").update(s).digest("hex");
-const clone = o => JSON.parse(JSON.stringify(o));
 export const tileCount = spec => (spec?.pages ?? []).reduce((s, p) => s + (p.tiles ?? []).length, 0);
-const specText = spec => JSON.stringify(spec, null, 2) + "\n";
-/** Sicherung des letzten Entwurfs je Ziel (Temp-Ordner des Benutzers, wie der Arbeitsordner): übersteht einen Absturz */
+/** Sicherung des letzten Entwurfs je Ziel (Temp-Ordner des Benutzers): übersteht einen Absturz des Clients */
 export const RESCUE_DIR = path.join(os.tmpdir(), "dwg-mcp-entwurf");
 export const rescueFile = target => path.join(RESCUE_DIR, `${sha(path.resolve(target).toLowerCase()).slice(0, 16)}.json`);
+const SOURCE = { dwg: "file", agent: "agent", page: "page" };
 
 /** dwg lint als kurze Liste für das Modell (die ersten n Befunde, Fehler zuerst) */
-export function lintBrief(spec, n = 8) {
-    const r = lintSpec(spec);
+export function lintBrief(spec, n = 8, findings = lintSpec(spec)) {
     const order = { error: 0, warn: 1, info: 2 };
-    const top = [...r.findings].filter(x => x.level !== "info").sort((a, b) => order[a.level] - order[b.level]).slice(0, n)
+    const top = [...findings.findings].filter(x => x.level !== "info").sort((a, b) => order[a.level] - order[b.level]).slice(0, n)
         .map(x => `${x.level === "error" ? "Fehler" : "Warnung"} ${x.code}${x.page ? ` (Seite ${x.page}${x.tile ? `, ${x.tile}` : ""})` : ""}: ${x.text}${x.hint ? ` → ${x.hint}` : ""}`);
-    return { counts: r.counts, top };
+    return { counts: findings.counts, top };
 }
 
 /** Kurzfassung einer App-Spec für das Modell: Seiten mit Kacheln (ID, Titel, Visual, Template, Lage), ohne Formatdetails */
@@ -47,38 +46,47 @@ export function summarize(spec, { page } = {}) {
     };
 }
 
-export class KitchenSession {
+/** gemeinsam: Änderung des Agenten als ganze App-Spec, JSON Patch (RFC 6902) oder Merge Patch (RFC 7396) */
+class Kitchen {
+    async apply({ spec, patch, merge } = {}) {
+        const given = [spec, patch, merge].filter(x => x !== undefined && x !== null).length;
+        if (given !== 1) { throw new Error("Genau eines angeben: spec (ganze App-Spec), patch (JSON Patch) oder merge (Merge Patch)."); }
+        const now = (await this.current()).spec;
+        const next = spec ?? (patch ? applyPatch(now, patch) : mergePatch(now, merge));
+        if (!next || typeof next !== "object" || !Array.isArray(next.pages) || !next.pages.length) { throw new Error("Ergebnis ist keine App-Spec (pages fehlt oder ist leer)."); }
+        const r = await this.push(next);
+        const lint = lintBrief(next);
+        return { spec: next, rev: r.rev, hints: r.hints ?? [], lint: lint.counts, lintTop: lint.top };
+    }
+}
+
+export class LocalKitchen extends Kitchen {
     /**
      * @param {object} o
-     * @param {string} o.spec    App-Spec (Pfad), zugleich Basis für --base
-     * @param {string} [o.out]   Ziel der Übergabe; ohne: die App-Spec selbst
-     * @param {string} [o.model] Y.SemanticModel (Feldnamen wie mockup export/import)
+     * @param {string} o.spec     App-Spec, zugleich Basis für --base
+     * @param {string} [o.out]    Ziel der Übergabe; ohne: die App-Spec selbst
+     * @param {string} [o.model]  Y.SemanticModel
+     * @param {object} [o.source] MockupKitchen für die Browser-Adresse (kitchenSource), sonst nur die API
      */
-    constructor({ spec, out, model, resume = false }) {
-        if (!spec) { throw new Error("spec fehlt (Pfad einer App-Spec)."); }
-        this.specPath = path.resolve(spec);
-        if (!fs.existsSync(this.specPath)) { throw new Error(`${this.specPath} gibt es nicht.`); }
-        this.target = path.resolve(out ?? this.specPath);
-        this.modelDir = model ? path.resolve(model) : null;
-        if (this.modelDir && !fs.existsSync(this.modelDir)) { throw new Error(`${this.modelDir} gibt es nicht.`); }
-        const text = fs.readFileSync(this.specPath, "utf8");
-        let base;
-        try { base = JSON.parse(text); } catch (e) { throw new Error(`${spec} ist kein gültiges JSON (${e.message}).`); }
-        if (!Array.isArray(base.pages)) { throw new Error(`${spec} ist keine App-Spec (pages fehlt).`); }
+    static async open({ spec, out, model, resume = false, source = null, port = 0, log }) {
+        const live = createLive({ spec, out, model, stay: true, log });
+        let server;
+        try { server = await serveLive(live, { source, port, session: true }); } catch (e) { live.close(); throw e; }
+        return new LocalKitchen(live, server, { resume });
+    }
+
+    constructor(live, server, { resume }) {
+        super();
+        this.kind = "local";
+        this.live = live; this.server = server;
         this.id = crypto.randomBytes(9).toString("base64url");
-        this.model = this.modelDir ? readModel(this.modelDir) : undefined;
-        this.modelName = this.modelDir ? path.basename(this.modelDir).replace(/\.SemanticModel$/i, "") : null;
-        this.work = fs.mkdtempSync(path.join(os.tmpdir(), "dwg-mcp-"));
-        this.schema = JSON.parse(fs.readFileSync(SCHEMA_FILE, "utf8"));
-        this.targetPrint = fs.existsSync(this.target) ? sha(fs.readFileSync(this.target, "utf8")) : null;
-        this.rev = 0;            // steigt bei jeder Änderung durch den Agenten
-        this.draft = null;       // { spec, state, at, print } letzter Stand der Oberfläche
-        this.handed = null;      // { spec, state, at } ausdrücklich übergeben
-        this.seen = 0;           // letzter Kontakt der Oberfläche (ms)
-        this.cache = null;       // { print, spec, hints } App-Spec zum letzten Entwurf
-        this.waiters = new Set(); // kitchen_wait
-        this.setSpec(base);
-        this.hints = this.exportHints;
+        this.specPath = live.specPath; this.target = live.target; this.port = server.port; this.url = server.url;
+        this.hints = live.exported.hints;
+        this.consumed = 0;       // Übergaben, die kitchen_handover schon gemeldet hat
+        this.draftAt = 0;
+        this.waiters = new Set();
+        live.events.on("change", () => { this.draftAt = Date.now(); this.saveRescue(); this.wake("change"); });
+        live.events.on("return", () => { this.dropRescue(); this.wake("handover"); });
         // Entwurf einer früheren Sitzung zum selben Ziel (Absturz, Client beendet, Sitzung ersetzt)
         this.rescue = null;
         try {
@@ -86,18 +94,31 @@ export class KitchenSession {
             if (r?.draft?.spec && r.at > (fs.existsSync(this.target) ? fs.statSync(this.target).mtimeMs : 0)) { this.rescue = r; }
         } catch { /* keiner */ }
         if (resume && this.rescue) {
-            this.draft = { ...this.rescue.draft, at: Date.now() };
-            if (this.draft.state) { this.state = this.draft.state; }
+            live.draft({ ...this.rescue.draft, rev: live.rev });
             this.rescue = { ...this.rescue, resumed: true };
         }
     }
 
-    /** ungesicherte Änderungen der Seite (seit dem Öffnen bzw. der letzten Übergabe) */
-    get unsaved() { return !!this.draft && this.draft.print !== this.savedPrint; }
+    get unsaved() { return this.live.unsaved; }
+    get handedOver() { return this.live.returns > this.consumed; }
 
-    /** wartet auf Übergabe (oder mit anyChange auf jede Änderung der Seite); löst mit dem Grund auf */
+    /** Anfrage der Ansicht im Chat (kitchen_sync): dieselbe API wie /__dwg/ im Browser */
+    sync({ path: p = "state", method = "GET", body } = {}) {
+        const u = new URL(String(p), "http://x/");
+        return this.live.request(u.pathname.slice(1), String(method).toUpperCase(), { query: Object.fromEntries(u.searchParams), body });
+    }
+
+    /** aktueller Stand als App-Spec (Entwurf der Seite mit --base, sonst Stand des Agenten bzw. die Datei) */
+    async current() {
+        const connected = this.live.connected;   // vor dem Import (der dauert bei großen Specs Sekunden)
+        const a = this.live.getAppSpec();
+        return { spec: a.appSpec, hints: a.hints, source: SOURCE[a.origin] ?? a.origin, rev: a.rev, connected, handedOver: this.handedOver };
+    }
+    async push(appSpec) { return this.live.setState({ appSpec }); }
+
+    /** wartet auf Übergabe (oder mit anyChange auf jede Änderung der Seite) */
     wait(ms, { anyChange = false } = {}) {
-        if (this.handed) { return Promise.resolve("handover"); }
+        if (this.handedOver) { return Promise.resolve("handover"); }
         return new Promise(resolve => {
             const w = { anyChange, done: why => { clearTimeout(t); this.waiters.delete(w); resolve(why); } };
             const t = setTimeout(() => w.done("timeout"), ms);
@@ -105,118 +126,93 @@ export class KitchenSession {
         });
     }
     wake(why) { for (const w of [...this.waiters]) { if (why !== "change" || w.anyChange) { w.done(why); } } }
+    get waiting() { return this.waiters.size > 0; }
 
-    get file() { return path.basename(this.target); }
-    get connected() { return Date.now() - this.seen < 10_000; }
-
-    /** App-Spec als neuer Stand des Agenten: Basis für den Rückweg und Stand, den die Oberfläche übernimmt */
-    setSpec(spec) {
-        const { state, hints } = stateOf(spec, { model: this.model, modelName: this.modelName });
-        this.base = clone(spec);
-        this.state = tagState(state);
-        this.exportHints = hints;
-        this.applied = { spec: clone(spec), print: null };
-        this.draft = null; this.cache = null; this.handed = null;
-        this.rev++;
-        return hints;
-    }
-
-    /** Abgleich mit der Oberfläche (kitchen_sync bzw. POST /__dwg/sync) */
-    sync({ rev = -1, draft, handover = false } = {}) {
-        this.seen = Date.now();
-        let accepted = false;
-        if (draft && typeof draft === "object") {
-            const { spec, state } = draft;
-            if (!spec || typeof spec !== "object" || !spec.meta || !Array.isArray(spec.pages)) { throw new Error("Entwurf ohne Export-Spec (spec mit meta und pages)."); }
-            // Ein Entwurf zu einem älteren Stand würde die Änderung des Agenten überschreiben: verwerfen, der neue Stand geht mit
-            if (rev === this.rev) {
-                const print = sha(JSON.stringify(spec)) + (state ? sha(JSON.stringify(state)).slice(0, 16) : "");
-                if (this.draft?.print !== print) {
-                    this.draft = { spec, state: state && typeof state === "object" ? state : null, at: Date.now(), print };
-                    this.saveRescue();
-                    if (!handover) { this.wake("change"); }
-                }
-                accepted = true;
-            }
-        }
-        const waiting = this.waiters.size > 0;   // ein kitchen_wait lief: der Agent macht von selbst weiter
-        if (handover && accepted) { this.handed = { ...this.draft, at: Date.now() }; this.wake("handover"); }
-        // neu geladene Seite (rev -1) oder Agent war schneller: den neuesten Stand schicken, also den Entwurf, wenn es einen gibt
-        // (er gehört immer zur aktuellen rev, sonst wäre er nicht angenommen)
-        const push = rev !== this.rev;
-        return { ok: true, rev: this.rev, accepted, handed: !!(handover && accepted), waiting, file: this.file, ...(push ? { state: this.draft?.state ?? this.state } : {}) };
-    }
-
-    /** Export-Spec der Oberfläche → App-Spec (mockup import --base im Speicher), zwischengespeichert je Entwurf */
-    importDraft(d) {
-        if (this.cache?.print === d.print) { return this.cache; }
-        const ids = d.state ? identityMap(d.state) : new Map();
-        const fit = fitToSchema(applyIdentity(d.spec, ids), this.schema);
-        const file = path.join(this.work, "entwurf.mockup-spec.json");
-        fs.writeFileSync(file, JSON.stringify(fit.spec));
-        const r = importMockup({ input: file, modelDir: this.modelDir ?? undefined, base: this.base });
-        const fitHint = fit.dropped.size ? [`MockupKitchen schreibt Felder, die dieses dwg noch nicht kennt (weggelassen): ${[...fit.dropped.keys()].join(", ")}`] : [];
-        this.cache = { print: d.print, spec: r.spec, hints: [...fitHint, ...r.hints], moved: ids.size };
-        return this.cache;
-    }
-
-    /** Aktueller Stand als App-Spec: Entwurf der Oberfläche, sonst der letzte Stand des Agenten bzw. die Ausgangs-Spec */
-    current() {
-        if (this.draft) { const r = this.importDraft(this.draft); return { spec: r.spec, hints: r.hints, source: "page" }; }
-        return { spec: this.applied.spec, hints: [], source: this.rev > 1 ? "agent" : "file" };
-    }
-
-    /** Änderung des Agenten: ganze App-Spec, JSON Patch (RFC 6902) oder Merge Patch (RFC 7396) auf den aktuellen Stand */
-    apply({ spec, patch, merge } = {}) {
-        const given = [spec, patch, merge].filter(x => x !== undefined && x !== null).length;
-        if (given !== 1) { throw new Error("Genau eines angeben: spec (ganze App-Spec), patch (JSON Patch) oder merge (Merge Patch)."); }
-        const now = this.current().spec;
-        const next = spec ?? (patch ? applyPatch(now, patch) : mergePatch(now, merge));
-        if (!next || typeof next !== "object" || !Array.isArray(next.pages) || !next.pages.length) { throw new Error("Ergebnis ist keine App-Spec (pages fehlt oder ist leer)."); }
-        const hints = this.setSpec(next);
-        const lint = lintBrief(next);
-        return { spec: next, hints, lint: lint.counts, lintTop: lint.top };
+    /** Übergabe: hat der Knopf schon geschrieben und ist seither nichts dazugekommen, dessen Ergebnis; sonst den Stand jetzt schreiben */
+    async handover({ out } = {}) {
+        const L = this.live;
+        let r, source;
+        if (!out && this.handedOver && L.rev === L.lastReturnRev) { r = L.last; source = "handover"; }
+        else { source = this.handedOver ? "handover" : L.origin === "page" ? "draft" : "agent"; r = L.save({ out }); }
+        this.consumed = L.returns;
+        this.dropRescue();
+        const lint = lintBrief(r.spec, 8, { counts: r.lint, findings: r.findings });
+        return { file: r.file, written: r.written, unchanged: r.unchanged, source, pages: r.spec.pages.length, tiles: tileCount(r.spec), hints: r.hints, lint: lint.counts, lintTop: lint.top };
     }
 
     saveRescue() {
         try {
+            const st = this.live.getState();
             fs.mkdirSync(RESCUE_DIR, { recursive: true });
-            fs.writeFileSync(rescueFile(this.target), JSON.stringify({ target: this.target, spec: this.specPath, at: Date.now(), draft: { spec: this.draft.spec, state: this.draft.state, print: this.draft.print } }));
+            fs.writeFileSync(rescueFile(this.target), JSON.stringify({ target: this.target, spec: this.specPath, at: Date.now(), draft: { spec: st.spec, state: st.state } }));
         } catch { /* Sicherung ist ein Extra */ }
     }
+    dropRescue() { try { fs.rmSync(rescueFile(this.target), { force: true }); } catch { /* egal */ } }
 
-    /**
-     * Übergabe: letzter Stand der Seite (der Knopf schickt ihn mit) mit --base in die Zieldatei; nie still über fremde
-     * Änderungen. Danach gilt die Übergabe als erledigt, eine spätere nimmt den dann neuesten Stand.
-     */
-    handover({ out } = {}) {
-        const src = this.draft;
-        const source = this.handed ? "handover" : this.draft ? "draft" : "agent";
-        let r;
-        if (src) { r = this.importDraft(src); } else { r = { spec: this.applied.spec, hints: [] }; }
-        const target = out ? path.resolve(out) : this.target;
-        const text = specText(r.spec);
-        let file = target;
-        const now = fs.existsSync(target) ? sha(fs.readFileSync(target, "utf8")) : null;
-        const expected = target === this.target ? this.targetPrint : now;
-        const notes = [];
-        if (now !== expected) {
-            file = target.replace(/(\.json)?$/i, ".aus-mockup.json");
-            notes.push(`${path.basename(target)} wurde seit dem Öffnen geändert, deshalb geht der Stand nach ${path.basename(file)}.`);
-        }
-        const unchanged = fs.existsSync(file) && fs.readFileSync(file, "utf8") === text;
-        if (!unchanged) { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); }
-        if (file === this.target) { this.targetPrint = sha(text); }
-        this.base = clone(r.spec);
-        this.handed = null;
-        this.savedPrint = this.draft?.print;
-        try { fs.rmSync(rescueFile(this.target), { force: true }); } catch { /* egal */ }
-        const lint = lintBrief(r.spec);
-        return {
-            file, written: !unchanged, unchanged, source,
-            pages: r.spec.pages.length, tiles: tileCount(r.spec), hints: [...notes, ...r.hints], lint: lint.counts, lintTop: lint.top,
-        };
+    close() { for (const w of [...this.waiters]) { w.done("closed"); } this.server.close(); this.live.close(); }
+}
+
+/** laufende `dwg mockup open`-Sitzung (anderer Prozess), über Sitzungsdatei und API */
+export class RemoteKitchen extends Kitchen {
+    /** anhängen: Sitzung wählen (Port, Spec oder die einzige), erreichbar prüfen, bisherige Übergaben zählen nicht */
+    static async attach(o) {
+        const k = new RemoteKitchen(o);
+        const st = await k.call("state");
+        k.consumed = st.returns ?? 0; k.pages = st.state?.pages?.length ?? 0; k.file = st.file;
+        return k;
     }
-
-    close() { for (const w of [...this.waiters]) { w.done("closed"); } fs.rmSync(this.work, { recursive: true, force: true }); }
+    constructor({ port, spec } = {}) {
+        super();
+        this.kind = "remote";
+        this.s = pickSession({ port, spec });
+        this.id = `port-${this.s.port}`;
+        this.specPath = this.s.spec; this.target = this.s.target; this.port = this.s.port; this.url = this.s.url;
+        this.hints = []; this.consumed = null; this.unsaved = false;
+    }
+    async call(what, opts) {
+        try { return await callSession(this.s, what, opts); }
+        catch (e) {
+            if (!(e instanceof TypeError || e.cause)) { throw e; }
+            if (this.alive()) { throw new Error(`Die Sitzung auf Port ${this.port} antwortet gerade nicht (sie schreibt vermutlich eine Übergabe). Gleich noch einmal versuchen.`); }
+            throw new Error(`Die Sitzung auf Port ${this.port} läuft nicht mehr (dwg mockup open beendet). Eine Übergabe dort hat ${this.target} schon geschrieben.`);
+        }
+    }
+    async current() {
+        const a = await this.call("app-spec");
+        if (this.consumed == null) { this.consumed = a.returns ?? 0; }
+        return { spec: a.appSpec, hints: a.hints, source: SOURCE[a.origin] ?? a.origin, rev: a.rev, connected: null, handedOver: (a.returns ?? 0) > this.consumed };
+    }
+    async push(appSpec) { return this.call("state", { method: "POST", body: { appSpec } }); }
+    async wait(ms, { anyChange = false } = {}) {
+        const end = Date.now() + ms;
+        let st;
+        try { st = await this.call("state"); } catch { return "closed"; }
+        if (this.consumed == null) { this.consumed = st.returns ?? 0; }
+        if ((st.returns ?? 0) > this.consumed) { return "handover"; }
+        let rev = st.rev, n = st.returns ?? 0;
+        while (Date.now() < end) {
+            await new Promise(r => setTimeout(r, 1000));
+            let r;
+            // mockup open antwortet während einer Übergabe (Import) erst danach: Fehler zählen nur, wenn der Prozess weg ist
+            try { r = await this.call(`state?since=${rev}&returns=${n}`); } catch { if (this.alive()) { continue; } return "closed"; }
+            if (!r) { continue; }
+            if ((r.returns ?? 0) > n) { return "handover"; }
+            if (anyChange && r.origin === "page" && r.rev > rev) { return "change"; }
+            rev = r.rev;
+        }
+        return "timeout";
+    }
+    get waiting() { return false; }
+    alive() { return listSessions().some(x => x.port === this.port && x.pid === this.s.pid); }
+    /** Übergabe über die Sitzung selbst (wie der Knopf): sie schreibt, mit ihrem Schutz der Zieldatei */
+    async handover({ out } = {}) {
+        if (out) { throw new Error("out geht nur bei Skizzen, die mit kitchen_open geöffnet sind. Hier schreibt dwg mockup open nach " + this.target + "."); }
+        const st = await this.call("state");
+        const r = await this.call("return", { method: "POST", body: { spec: st.spec ?? specOf(st.state), state: st.state, rev: st.rev } });
+        this.consumed = (st.returns ?? 0) + 1;
+        const file = path.join(path.dirname(this.target), r.file);
+        return { file, written: !r.unchanged, unchanged: r.unchanged, source: st.origin === "page" ? "draft" : "agent", pages: r.pages, tiles: r.tiles,
+            hints: r.hints ? [`${r.hints} Hinweise, siehe Ausgabe von dwg mockup open`] : [], lint: r.lint, lintTop: [], ended: r.stay === false };
+    }
+    close() { /* die Sitzung gehört mockup open */ }
 }

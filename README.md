@@ -236,13 +236,15 @@ with several sessions `--port` or `--spec` picks one. HTTP under `/__dwg/` with 
 
 | | |
 |---|---|
-| `GET state[?since=<rev>]` | `{rev, origin, file, state, spec}`, 204 if nothing is newer than `since`; `origin` is `dwg`, `agent` or `page` |
+| `GET state[?since=<rev>[&returns=<n>]]` | `{rev, origin, file, state, spec, returns, connected}`, 204 if nothing is newer; `origin` is `dwg`, `agent` or `page`, `returns` counts the handovers |
 | `POST state` | `{appSpec}` or `{state}`, optional `ifRev`: new state for the page (409 if the rev moved on) |
-| `GET app-spec` | current state as app spec (`mockup import --base`): `{rev, file, appSpec, hints, moved}` |
+| `GET app-spec` | current state as app spec (`mockup import --base`): `{rev, origin, file, appSpec, hints, moved, returns}` |
 | `POST draft`, `POST return` | from the page: draft, and the handover of the button |
 
 In Node the same is `openMockup({ …, onReady: h => h.getState() / h.setState() / h.getAppSpec() })`
-(`mockup/lib/open.mjs`) and `pull`/`push` from `mockup/lib/session.mjs`.
+(`mockup/lib/open.mjs`) and `pull`/`push` from `mockup/lib/session.mjs`. The session itself is `createLive()` (no HTTP,
+`request(what, method, { query, body })` answers the API above) and `serveLive()` (HTTP and session file); `dwg mcp`
+uses the same two, so `pull`/`push` also work on a page the agent opened with `kitchen_open`.
 
 MockupKitchen with the round trip: Kitchen repo from version 0.15.1 (`assets/mockup/dwg-bridge.js`). Without a clone
 dwg serves the live page through its own server, once the live page has the round trip. Fields a newer MockupKitchen
@@ -251,7 +253,9 @@ writes and this dwg does not know yet are dropped with a hint (`node dwg.mjs moc
 ### MockupKitchen inside Claude (MCP)
 
 `dwg mcp` is a small MCP server (stdio, no extra package). The agent opens your spec in MockupKitchen, you both edit
-the same sketch, and „An den Agenten übergeben“ / „Hand over to agent“ gives it back.
+the same sketch, and „Zurück an dwg“ / „Back to dwg“ writes the spec and tells the agent. Under the hood it is the
+same session as `dwg mockup open` (same API, same session file): `mockup pull`/`push` work on a page opened through MCP,
+and `kitchen_attach` lets the agent work on a page opened with `mockup open`.
 
 Setup, one line for Claude Code (all projects: add `-s user`), then start a new session:
 
@@ -271,17 +275,19 @@ Claude Desktop (Settings › Developer › Edit Config, `claude_desktop_config.j
 Claude Desktop reads the config only at start: quit it fully (tray icon), then open it again.
 
 Then ask: *„Open specs/showcase.json in MockupKitchen.“* MockupKitchen comes from your Kitchen clone (`DWG_KITCHEN`,
-`../PowerBI-Kitchen-`, or `dwg mcp --kitchen <clone>`), else from the live page (read only). Relative paths count from
+`../PowerBI-Kitchen-`, or `dwg mcp --kitchen <clone>`, version 0.15.1 or later), else from the live page (read only);
+an older clone found on its own falls back to the live page with a hint. Relative paths count from
 the folder the client starts the server in (Claude Code: the project), then from the dwg-cli folder; absolute paths
 always work.
 
 | Tool | What it does |
 |---|---|
-| `kitchen_open(spec, model?, out?)` | opens the spec: inline in the chat where the client shows MCP Apps, else a URL on 127.0.0.1 |
+| `kitchen_open(spec, model?, out?)` | opens the spec: inline in the chat where the client shows MCP Apps, else a URL on 127.0.0.1; names the port for `mockup pull`/`push` |
+| `kitchen_attach(port?, spec?)` | works on a page opened with `dwg mockup open` instead (without arguments: the only running one) |
 | `kitchen_get_state(detail?, page?)` | the current sketch as app spec, including your unsaved edits (large specs: one page at a time) |
 | `kitchen_apply(patch | merge | spec)` | the agent's change, live in the open page (JSON Patch, merge patch or whole spec); Ctrl+Z undoes it |
-| `kitchen_wait(on?, timeout?)` | waits until you click „Hand over“ (or for any change); the agent then carries on by itself |
-| `kitchen_handover(out?)` | merges the latest sketch with the original spec (`--base`) and writes it; returns the path. If the file changed meanwhile, it writes `<name>.aus-mockup.json` beside it |
+| `kitchen_wait(on?, timeout?)` | waits until you click „Zurück an dwg“ (or for any change); the agent then carries on by itself |
+| `kitchen_handover(out?)` | after your click: path and findings of what dwg wrote (`--base`); without a click it writes the current sketch now. If the file changed meanwhile, it writes `<name>.aus-mockup.json` beside it |
 | `dwg_check`, `dwg_build_app`, `dwg_build_pbip` | `dwg check`, `dwg app page` and `dwg pbip pages` with the result |
 
 Unsaved edits are never dropped silently: `kitchen_open` on top of them is refused unless `replace=true`, and the last
@@ -291,13 +297,14 @@ Where it shows: Claude Desktop chat, VS Code (1.109+, `chat.mcp.apps.enabled`) a
 servers render MockupKitchen inline, with a full screen button. ChatGPT and claude.ai on the web render MCP Apps too,
 but only from remote (HTTPS) servers, not from this local one. Claude Code (terminal, desktop app, IDE)
 does not render MCP Apps: `kitchen_open` returns the URL (the terminal also opens your browser, the desktop app's
-browser pane takes the URL). Same tools, same sync either way. `DWG_MCP_VIEW=browser|inline` forces one way,
-`DWG_MCP_PORT` fixes the port of the browser view, `DWG_MCP_NO_BROWSER=1` never opens a browser.
+browser pane takes the URL). Same tools, same session either way. `DWG_MCP_VIEW=browser|inline` forces one way,
+`DWG_MCP_PORT` fixes the port of the session, `DWG_MCP_NO_BROWSER=1` never opens a browser.
 
-Safety: the view is one self-contained HTML file (scripts, styles, fonts inlined, no outside requests). Inline it talks
-to the server only through the host (an app-only tool `kitchen_sync`); the browser view listens on 127.0.0.1 only,
-with a random token in the URL fragment, host and origin checks and a strict CSP. Only `kitchen_handover` and the build
-tools write, and only to the paths you or the agent name (plus the draft backup in the temp folder).
+Safety: in the browser it is the page of `mockup open` (127.0.0.1 only, random token, host and origin checks, not
+embeddable). Inline the view is one self-contained HTML file (scripts, styles, fonts inlined, no outside requests);
+MockupKitchen's own `dwg-bridge.js` sends the same requests, which the adapter passes to the server through the host
+(app-only tool `kitchen_sync`), no HTTP. Only the button, `kitchen_handover` and the build tools write, and only to the
+paths you or the agent name (plus the draft backup in the temp folder).
 
 ## The spec
 
