@@ -13,6 +13,13 @@
   `.aus-mockup.json` if the file changed meanwhile), prints hints and `dwg lint`, and exits (`--stay`: keeps running).
   Ctrl+C exits with 130 and leaves the spec untouched. Without a Kitchen clone the live page is served through the same
   server (read only, same origin, so no local network prompt).
+  - Live in both directions, so an agent works next to the human on the same open page: `dwg mockup pull` gives the
+    current state of the page as app spec at any time, `dwg mockup push --in <spec> [--if-rev <n>]` puts an app spec
+    into the open page, which applies it at once (`mockup/lib/session.mjs`). The page sends each change as draft and
+    polls `GET state?since=<rev>` every 1.5 s while visible. API under `/__dwg/`: `GET state[?since]`, `POST state`,
+    `GET app-spec`, `POST draft`, `POST return`; `onReady` handle with `getState`, `setState`, `getAppSpec` for Node.
+    Session file `%TEMP%/dwg-mockup-sessions/<port>.json` (mode 600, removed at the end). `--no-browser` for the
+    browser inside an agent.
   - Moved tiles keep their identity: MockupKitchen ties a tile to its leaf, so dragging a tile onto another swapped
     ids, format pane and filters. dwg now tags every sketch with `dwgId` and renames the leaf ids in the returned export
     before the import (`identityMap`, `applyIdentity`). A copied tile counts as new, the original keeps its id.

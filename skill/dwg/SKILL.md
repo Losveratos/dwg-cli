@@ -166,6 +166,14 @@ Für „mach einen Vorschlag, ich ändere ihn in MockupKitchen, dann deployen“
    Server weiterlaufen, jede Rückgabe schreibt neu. Strg+C bricht ab, die Spec bleibt dann unverändert.
 4. **Weiter wie gewohnt:** `dwg check`, dann `dwg app page` und `rayfin up` bzw. `dwg pbip pages` und `fab import`.
 
+**Live mitarbeiten (Agent und Michael auf derselben Seite):** Solange `mockup open` läuft, ohne Knopf:
+`node dwg.mjs mockup pull --out stand.json` holt, was Michael gerade sieht (als App-Spec, mit `--base`-Merge),
+`node dwg.mjs mockup push --in stand.json --if-rev <rev>` schiebt einen geänderten Stand hinein; die Seite zeigt ihn
+binnen 1,5 s, Rückgängig geht. `--if-rev` (rev aus `pull --json`) verhindert, dass ein Agent Michaels neuere Änderung
+überschreibt (409: erst neu `pull`). Mit `--no-browser` gibt `mockup open` nur die Adresse aus, dann im eingebauten
+Browser des Agenten öffnen. Mehrere Sitzungen: `--port` oder `--spec` wählen. API (`/__dwg/`, Kopfzeile
+`X-DWG-Token`, Sitzungsdatei `%TEMP%\dwg-mockup-sessions\<port>.json`) steht im README.
+
 Beispiel: `node dwg.mjs mockup open --spec specs/showcase.json --out showcase.edit.json --kitchen ../PowerBI-Kitchen-`.
 Felder, die eine neuere MockupKitchen schreibt und dieses dwg noch nicht kennt, fallen mit Hinweis weg
 (`mockup build` holt sie). Voraussetzung: MockupKitchen ab 0.15.1 (`assets/mockup/dwg-bridge.js`).
