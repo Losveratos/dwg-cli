@@ -5,17 +5,20 @@
 // ändert ihn live (kitchen_apply), wartet auf den Menschen (kitchen_wait) und holt die Übergabe (kitchen_handover,
 // mockup import --base). Optional prüft und baut er daraus App und Bericht (dwg_check, dwg_build_app, dwg_build_pbip).
 //
+// Der Stand liegt in der Live-Sitzung von `dwg mockup open` (mockup/lib/open.mjs): Browser, Chat-Ansicht,
+// `dwg mockup pull|push` und diese Werkzeuge sprechen dieselbe API. kitchen_attach hängt sich an eine Sitzung, die
+// `dwg mockup open` gestartet hat.
+//
 // Sicherheit: keine Netzwerkverbindung nach außen außer dem Lesen der MockupKitchen-Seite, wenn kein Kitchen-Klon da ist.
-// Die Browser-Ansicht hört nur auf 127.0.0.1, mit Token. Geschrieben wird nur in Pfade, die der Aufrufer nennt.
+// Die Sitzung hört nur auf 127.0.0.1, mit Token. Geschrieben wird nur in Pfade, die der Aufrufer nennt.
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import readline from "node:readline";
 import { fileURLToPath } from "node:url";
-import { KitchenSession, summarize, tileCount } from "./lib/session.mjs";
+import { LocalKitchen, RemoteKitchen, summarize, tileCount } from "./lib/session.mjs";
 import { bundle } from "./lib/bundle.mjs";
-import { startViewServer } from "./lib/view-server.mjs";
-import { openBrowser } from "../mockup/lib/open.mjs";
+import { openBrowser, kitchenSource } from "../mockup/lib/open.mjs";
 import { findKitchen } from "../mockup/build.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -31,11 +34,12 @@ const INSTRUCTIONS = `dwg: App-Spec (Fabric App und Power-BI-Bericht) gemeinsam 
 1. kitchen_open mit dem Pfad der App-Spec (absolut oder relativ zum Arbeitsordner bzw. zum dwg-Ordner, z. B. specs/showcase.json).
 2. Der Mensch ändert in der Oberfläche. Du liest mit kitchen_get_state und änderst mit kitchen_apply (JSON Patch auf die
    App-Spec), beides live in der offenen Seite.
-3. Übergabe: Der Mensch klickt „An den Agenten übergeben“. Im Chat kommt dann eine Nachricht. Ohne Ansicht im Chat
-   (Browser-Adresse) wartest du mit kitchen_wait auf den Klick. Dann kitchen_handover (schreibt die Datei, nennt den Pfad).
+3. Übergabe: Der Mensch klickt „Zurück an dwg“, dwg schreibt die App-Spec. Im Chat kommt dann eine Nachricht. Ohne
+   Ansicht im Chat (Browser-Adresse) wartest du mit kitchen_wait auf den Klick. Dann kitchen_handover (nennt Pfad und Befunde;
+   ohne Klick schreibt es den aktuellen Stand).
 4. Danach den Menschen fragen, ob App (dwg_build_app) oder Bericht (dwg_build_pbip) gebaut werden sollen; vorher dwg_check.
 Ohne Ansicht im Chat liefert kitchen_open eine Adresse auf 127.0.0.1: mit deinem Browser-Werkzeug öffnen, wenn du eins
-hast, sonst dem Menschen als Link geben.
+hast, sonst dem Menschen als Link geben. Läuft schon \`dwg mockup open\`, hängt kitchen_attach sich an diese Seite.
 English: sketch an app spec together with the user in MockupKitchen: open, read, apply, wait, hand over, check, build.`;
 
 const str = (description, extra = {}) => ({ type: "string", description, ...extra });
@@ -61,6 +65,17 @@ const TOOLS = [
         },
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         _meta: { ui: { resourceUri: UI_URI }, "ui/resourceUri": UI_URI },
+    },
+    {
+        name: "kitchen_attach",
+        title: "An offene Seite anhängen",
+        description: "Hängt sich an eine Seite, die `dwg mockup open` geöffnet hat (anderer Prozess): danach wirken kitchen_get_state, kitchen_apply, kitchen_wait und kitchen_handover auf sie. "
+            + "Ohne Angabe die einzige laufende Sitzung, sonst port oder spec. Attaches to a page opened by `dwg mockup open`.",
+        inputSchema: {
+            type: "object", additionalProperties: false,
+            properties: { port: { type: "number", description: "Port der Sitzung / session port" }, spec: str("Optional: App-Spec der Sitzung / app spec of the session") },
+        },
+        annotations: { readOnlyHint: true, openWorldHint: false },
     },
     {
         name: "kitchen_get_state",
@@ -96,7 +111,7 @@ const TOOLS = [
     {
         name: "kitchen_wait",
         title: "Auf den Menschen warten",
-        description: "Wartet, bis der Mensch „An den Agenten übergeben“ klickt (Vorgabe) oder mit on=change bis er etwas ändert, höchstens timeout Sekunden (Vorgabe 120, bis 600). Gibt handover, change oder timeout zurück. "
+        description: "Wartet, bis der Mensch „Zurück an dwg“ klickt (Vorgabe) oder mit on=change bis er etwas ändert, höchstens timeout Sekunden (Vorgabe 120, bis 600). Gibt handover, change oder timeout zurück. "
             + "Für die Browser-Ansicht; im Chat kommt nach dem Klick ohnehin eine Nachricht. Waits for the user's hand over (or any change).",
         inputSchema: {
             type: "object", additionalProperties: false,
@@ -107,18 +122,19 @@ const TOOLS = [
     {
         name: "kitchen_handover",
         title: "Übergabe holen",
-        description: "Holt den übergebenen (sonst den letzten) Stand der Seite, führt ihn wie mockup import --base mit der Ausgangs-Spec zusammen und schreibt die App-Spec (ohne out: die Spec selbst). Gibt den Pfad zurück. Wurde die Datei inzwischen anders geändert, geht der Stand nach <name>.aus-mockup.json. "
-            + "Takes the handed-over sketch, merges it with the original spec (--base) and writes the app spec; returns its path.",
+        description: "Übergabe: Hat der Mensch „Zurück an dwg“ geklickt, hat dwg die App-Spec schon geschrieben (mockup import --base mit der Ausgangs-Spec); das Werkzeug nennt Pfad und Befunde. Sonst schreibt es den aktuellen Stand der Seite (ohne out: ans Ziel aus kitchen_open). "
+            + "Wurde die Datei inzwischen anders geändert, geht der Stand nach <name>.aus-mockup.json. "
+            + "Takes the handed-over sketch (written on the user's click, otherwise now), merged with the original spec (--base); returns its path.",
         inputSchema: { type: "object", additionalProperties: false, properties: { out: str("Optional: anderes Ziel / optional other target path") } },
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
     {
         name: "kitchen_sync",
         title: "Abgleich der Oberfläche",
-        description: "Nur für die MockupKitchen-Oberfläche: Entwurf schicken, Änderungen des Agenten abholen. Only for the MockupKitchen view.",
+        description: "Nur für die MockupKitchen-Oberfläche: dieselbe API wie /__dwg/ bei dwg mockup open (state, draft, return). Only for the MockupKitchen view.",
         inputSchema: {
-            type: "object", additionalProperties: false, required: ["session"],
-            properties: { session: { type: "string" }, rev: { type: "number" }, draft: { type: "object" }, handover: { type: "boolean" } },
+            type: "object", additionalProperties: false, required: ["session", "path"],
+            properties: { session: { type: "string" }, path: { type: "string" }, method: { type: "string", enum: ["GET", "POST"] }, body: { type: "object" } },
         },
         _meta: { ui: { visibility: ["app"] } },
     },
@@ -196,7 +212,7 @@ Erster Satz an den Agenten: „Öffne specs/showcase.json in MockupKitchen.“`;
  * @param {(m: string) => void} [o.log] Meldungen (stderr)
  */
 export function runServer({ input = process.stdin, output = process.stdout, kitchen, live = false, log = m => process.stderr.write(`dwg mcp: ${m}\n`), env = process.env, cwd = process.cwd() } = {}) {
-    let session = null, view = null, client = { ui: false, name: "", version: "" };
+    let session = null, client = { ui: false, name: "", version: "" };
     /** relativ: erst zum Arbeitsordner (Claude Code: das Projekt), dann zum dwg-Ordner (Claude Desktop startet woanders) */
     const resolveIn = (p, { mustExist = true } = {}) => {
         if (path.isAbsolute(p)) { return path.resolve(p); }
@@ -211,58 +227,68 @@ export function runServer({ input = process.stdin, output = process.stdout, kitc
     const text = (t, data, isError = false) => ({ content: [{ type: "text", text: t }],
         ...(data ? (client.ui ? { structuredContent: data } : { _meta: { "dwg/data": data } }) : {}), ...(isError ? { isError: true } : {}) });
     const write = msg => output.write(JSON.stringify(msg) + "\n");
-    const page = async () => (await bundle({ kitchen, live })).html;
 
     const uiMode = (wanted = "auto") => {
         const forced = env.DWG_MCP_VIEW;
         const w = wanted !== "auto" ? wanted : forced === "inline" || forced === "browser" ? forced : "auto";
         return w === "auto" ? (client.ui ? "inline" : "browser") : w;
     };
-    const syncHandler = body => {
-        if (!session || (body?.session !== session.id && body?.session !== "current")) { throw Object.assign(new Error("keine offene Sitzung (kitchen_open neu aufrufen)"), { status: 410 }); }
-        return { session: session.id, ...session.sync(body) };
-    };
-    async function ensureView() {
-        if (!view) { view = await startViewServer({ page, sync: syncHandler, port: Number(env.DWG_MCP_PORT) || 0 }); }
-        return view;
-    }
     const lintLines = r => (r.lintTop?.length ? `\n  ${r.lintTop.join("\n  ")}` : "");
+    const none = () => text("Keine Skizze offen. Erst kitchen_open (oder kitchen_attach).", null, true);
+    const pullPush = s => `Auch für dwg mockup pull und push: --port ${s.port}.`;
 
     const tools = {
         async kitchen_open(a) {
             if (session?.unsaved && !a.replace) {
-                return text(`Es ist schon eine Skizze offen (${path.basename(session.specPath)}) mit Änderungen der Seite, die noch nicht übergeben sind (${ago(session.draft.at)}). `
+                return text(`Es ist schon eine Skizze offen (${path.basename(session.specPath)}) mit Änderungen der Seite, die noch nicht übergeben sind (${ago(session.draftAt)}). `
                     + "Erst kitchen_handover, oder kitchen_open mit replace=true (der Entwurf bleibt gesichert und lässt sich mit resume=true wieder öffnen).", null, true);
             }
-            const b = await bundle({ kitchen, live });   // vor dem Tausch: scheitert es, bleibt die alte Sitzung
-            const next = new KitchenSession({ spec: resolveIn(a.spec), out: a.out ? outIn(a.out) : undefined, model: a.model ? resolveIn(a.model) : undefined, resume: !!a.resume });
-            session?.close(); session = next;
             const mode = uiMode(a.view);
-            const s = summarize(session.current().spec);
-            const info = { session: session.id, file: session.specPath, target: session.target, pages: s.pages, tiles: s.tiles, view: mode, hints: session.hints, kitchen: `${b.kind === "dir" ? b.source : "live"} ${b.version ?? ""}`.trim() };
+            // vor dem Tausch: scheitert es, bleibt die alte Sitzung. Die Browser-Adresse braucht MockupKitchen ab 0.15.1
+            // (dwg-bridge.js), sonst die Live-Seite; die Ansicht im Chat kommt als Einzeldatei aus resources/read
+            const source = mode === "browser" ? await kitchenSource({ kitchen, live, fallbackLive: true }) : await kitchenSource({ kitchen, live, fallbackLive: true }).catch(() => null);
+            const b = mode === "inline" ? await bundle({ kitchen, live }) : null;
+            const port = Number(env.DWG_MCP_PORT) || 0;
+            if (port) { session?.close(); session = null; }   // fester Port: erst frei machen
+            const next = await LocalKitchen.open({ spec: resolveIn(a.spec), out: a.out ? outIn(a.out) : undefined, model: a.model ? resolveIn(a.model) : undefined,
+                resume: !!a.resume, source, port, log });
+            session?.close(); session = next;
+            const s = summarize((await session.current()).spec);
+            const label = b ? `${b.kind === "dir" ? b.source : "live"} ${b.version ?? ""}`.trim() : source?.kind === "dir" ? source.label : "live";
+            const info = { session: session.id, file: session.specPath, target: session.target, pages: s.pages, tiles: s.tiles, view: mode, port: session.port, hints: session.hints, kitchen: label };
             let how;
             if (mode === "browser") {
-                const v = await ensureView();
-                info.url = v.url(session.id);
+                info.url = session.url;
                 const auto = a.open_browser ?? (env.CLAUDE_CODE_ENTRYPOINT === "cli");
                 const opened = auto && !env.DWG_MCP_NO_BROWSER ? openBrowser(info.url) : false;
                 info.browserOpened = opened;
                 how = `Ansicht: ${info.url}\n${opened ? "Im Systembrowser geöffnet." : "Öffne die Adresse mit deinem Browser-Werkzeug, wenn du eins hast (Claude Code in der Desktop-App: Browser-Bereich), sonst gib sie dem Menschen als Link."}`
                     + "\nDas Token in der Adresse gilt nur für diesen Rechner und diese Sitzung, nicht weitergeben."
-                    + "\nDanach kitchen_wait: es kehrt zurück, sobald der Mensch „An den Agenten übergeben“ klickt.";
+                    + "\nDanach kitchen_wait: es kehrt zurück, sobald der Mensch „Zurück an dwg“ klickt.";
             } else {
-                how = "Ansicht: im Chat (MCP App). Der Mensch kann „Vollbild“ wählen; „An den Agenten übergeben“ schickt dir eine Nachricht. Sieht er nichts: kitchen_open mit view=browser.";
+                how = "Ansicht: im Chat (MCP App). Der Mensch kann „Vollbild“ wählen; „Zurück an dwg“ schreibt die Datei und schickt dir eine Nachricht. Sieht er nichts: kitchen_open mit view=browser.";
             }
             const rescue = session.rescue ? (session.rescue.resumed ? `\nGesicherter Entwurf von ${new Date(session.rescue.at).toLocaleString("de-DE")} weitergeführt.`
                 : `\nEs gibt einen gesicherten, nicht übergebenen Entwurf von ${new Date(session.rescue.at).toLocaleString("de-DE")} zu diesem Ziel. Frag den Menschen; weiterführen mit kitchen_open resume=true.`) : "";
             return text(`${path.basename(session.specPath)} offen in MockupKitchen (${info.kitchen}): ${s.pages} Seiten, ${s.tiles} Kacheln. Übergabe schreibt nach ${session.target}.\n${how}${rescue}`
+                + (source?.note && mode === "browser" ? `\n${source.note}` : "")
                 + (session.hints.length ? `\nHinweise beim Export (${session.hints.length}, --base holt es zurück): ${session.hints.slice(0, 5).join(" | ")}` : "")
-                + "\nWeiter: kitchen_get_state, kitchen_apply, kitchen_wait, kitchen_handover.", info);
+                + `\n${pullPush(session)}\nWeiter: kitchen_get_state, kitchen_apply, kitchen_wait, kitchen_handover.`, info);
+        },
+        async kitchen_attach(a) {
+            if (session?.unsaved) {
+                return text(`Es ist eine Skizze offen (${path.basename(session.specPath)}) mit Änderungen, die noch nicht übergeben sind. Erst kitchen_handover.`, null, true);
+            }
+            const next = await RemoteKitchen.attach({ port: a.port, spec: a.spec ? resolveIn(a.spec) : undefined });
+            session?.close(); session = next;
+            return text(`Angehängt an dwg mockup open auf Port ${next.port}: ${next.file}, ${next.pages} Seiten. Übergabe schreibt dort nach ${next.target}.\n`
+                + "kitchen_get_state, kitchen_apply und kitchen_wait wirken auf diese Seite. kitchen_handover löst die Übergabe aus wie der Knopf; ohne --stay endet dwg mockup open danach.",
+                { session: next.id, file: next.specPath, target: next.target, port: next.port, pages: next.pages, view: "attached" });
         },
         async kitchen_get_state(a) {
-            if (!session) { return text("Keine Skizze offen. Erst kitchen_open.", null, true); }
-            const cur = session.current();
-            const meta = { source: cur.source, connected: session.connected, handedOver: !!session.handed, rev: session.rev };
+            if (!session) { return none(); }
+            const cur = await session.current();
+            const meta = { source: cur.source, connected: cur.connected, handedOver: cur.handedOver, rev: cur.rev };
             if (a.detail === "full") {
                 const spec = a.page != null ? { ...cur.spec, pages: cur.spec.pages.filter((p, i) => p.name === a.page || String(i) === String(a.page)) } : cur.spec;
                 const json = asJson({ ...meta, hints: cur.hints, spec });
@@ -276,36 +302,47 @@ export function runServer({ input = process.stdin, output = process.stdout, kitc
             }
             // Überblick knapp, eine Zeile je Seite (47 Seiten als JSON wären rund 60 kB im Kontext des Modells)
             const src = { page: "Seite (mit Änderungen des Menschen)", agent: "Stand des Agenten", file: "Datei" }[cur.source] ?? cur.source;
+            const conn = meta.connected == null ? "" : `, Seite ${meta.connected ? "verbunden" : "nicht verbunden"}`;
             const lines = sum.detail.map(p => `${p.index} ${p.name}${p.template ? ` [${p.template}]` : ""}: ${p.tiles.map(t => `${t.id} ${t.visual ?? ""}${t.title ? ` „${t.title}“` : ""}`).join("; ")}`);
-            return text(`Quelle: ${src}, Seite ${meta.connected ? "verbunden" : "nicht verbunden"}, rev ${meta.rev}${meta.handedOver ? ", übergeben" : ""}.\n`
+            return text(`Quelle: ${src}${conn}, rev ${meta.rev}${meta.handedOver ? ", übergeben" : ""}.\n`
                 + `„${sum.name ?? ""}“, ${sum.lang ?? "?"}, ${sum.resolution ?? "?"}, ${sum.pages} Seiten, ${sum.tiles} Kacheln.\n${lines.join("\n")}\n`
                 + "Je Seite mit Rechtecken und Bindungen: page=<Index oder Name>; ganze Seite als Spec: detail=full mit page. Pfade für kitchen_apply: /pages/<index>/tiles/<index>/…", { ...meta, ...sum });
         },
         async kitchen_apply(a) {
-            if (!session) { return text("Keine Skizze offen. Erst kitchen_open.", null, true); }
-            const r = session.apply({ spec: a.spec, patch: a.patch, merge: a.merge });
-            const live = session.connected ? "Die offene Seite übernimmt es in etwa 2 Sekunden (Strg+Z dort macht es rückgängig)." : "Die Seite ist gerade nicht verbunden; sie übernimmt es beim nächsten Öffnen.";
+            if (!session) { return none(); }
+            const r = await session.apply({ spec: a.spec, patch: a.patch, merge: a.merge });
+            const connected = session.kind === "local" ? session.live.connected : null;
+            const live = connected === false ? "Die Seite ist gerade nicht verbunden; sie übernimmt es beim nächsten Öffnen." : "Die offene Seite übernimmt es in etwa 2 Sekunden (Strg+Z dort macht es rückgängig).";
             return text(`Übernommen: ${r.spec.pages.length} Seiten, ${tileCount(r.spec)} Kacheln. ${live}\ndwg lint: ${r.lint.error} Fehler, ${r.lint.warn} Warnungen.${lintLines(r)}`
-                + (r.hints.length ? `\nHinweise (${r.hints.length}): ${r.hints.slice(0, 5).join(" | ")}` : ""), { rev: session.rev, pages: r.spec.pages.length, tiles: tileCount(r.spec), lint: r.lint, connected: session.connected });
+                + (r.hints.length ? `\nHinweise (${r.hints.length}): ${r.hints.slice(0, 5).join(" | ")}` : ""), { rev: r.rev, pages: r.spec.pages.length, tiles: tileCount(r.spec), lint: r.lint, connected });
         },
         async kitchen_wait(a) {
-            if (!session) { return text("Keine Skizze offen. Erst kitchen_open.", null, true); }
+            if (!session) { return none(); }
             const secs = Math.min(600, Math.max(5, Number(a.timeout) || 120));
             const why = await session.wait(secs * 1000, { anyChange: a.on === "change" });
-            const msg = { handover: "Der Mensch hat übergeben. Jetzt kitchen_handover.", change: "Der Mensch hat etwas geändert. kitchen_get_state zeigt es.",
-                timeout: `Nach ${secs} s noch keine Übergabe${session.connected ? " (die Seite ist offen)" : " (die Seite hat sich nicht gemeldet: ist sie geöffnet?)"}. Erneut kitchen_wait oder den Menschen fragen.`,
+            const connected = session.kind === "local" ? session.live.connected : null;
+            const msg = { handover: "Der Mensch hat „Zurück an dwg“ geklickt, dwg hat die App-Spec geschrieben. Jetzt kitchen_handover (Pfad und Befunde).", change: "Der Mensch hat etwas geändert. kitchen_get_state zeigt es.",
+                timeout: `Nach ${secs} s noch keine Übergabe${connected === true ? " (die Seite ist offen)" : connected === false ? " (die Seite hat sich nicht gemeldet: ist sie geöffnet?)" : ""}. Erneut kitchen_wait oder den Menschen fragen.`,
                 closed: "Die Sitzung wurde geschlossen." }[why];
-            return text(msg, { result: why, connected: session.connected });
+            return text(msg, { result: why, connected });
         },
         async kitchen_handover(a) {
-            if (!session) { return text("Keine Skizze offen. Erst kitchen_open.", null, true); }
-            const r = session.handover({ out: a.out ? outIn(a.out) : undefined });
-            const src = { handover: "übergebener Stand", draft: "letzter Stand der Seite (nicht ausdrücklich übergeben)", agent: "Stand des Agenten (die Seite hat nichts geschickt)" }[r.source];
+            if (!session) { return none(); }
+            const r = await session.handover({ out: a.out ? outIn(a.out) : undefined });
+            const src = { handover: "übergebener Stand (Klick auf „Zurück an dwg“)", draft: "letzter Stand der Seite (nicht ausdrücklich übergeben)", agent: "Stand des Agenten (die Seite hat nichts geschickt)" }[r.source];
             return text(`${r.unchanged ? "Unverändert" : "Geschrieben"}: ${r.file}\nQuelle: ${src}. ${r.pages} Seiten, ${r.tiles} Kacheln. dwg lint: ${r.lint.error} Fehler, ${r.lint.warn} Warnungen.${lintLines(r)}`
                 + (r.hints.length ? `\nHinweise (${r.hints.length}):\n  ${r.hints.slice(0, 12).join("\n  ")}` : "")
+                + (r.ended ? "\ndwg mockup open ist damit beendet." : "")
                 + `\nWeiter: dwg_check mit spec=${r.file}; den Menschen fragen, ob Fabric App (dwg_build_app) oder Power-BI-Bericht (dwg_build_pbip) gebaut werden sollen.`, r);
         },
-        async kitchen_sync(a) { return text("ok", syncHandler(a)); },
+        async kitchen_sync(a) {
+            // Ansicht im Chat: dieselben Anfragen wie /__dwg/ im Browser; eine Ansicht einer älteren Sitzung bekommt 410
+            if (!session || session.kind !== "local" || (a.session !== session.id && a.session !== "current")) {
+                return text("ok", { status: 410, body: { error: "keine offene Sitzung (kitchen_open neu aufrufen)" } });
+            }
+            const waiting = session.waiting;   // vor der Übergabe: lief ein kitchen_wait, macht der Agent von selbst weiter
+            return text("ok", { session: session.id, waiting, ...(await session.sync(a)) });
+        },
         async dwg_check(a) {
             const argv = ["check", "--spec", resolveIn(a.spec), ...(a.model ? ["--model", resolveIn(a.model)] : [])];
             const r = await runDwg(argv, cwd);
@@ -380,7 +417,6 @@ export function runServer({ input = process.stdin, output = process.stdout, kitc
         session?.close();   // beendet ein laufendes kitchen_wait
         await queue.catch(() => {});
         await Promise.allSettled([...open]);
-        view?.close();
         resolve();
     }));
     return { closed, get session() { return session; } };

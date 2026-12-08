@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+- **`dwg mcp` and `dwg mockup open` share one session (08.12.2026).** The live state now lives only in `createLive()`
+  (`mockup/lib/open.mjs`, no HTTP, `request()` answers the `/__dwg/` API) and `serveLive()` (HTTP, session file).
+  `mockup open` is built from the two; `dwg mcp` uses them too instead of its own state, view server and sync.
+  - The browser view of `dwg mcp` is now the page of `mockup open` (`mockup-kitchen.html?dwg=…&token=…`, with
+    MockupKitchen's `dwg-bridge.js`). Inline in the chat the bundle keeps `dwg-bridge.js`; `mcp/ui/adapter.js` gives
+    it a stand-in address and passes its requests (`state`, `draft`, `return`) through the app-only tool `kitchen_sync`.
+    One client protocol for browser and chat, the button is „Zurück an dwg“ in both, and it writes at once.
+  - Every MCP session writes the session file, so `dwg mockup pull|push --port <n>` work on a page opened with
+    `kitchen_open` (the port is in its answer). New tool `kitchen_attach(port?, spec?)`: the agent works on a page
+    opened with `dwg mockup open` (get state, apply, wait, hand over through the session).
+  - `kitchen_handover` reports what the click wrote, or writes the current state itself without a click.
+  - API additions, backwards compatible: `returns` and `connected` in `GET state`, `origin` and `returns` in
+    `GET app-spec`, `GET state?since=<rev>&returns=<n>`. `kitchenSource({ fallbackLive })`: a Kitchen clone found on
+    its own that is older than 0.15.1 leads to the live page with a hint. The page of `mockup open` cannot be framed.
+  - Removed: `mcp/lib/view-server.mjs`, the session logic of `mcp/lib/session.mjs` (now `LocalKitchen` and
+    `RemoteKitchen` over the shared session), the sync loop of the adapter, the Kitchen reader of `bundle.mjs`.
+  - Tests: `mcp/test/mcp.mjs` 74 checks, new mixed cases (MCP open, then `mockup pull` and `push` on the command line,
+    `kitchen_get_state` sees it; `mockup open`, then `kitchen_attach`, apply, wait, hand over); `open-browser.mjs`
+    unchanged and green. Both need a Kitchen clone from 0.15.1 (`DWG_KITCHEN`), else they skip.
+
 - **`dwg mcp`: MockupKitchen inside Claude and other agents (08.12.2026).** New command `dwg mcp [--kitchen <clone> |
   --live]`, an MCP server over stdio without any package (`mcp/`). Setup is one line:
   `claude mcp add dwg -- node <path>/dwg.mjs mcp` (or the `mcpServers` snippet for Claude Desktop, VS Code and others).

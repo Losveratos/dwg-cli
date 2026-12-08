@@ -1,43 +1,38 @@
 // MockupKitchen als eine HTML-Datei für die Ansicht im Chat (MCP Apps, ui://) und für die Browser-Adresse.
 //
-// Quelle: Kitchen-Klon (--kitchen, DWG_KITCHEN, ../PowerBI-Kitchen-, installiert) oder die Live-Seite (nur GET, ohne
-// Daten des Nutzers). Skripte, Stile und Schriften werden eingebettet, die Ansicht lädt danach nichts mehr nach. dwg-bridge.js
-// (Rundlauf über ?dwg=) und die Website-Teile (Kopf, Fuß, SEO) fallen weg, an ihre Stelle tritt mcp/ui/adapter.js.
+// Quelle wie bei `dwg mockup open` (kitchenSource): Kitchen-Klon ab 0.15.1 oder die Live-Seite (nur GET, ohne Daten des
+// Nutzers). Skripte, Stile und Schriften werden eingebettet, die Ansicht lädt danach nichts mehr nach. dwg-bridge.js bleibt
+// drin und spricht dieselbe API wie im Browser; mcp/ui/adapter.js leitet ihre Anfragen über das Werkzeug kitchen_sync.
+// Die Website-Teile (Kopf, Fuß, SEO) fallen weg.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { findKitchen } from "../../mockup/build.mjs";
+import { kitchenSource, LIVE_ORIGIN } from "../../mockup/lib/open.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-export const LIVE_ORIGIN = "https://datenwgknowledgekitchen.com";
 export const ADAPTER = path.resolve(HERE, "../ui/adapter.js");
 const PAGE = "mockup-kitchen.html";
-const SKIP = new Set(["assets/mockup/dwg-bridge.js", "assets/js/site-chrome.js"]);
+const SKIP = new Set(["assets/js/site-chrome.js"]);
 const FONT_TYPES = { ".woff2": "font/woff2", ".woff": "font/woff", ".ttf": "font/ttf" };
 
-/** Leser für Dateien der Kitchen-Seite: Klon (Ordner) oder live */
-export function kitchenReader({ kitchen, live = false, fetchImpl = globalThis.fetch } = {}) {
-    if (!live) {
-        const dir = kitchen ? path.resolve(kitchen) : findKitchen([]);
-        if (kitchen && !fs.existsSync(path.join(dir, PAGE))) { throw new Error(`${kitchen}: kein Kitchen-Klon (${PAGE} fehlt).`); }
-        if (dir && fs.existsSync(path.join(dir, PAGE))) {
-            return {
-                label: dir, kind: "dir",
-                async read(rel, binary = false) {
-                    const f = path.resolve(dir, rel);
-                    if (!f.startsWith(path.resolve(dir) + path.sep)) { throw new Error(`${rel} liegt außerhalb des Klons.`); }
-                    return binary ? fs.readFileSync(f) : fs.readFileSync(f, "utf8");
-                },
-            };
-        }
+/** Leser für Dateien der Kitchen-Seite aus der Quelle von kitchenSource: Klon (Ordner) oder live */
+export async function kitchenReader({ kitchen, live = false, fetchImpl = globalThis.fetch } = {}) {
+    const src = await kitchenSource({ kitchen, live, fallbackLive: true, fetchImpl });
+    if (src.kind === "dir") {
+        return {
+            label: src.dir, kind: "dir",
+            async read(rel, binary = false) {
+                const f = path.resolve(src.dir, rel);
+                if (!f.startsWith(path.resolve(src.dir) + path.sep)) { throw new Error(`${rel} liegt außerhalb des Klons.`); }
+                return binary ? fs.readFileSync(f) : fs.readFileSync(f, "utf8");
+            },
+        };
     }
-    const where = [kitchen, process.env.DWG_KITCHEN && `DWG_KITCHEN=${process.env.DWG_KITCHEN}`, "../PowerBI-Kitchen- neben dwg-cli", "installierter Klon (dwg install)"].filter(Boolean).join(", ");
     return {
         label: LIVE_ORIGIN, kind: "live",
         async read(rel, binary = false) {
-            let r;
-            try { r = await fetchImpl(`${LIVE_ORIGIN}/${rel}`, { redirect: "follow" }); }
-            catch (e) { throw new Error(`MockupKitchen nicht greifbar: kein Kitchen-Klon (gesucht: ${where}) und die Live-Seite ${LIVE_ORIGIN} ist nicht erreichbar (${e.message}). Klon von github.com/Losveratos/PowerBI-Kitchen- mit dwg mcp --kitchen <Ordner> angeben oder DWG_KITCHEN setzen.`); }
+            const r = await src.fetchImpl(`${LIVE_ORIGIN}/${rel}`, { redirect: "follow" });
             if (!r.ok) { throw new Error(`${LIVE_ORIGIN}/${rel}: HTTP ${r.status}`); }
             return binary ? Buffer.from(await r.arrayBuffer()) : r.text();
         },
@@ -68,7 +63,7 @@ async function embedCss(reader, rel, css) {
  * @returns {Promise<{ html: string, source: string, bytes: number, version: string|null }>}
  */
 export async function buildBundle({ kitchen, live = false, fetchImpl, adapter = fs.readFileSync(ADAPTER, "utf8") } = {}) {
-    const reader = kitchenReader({ kitchen, live, fetchImpl });
+    const reader = await kitchenReader({ kitchen, live, fetchImpl });
     let html = await reader.read(PAGE);
     // Website-Teile ohne Funktion in der Ansicht
     html = html.replace(/<!--seo-ld:start-->[\s\S]*?<!--seo-ld:end-->/g, "")
