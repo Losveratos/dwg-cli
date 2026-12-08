@@ -28,7 +28,7 @@ zu öffnen oder das Repo zu klonen. Ohne Repo kannst du Specs entwerfen und erkl
 | Templates | `templates/`, `visuals/dist/templates.json` | `dwg templates` (47 Templates: 24 ChartKitchen, 23 P&L einschließlich der Ansichtsvorlage 11A ROI-Baum, Rollen Pflicht/empfohlen/optional), `dwg tile add` (Kachel aus Template, Feldvorschläge aus dem TMDL) |
 | App-Generator | `app/` | `dwg app page` schreibt Adapter, `DwgPage`/`DwgShell` und die Seiten in eine Rayfin-App |
 | PBIP-Generator | `pbip/` | `dwg pbip new` · `register` · `pages`, `dwg validate` gegen die offiziellen PBIR-Schemas |
-| MockupKitchen-Bausteine | `mockup/`, `layout/` | `dwg lint --spec` (Pixelraster, Barrierefreiheit), `dwg mockup import` (mockup-spec.json oder Export-ZIP aus MockupKitchen, specVersion 3 und 4 → App-Spec, auch Handy-Format), `dwg mockup export` (App-Spec → MockupKitchen-Stand, zurück mit `import --base`), `dwg mockup open` (Rundlauf im Browser ohne Dateien von Hand), `dwg mockup build` (aus dem Kitchen-Repo holen; nicht von Hand ändern, `--check` läuft in der CI) |
+| MockupKitchen-Bausteine | `mockup/`, `layout/` | `dwg lint --spec` (Pixelraster, Barrierefreiheit), `dwg mockup import` (mockup-spec.json oder Export-ZIP aus MockupKitchen, specVersion 3 und 4 → App-Spec, auch Handy-Format), `dwg mockup export` (App-Spec → MockupKitchen-Stand, zurück mit `import --base`), `dwg mockup open` (Rundlauf im Browser ohne Dateien von Hand), `dwg mcp` (MCP-Server: MockupKitchen im Chat mit dem Agenten, Ablauf I), `dwg mockup build` (aus dem Kitchen-Repo holen; nicht von Hand ändern, `--check` läuft in der CI) |
 | Beispiele | `specs/`, `examples/` | `spike.json`, `guv.json`, `showcase.json` (jedes Template eine Seite) mit Modellen und Berichten |
 
 ## Voraussetzungen
@@ -181,6 +181,40 @@ Browser des Agenten öffnen. Mehrere Sitzungen: `--port` oder `--spec` wählen. 
 Beispiel: `node dwg.mjs mockup open --spec specs/showcase.json --out showcase.edit.json --kitchen ../PowerBI-Kitchen-`.
 Felder, die eine neuere MockupKitchen schreibt und dieses dwg noch nicht kennt, fallen mit Hinweis weg
 (`mockup build` holt sie). Voraussetzung: MockupKitchen ab 0.15.1 (`assets/mockup/dwg-bridge.js`).
+
+## Ablauf I · MockupKitchen im Chat mit dem Agenten (`dwg mcp`)
+
+Für „lass uns das zusammen in MockupKitchen skizzieren“. Michael und der Agent arbeiten an derselben offenen Skizze.
+
+**Einrichten (einmal, nach Rückfrage bei Michael):** `node dwg.mjs mcp config` gibt die Zeile und die Schnipsel mit
+den echten Pfaden aus.
+- Claude Code: `claude mcp add dwg -s user -- node "<pfad>/dwg-cli/dwg.mjs" mcp`
+- Claude Desktop, VS Code, andere: `{ "mcpServers": { "dwg": { "command": "node", "args": ["<pfad>/dwg-cli/dwg.mjs", "mcp"] } } }`
+  (Claude Desktop: Einstellungen › Entwickler › Konfiguration bearbeiten, danach ganz beenden und neu starten;
+  VS Code: `.vscode/mcp.json` mit `servers`). Claude Code: danach neue Sitzung.
+- MockupKitchen kommt aus dem Kitchen-Klon (`DWG_KITCHEN`, `../PowerBI-Kitchen-`, `dwg mcp --kitchen <Klon>`), sonst
+  von der Live-Seite (nur lesen). Relative Pfade gelten zuerst im Ordner, in dem der Client den Server startet, dann im
+  dwg-cli-Ordner; sicher sind absolute Pfade.
+
+**Ablauf:**
+1. `kitchen_open(spec, model?, out?)`. Im Chat (Claude Desktop, VS Code) erscheint MockupKitchen direkt, mit Knopf
+   „Vollbild“. Ohne MCP Apps (Claude Code) gibt es eine Adresse auf 127.0.0.1: im Terminal öffnet dwg den Browser, in
+   der Desktop-App die Adresse im Browser-Bereich öffnen. Das Token steht in der Adresse, nicht weitergeben.
+2. Michael ändert. `kitchen_get_state()` liest den Stand als App-Spec mit allen Änderungen, auch ohne Übergabe
+   (`detail: "full"`, bei großen Specs mit `page`). Nach Änderungen der Seite dauert das einige Sekunden (Import über
+   den Konverter).
+3. `kitchen_apply` schiebt eine Änderung live hinein: `patch` (JSON Patch auf die App-Spec, Pfade wie
+   `/pages/0/tiles/1/title`), `merge` oder `spec`. Schreibt keine Datei. Michael macht sie mit Strg+Z rückgängig.
+4. Michael klickt „An den Agenten übergeben“. Im Chat kommt dazu eine Nachricht; sonst wartet der Agent mit
+   `kitchen_wait` (kehrt beim Klick zurück, `on: "change"` schon bei jeder Änderung).
+   `kitchen_handover()` führt wie `mockup import --base` zusammen, schreibt die Spec (ohne `out` die Spec selbst,
+   bei fremder Änderung `<name>.aus-mockup.json`) und nennt den Pfad.
+5. `dwg_check`, dann Michael fragen und `dwg_build_app` bzw. `dwg_build_pbip` (oder die Befehle direkt).
+
+Grenzen: Was MockupKitchen nicht trägt, kommt über `--base` zurück, solange Art und Rollen der Kachel gleich bleiben.
+Ein Stand des Agenten ersetzt die Skizze der Seite: Michaels Änderung der letzten 1 bis 2 Sekunden kann dabei verloren
+gehen. Eine Sitzung je Server; `kitchen_open` ersetzt die vorige nur ohne ungesicherte Änderungen (sonst
+`replace=true`). Der letzte Entwurf liegt im Temp-Ordner (`dwg-mcp-entwurf`), `kitchen_open` mit `resume=true` holt ihn.
 
 ## Ablauf C · Derselbe Bericht in Power BI
 

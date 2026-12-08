@@ -49,6 +49,7 @@ flowchart LR
 | Add a tile | `dwg tile add` | a tile from a template in your spec; missing fields are suggested from your model (TMDL) |
 | Import a sketch | `dwg mockup import` | a [MockupKitchen](https://datenwgknowledgekitchen.com/mockup-kitchen.html) export becomes a spec |
 | Sketch a spec | `dwg mockup export` | a spec becomes a MockupKitchen draft (open it there, change it, export, `mockup import --base` brings it back) |
+| Sketch with the agent | `dwg mcp` | MockupKitchen inside Claude (or another MCP client): you and the agent edit the same sketch live, one click hands it over |
 | Round trip | `dwg mockup open` | opens the spec in MockupKitchen in your browser; „Back to dwg“ writes the changed spec, no files by hand |
 | Check | `dwg lint` | pixel grid and accessibility (contrast, minimum sizes, titles) |
 | Fabric App | `dwg app page` | pages, DAX queries, navigation, filter panel and the visual adapter written into a Rayfin app |
@@ -247,6 +248,57 @@ MockupKitchen with the round trip: Kitchen repo from version 0.15.1 (`assets/moc
 dwg serves the live page through its own server, once the live page has the round trip. Fields a newer MockupKitchen
 writes and this dwg does not know yet are dropped with a hint (`node dwg.mjs mockup build` brings them in).
 
+### MockupKitchen inside Claude (MCP)
+
+`dwg mcp` is a small MCP server (stdio, no extra package). The agent opens your spec in MockupKitchen, you both edit
+the same sketch, and „An den Agenten übergeben“ / „Hand over to agent“ gives it back.
+
+Setup, one line for Claude Code (all projects: add `-s user`), then start a new session:
+
+```bash
+claude mcp add dwg -- node "<path>/dwg-cli/dwg.mjs" mcp
+```
+
+`node dwg.mjs mcp config` prints this line and the snippets below with your real paths filled in.
+
+Claude Desktop (Settings › Developer › Edit Config, `claude_desktop_config.json`), VS Code (`.vscode/mcp.json`, key
+`servers` instead of `mcpServers`) and other clients:
+
+```json
+{ "mcpServers": { "dwg": { "command": "node", "args": ["<path>/dwg-cli/dwg.mjs", "mcp"] } } }
+```
+
+Claude Desktop reads the config only at start: quit it fully (tray icon), then open it again.
+
+Then ask: *„Open specs/showcase.json in MockupKitchen.“* MockupKitchen comes from your Kitchen clone (`DWG_KITCHEN`,
+`../PowerBI-Kitchen-`, or `dwg mcp --kitchen <clone>`), else from the live page (read only). Relative paths count from
+the folder the client starts the server in (Claude Code: the project), then from the dwg-cli folder; absolute paths
+always work.
+
+| Tool | What it does |
+|---|---|
+| `kitchen_open(spec, model?, out?)` | opens the spec: inline in the chat where the client shows MCP Apps, else a URL on 127.0.0.1 |
+| `kitchen_get_state(detail?, page?)` | the current sketch as app spec, including your unsaved edits (large specs: one page at a time) |
+| `kitchen_apply(patch | merge | spec)` | the agent's change, live in the open page (JSON Patch, merge patch or whole spec); Ctrl+Z undoes it |
+| `kitchen_wait(on?, timeout?)` | waits until you click „Hand over“ (or for any change); the agent then carries on by itself |
+| `kitchen_handover(out?)` | merges the latest sketch with the original spec (`--base`) and writes it; returns the path. If the file changed meanwhile, it writes `<name>.aus-mockup.json` beside it |
+| `dwg_check`, `dwg_build_app`, `dwg_build_pbip` | `dwg check`, `dwg app page` and `dwg pbip pages` with the result |
+
+Unsaved edits are never dropped silently: `kitchen_open` on top of them is refused unless `replace=true`, and the last
+draft is kept in the temp folder (`dwg-mcp-entwurf`), so `kitchen_open(..., resume=true)` picks it up after a crash.
+
+Where it shows: Claude Desktop chat, VS Code (1.109+, `chat.mcp.apps.enabled`) and other MCP Apps hosts with local
+servers render MockupKitchen inline, with a full screen button. ChatGPT and claude.ai on the web render MCP Apps too,
+but only from remote (HTTPS) servers, not from this local one. Claude Code (terminal, desktop app, IDE)
+does not render MCP Apps: `kitchen_open` returns the URL (the terminal also opens your browser, the desktop app's
+browser pane takes the URL). Same tools, same sync either way. `DWG_MCP_VIEW=browser|inline` forces one way,
+`DWG_MCP_PORT` fixes the port of the browser view, `DWG_MCP_NO_BROWSER=1` never opens a browser.
+
+Safety: the view is one self-contained HTML file (scripts, styles, fonts inlined, no outside requests). Inline it talks
+to the server only through the host (an app-only tool `kitchen_sync`); the browser view listens on 127.0.0.1 only,
+with a random token in the URL fragment, host and origin checks and a strict CSP. Only `kitchen_handover` and the build
+tools write, and only to the paths you or the agent name (plus the draft backup in the temp folder).
+
 ## The spec
 
 ```json
@@ -299,6 +351,7 @@ you when a newer version is published than the adapter has, and when `.pbiviz` o
 ```bash
 npm test               # adapter, generators, templates, Mini-DAX, app pages and shell in the browser, PBIR schemas, parity
                        # mockup/test/open-browser.mjs needs a Kitchen clone with dwg-bridge.js (DWG_KITCHEN), else skipped
+                       # mcp/test/mcp.mjs: MCP client over stdio and the view in a sandboxed iframe (needs a Kitchen clone)
 npm run test:showcase  # renders all 47 showcase pages, screenshots in app/test/out/showcase/
 npm run test:all       # also rebuilds the adapter from the Kitchen repo
 ```
