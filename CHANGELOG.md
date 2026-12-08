@@ -43,6 +43,13 @@
   `.aus-mockup.json` if the file changed meanwhile), prints hints and `dwg lint`, and exits (`--stay`: keeps running).
   Ctrl+C exits with 130 and leaves the spec untouched. Without a Kitchen clone the live page is served through the same
   server (read only, same origin, so no local network prompt).
+  - Live in both directions, so an agent works next to the human on the same open page: `dwg mockup pull` gives the
+    current state of the page as app spec at any time, `dwg mockup push --in <spec> [--if-rev <n>]` puts an app spec
+    into the open page, which applies it at once (`mockup/lib/session.mjs`). The page sends each change as draft and
+    polls `GET state?since=<rev>` every 1.5 s while visible. API under `/__dwg/`: `GET state[?since]`, `POST state`,
+    `GET app-spec`, `POST draft`, `POST return`; `onReady` handle with `getState`, `setState`, `getAppSpec` for Node.
+    Session file `%TEMP%/dwg-mockup-sessions/<port>.json` (mode 600, removed at the end). `--no-browser` for the
+    browser inside an agent.
   - Moved tiles keep their identity: MockupKitchen ties a tile to its leaf, so dragging a tile onto another swapped
     ids, format pane and filters. dwg now tags every sketch with `dwgId` and renames the leaf ids in the returned export
     before the import (`identityMap`, `applyIdentity`). A copied tile counts as new, the original keeps its id.
@@ -52,8 +59,26 @@
   - Test `mockup/test/open-browser.mjs` (in `npm test`, skipped without a Kitchen clone with `dwg-bridge.js`): server
     security, open, drag a tile onto another, reload, foreign address, „Back to dwg“, spec checked against the original,
     Ctrl+C.
-  - Known: `mockup/test/export-browser.mjs` fails against MockupKitchen 0.15 (`typography.auto` in the vendored schema,
-    design fields); the vendor update is the pending zone colours follow-up.
+- **Zone colors from MockupKitchen surface styles (`design`, 08.12.2026).** `dwg mockup build` took the schema,
+  converter and contract fixtures from Kitchen main d2cfa39 (MockupKitchen with surfaces, UHD, automatic type); the
+  golden hashes in `mockup/test/unit.mjs` follow the new fixtures. New optional `design` block in the app spec, checked
+  by `dwg check` (`app/lib/design.mjs`): `surface`, `headerRule` (line, shadow, none), `tileStyle`, `cornerRadius` (base
+  px), `typography.mode` and the colors MockupKitchen stores (`pageBackground`, `tileBackground`, `headerBackground`,
+  `headerInk`, `panel`, `panelInk`, `rule`, `tileBorder`, `navBackground`, `navInk`, `footerBackground`, `footerInk`).
+  Derived tones (slicer boxes, tab bar labels, header subtitle) use the formulas of MockupKitchen `surfaceOf`.
+  - **Fabric App:** top bar and page menu take the nav colors, the header band its color with an edge line or shadow,
+    the filter area, footer, tab bar edge, tiles (border, shadow or flat, radius) and page background follow the style;
+    on the phone the header, tab bar and burger. Light mode only. Without `design` every style is the same as before.
+  - **PBIP:** shape bands behind the tiles for header, filter area and footer, 1-px edges, a drop shadow on the header
+    band, text, slicer, tile container and page background colors as in the app. `pbir validate --all` passes.
+  - **`mockup export` / `mockup import`:** `design.surface`, `design.headerRule`, `colors.panelInk`, `footerInk`,
+    `navBackground`, `navInk` and `typography.mode` go both ways; the export also writes the automatic type sizes and
+    `visuals[].typography` with `auto: true` like MockupKitchen (recomputed there from the tile size, so the import
+    does not store them; a manual factor per tile is a hint). With `--base` an unchanged style keeps the spec's own
+    `design`, a changed one is taken over. Round trips stay exact (20 specs with `--base`, styled specs also without).
+  - **Tests:** `app/test/design.mjs` (browser, 17 checks: shell without design, „Ruhig grau“, „Dunkler Kopf“,
+    phone), new cases in `mockup/test/export.mjs`, `app/test/unit.mjs`, `pbip/test/unit.mjs`; `export-browser.mjs`
+    compares design, zone colors and tile type with MockupKitchen main.
 
 - **`dwg mockup export`: a spec back into MockupKitchen, and `mockup import --base` (08.12.2026).** New command
   `dwg mockup export --in <app-spec.json> --out <name.mockup.json | mockup-spec.json | name.zip> [--model …]`, the

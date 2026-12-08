@@ -10,6 +10,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { addPages, pageLabel } from "../lib/report.mjs";
 import { queryState, TILE_FRAME, filterLit } from "../lib/pbir.mjs";
+import { surfacePreset, resolveDesign } from "../../app/lib/design.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "../..");
@@ -316,6 +317,45 @@ test("Seiten, die nicht in der Spec stehen: gemeldet, --prune entfernt nur Seite
     assert.equal(pr.status, 0, pr.stdout + pr.stderr);
     assert.match(pr.stdout, /^Entfernt \(--prune\): „C07 Abweichung je Land“$/m);
     assert.ok(!/„C07 Abweichung je Land“ \(von dwg/.test(pr.stdout));
+});
+
+test("Zonentöne (design): Bänder hinter den Kacheln, Kante bzw. Schatten, Farben für Text, Slicer und Kacheln, Schema", () => {
+    const col = v => v?.solid?.color?.expr?.Literal?.Value?.replace(/'/g, "");
+    // ohne design: keine Formen (die übrigen Tests prüfen die festen Farben)
+    assert.equal(pageVisuals(dir, created[0].id).filter(v => v.visual.visualType === "shape").length, 0);
+    for (const id of ["calm", "dark"]) {
+        const d = resolveDesign(surfacePreset(id));
+        const rd = reportCopy();
+        const { created: cd } = addPages(rd, { ...SPEC, design: surfacePreset(id) });
+        const vs = pageVisuals(rd, cd[0].id);
+        const shapes = vs.filter(v => v.visual.visualType === "shape").sort((a, b) => a.position.z - b.position.z);
+        const fills = shapes.map(v => col(v.visual.objects.fill[0].properties.fillColor));
+        const rects = shapes.map(v => [v.position.x, v.position.y, v.position.width, v.position.height].join(","));
+        // Kopfband (+ Linie bei line), Filterbereich mit Kante rechts, Fuß mit Kante oben; Zonen wie im Pixelraster
+        const want = [[d.header.bg, "0,0,1920,96"], ...(d.header.rule === "line" ? [[d.line, "0,95,1920,1"]] : []), [d.filter.bg, "0,96,300,948"], [d.line, "299,96,1,948"],
+            [d.footer.bg, "0,1044,1920,36"], [d.line, "0,1044,1920,1"]];
+        assert.deepEqual(fills.map((f, i) => [f, rects[i]]), want, id);
+        const tiles = vs.filter(v => !["shape", "textbox", "slicer"].includes(v.visual.visualType));
+        assert.ok(shapes.every(sh => tiles.every(t => sh.position.z < t.position.z)), `${id}: Bänder hinter den Kacheln`);
+        const shadow = shapes[0].visual.visualContainerObjects.dropShadow[0].properties.show.expr.Literal.Value;
+        assert.equal(shadow, String(d.header.rule === "shadow"), `${id}: Schatten am Kopfband`);
+        const head = vs.filter(v => v.visual.visualType === "textbox").sort((a, b) => a.position.y - b.position.y)[0];
+        const runs = head.visual.objects.general[0].properties.paragraphs;
+        assert.equal(runs[0].textRuns[0].textStyle.color, d.header.ink);
+        assert.equal(runs[1].textRuns[0].textStyle.color, d.header.muted);
+        const sl = vs.find(v => v.visual.visualType === "slicer");
+        assert.equal(col(sl.visual.objects.header[0].properties.fontColor), d.filter.ink);
+        assert.equal(col(sl.visual.visualContainerObjects.border[0].properties.color), d.filter.slicerLine);
+        const tc = tiles[0].visual.visualContainerObjects;
+        assert.equal(col(tc.background[0].properties.color), d.tile.bg);
+        assert.equal(tc.border[0].properties.show.expr.Literal.Value, String(d.tile.style === "border"));
+        assert.equal(tc.border[0].properties.radius.expr.Literal.Value, `${Math.round(d.tile.radius * 1.5)}D`);
+        assert.equal(tc.dropShadow[0].properties.show.expr.Literal.Value, String(d.tile.style === "shadow"));
+        const pj = readJson(path.join(rd, "definition", "pages", cd[0].id, "page.json"));
+        assert.equal(col(pj.objects.background[0].properties.color), d.page);
+        const r = spawnSync(process.execPath, [path.join(HERE, "validate.mjs"), rd], { encoding: "utf8" });
+        assert.equal(r.status, 0, r.stdout + r.stderr);
+    }
 });
 
 console.log(`pbip unit: ${n} Tests grün`);

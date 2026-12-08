@@ -115,6 +115,9 @@ je Kachel (`alternatives`, Schalter oben rechts, jede Fassung fragt neu ab) und 
    aus der MockupKitchen, sonst der Spaltenname aus dem Modell (dann `slicers[].label` von Hand setzen).
    Die Hinweise am Ende lesen: was dwg nicht bauen kann (native Visuals, Text, Sprungziele), steht dort. Warnungen
    `SAVED_FILTER_*` und `BOOKMARKS_*` aus dem Mockup meldet dwg nicht doppelt, es sagt selbst, was es weglässt.
+   Ein Oberflächen-Stil (MockupKitchen ab 0.15, `design.surface`) wird `design` in der Spec: Kopfband mit Kante bzw.
+   Schatten, Filterbereich, Navigation, Fuß und Kacheln bekommen in App und PBIP die Töne des Stils
+   (references/app-spec.md, Abschnitt Gestaltung). Ohne Stil bleiben die Shell-Farben.
 2. **Handy-Format** (Vorlage „Handy · Übersicht“, `canvas.base: 400`): die Spec bekommt `resolution: "phone"`, Seiten
    1080 × 1920, die Rechtecke bleiben wie im Mockup (Raster mit Basisbreite 400, Faktor 2,7: Kopf und Tab-Leiste 151,
    Rand 52, Zwischenraum 32, Spaltenschritt 84). Die App zeigt die Seite auf Gerätebreite skaliert (höchstens 540 px,
@@ -139,7 +142,8 @@ je Kachel (`alternatives`, Schalter oben rechts, jede Fassung fragt neu ab) und 
    Übertragen werden Seiten, Lage (Raster mit den Brüchen des dwg-Rasters, pixelgleich zurück), Kacheln mit Art und
    Rollen (ChartKitchen-Modus → Art, P&L-Template und Ansicht, KPI, Visual-Wechsel), Ansichten, Rahmen (Kopf, Seitenmenü
    oder Tab-Leiste, Filter links bzw. Burger, Fuß mit Text, gespeicherte Filter, Chip-Zeile), Format (Querformat,
-   Handy 1080 × 1920 @ 400) und Gestaltung (Shell-Farben von dwg, Seitenhintergrund).
+   Handy 1080 × 1920 @ 400) und Gestaltung (Shell-Farben von dwg, Seitenhintergrund; mit `design` der Oberflächen-Stil
+   mit allen Zonentönen, MockupKitchen ab 0.15).
 2. **Hinweise lesen:** Rollen ohne Platz in MockupKitchen (P&L-Kontenrollen, Karten-Kategorie, Forecast bei gestapelten
    Säulen), doppelte Kachel-IDs (in MockupKitchen mit Präfix `p<Seite>_`), überdeckte Kacheln, Kacheln außerhalb des
    Inhaltsbereichs, verschiedene Seitengrößen, `crossFilter: false`. Mit `--model` kennt MockupKitchen die Felder.
@@ -165,6 +169,14 @@ Für „mach einen Vorschlag, ich ändere ihn in MockupKitchen, dann deployen“
    Hat jemand die Ziel-Datei inzwischen geändert, schreibt dwg daneben (`<name>.aus-mockup.json`). `--stay` lässt den
    Server weiterlaufen, jede Rückgabe schreibt neu. Strg+C bricht ab, die Spec bleibt dann unverändert.
 4. **Weiter wie gewohnt:** `dwg check`, dann `dwg app page` und `rayfin up` bzw. `dwg pbip pages` und `fab import`.
+
+**Live mitarbeiten (Agent und Michael auf derselben Seite):** Solange `mockup open` läuft, ohne Knopf:
+`node dwg.mjs mockup pull --out stand.json` holt, was Michael gerade sieht (als App-Spec, mit `--base`-Merge),
+`node dwg.mjs mockup push --in stand.json --if-rev <rev>` schiebt einen geänderten Stand hinein; die Seite zeigt ihn
+binnen 1,5 s, Rückgängig geht. `--if-rev` (rev aus `pull --json`) verhindert, dass ein Agent Michaels neuere Änderung
+überschreibt (409: erst neu `pull`). Mit `--no-browser` gibt `mockup open` nur die Adresse aus, dann im eingebauten
+Browser des Agenten öffnen. Mehrere Sitzungen: `--port` oder `--spec` wählen. API (`/__dwg/`, Kopfzeile
+`X-DWG-Token`, Sitzungsdatei `%TEMP%\dwg-mockup-sessions\<port>.json`) steht im README.
 
 Beispiel: `node dwg.mjs mockup open --spec specs/showcase.json --out showcase.edit.json --kitchen ../PowerBI-Kitchen-`.
 Felder, die eine neuere MockupKitchen schreibt und dieses dwg noch nicht kennt, fallen mit Hinweis weg

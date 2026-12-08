@@ -18,6 +18,7 @@ import { fileURLToPath } from "node:url";
 import { stateOf, specOf, signature, sameFrac, canon, MK_VERSION } from "../lib/export.mjs";
 import { importMockup, buildSpec, runSkill, prepareBase, mergeBase, propsOf } from "../lib/import.mjs";
 import { findKitchen } from "../build.mjs";
+import { surfacePreset } from "../../app/lib/design.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "../..");
@@ -38,6 +39,12 @@ const SPECS = process.env.DWG_ONLY ? [path.resolve(process.env.DWG_ONLY)] : [pat
 for (const g of process.env.DWG_ONLY ? [] : ["pbi-handy", "pbi-quer-ansichten-wechsel", "pbi-raster-frei-en", "app-quer-burger"]) {
     const out = path.join(TMP, `${g}.app.json`);
     importMockup({ input: path.join(HERE, "contract", `${g}.mockup-spec.json`), output: out });
+    SPECS.push(out);
+}
+// Oberflächen-Stile (MockupKitchen ab 0.15): Ruhig grau, Dunkler Kopf und eine Teil-Gestaltung an der Rahmen-Spec
+for (const [id, design] of process.env.DWG_ONLY ? [] : [["calm", surfacePreset("calm")], ["dark", surfacePreset("dark")], ["teil", { tileStyle: "flat", cornerRadius: 4, colors: { panel: "#0F1E2E" } }]]) {
+    const out = path.join(TMP, `rahmen-${id}.app.json`);
+    fs.writeFileSync(out, JSON.stringify({ ...readJson(path.join(ROOT, "app", "test", "rahmen-spec.json")), design }));
     SPECS.push(out);
 }
 
@@ -109,7 +116,7 @@ try {
                 if (!sameFrac(v.cell, ov.cell)) { diffs.push(`${w}: Lage ${JSON.stringify(v.cell)} statt ${JSON.stringify(ov.cell)}`); }
                 if (canon(propsOf(v)) !== canon(propsOf(ov))) { diffs.push(`${w}: Optionen ${canon(propsOf(v))} statt ${canon(propsOf(ov))}`); }
                 if (v.title !== ov.title) { diffs.push(`${w}: Titel „${v.title}“ statt „${ov.title}“`); }
-                for (const k of ["rect"]) { if (canon(v[k]) !== canon(ov[k])) { diffs.push(`${w}: ${k} ${canon(v[k])} statt ${canon(ov[k])}`); } }
+                for (const k of ["rect", "typography"]) { if (canon(v[k]) !== canon(ov[k])) { diffs.push(`${w}: ${k} ${canon(v[k])} statt ${canon(ov[k])}`); } }
             }
         });
         for (const z of ["header", "footer", "filter", "chips"]) { if (canon(mk.zones[z]) !== canon(ours.zones[z])) { diffs.push(`zones.${z}: ${canon(mk.zones[z]).slice(0, 200)} statt ${canon(ours.zones[z]).slice(0, 200)}`); } }

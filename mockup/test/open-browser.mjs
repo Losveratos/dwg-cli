@@ -5,6 +5,8 @@
 //   - „Zurück an dwg“ schreibt die App-Spec: die beiden Kacheln haben die Plätze getauscht, behalten ID, Format,
 //     Filter und Titel; alles andere ist unverändert (Rundlauf mit --base)
 //   - Adresse außerhalb von localhost: nichts geladen, kein Knopf, keine Anfrage nach außen
+//   - live: Entwurf der Seite kommt per `mockup pull` als App-Spec (Tausch schon drin), `mockup push` einer geänderten
+//     App-Spec erscheint in der offenen Seite, ifRev schützt vor Überschreiben, Sitzungsdatei da und danach weg
 //   - Abbruch (wie Strg+C) ohne Rückgabe lässt die Spec unverändert
 // Ohne Kitchen-Klon mit dwg-bridge.js, Playwright oder Python übersprungen.
 //   node mockup/test/open-browser.mjs [--kitchen <pfad>]     (sonst DWG_KITCHEN oder ../PowerBI-Kitchen-)
@@ -17,6 +19,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { openMockup, identityMap, applyIdentity, servable, fitToSchema, SCHEMA_FILE } from "../lib/open.mjs";
 import { findKitchen } from "../build.mjs";
+import { pull, push, listSessions, callSession } from "../lib/session.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "../..");
@@ -41,10 +44,10 @@ const check = (name, ok, detail = "") => { n++; if (ok) { console.log(`  ok  ${n
     const ok = ["/", "/mockup-kitchen.html", "/assets/mockup/app.js", "/assets/fonts/geist/geist.css", "/datenschutz.html"].every(p => servable(p));
     const no = ["/.git/config", "/assets/../.git/config", "/assets/.env", "/README.md", "/scripts/x.js", "/assets/%2e%2e/x", "/assets", "/assets\\..\\x"].every(p => !servable(p));
     const schema = readJson(SCHEMA_FILE);
-    const fit = fitToSchema({ meta: { tool: "x", "x-neu": 1 }, pages: [{ id: "p", visuals: [{ id: "mk_a", typography: { scale: 1.1, auto: true, "x-k": 1 } }] }], zukunft: 1 }, schema);
+    const fit = fitToSchema({ meta: { tool: "x", "x-neu": 1 }, pages: [{ id: "p", visuals: [{ id: "mk_a", typography: { scale: 1.1, kuenftig: true, "x-k": 1 } }] }], zukunft: 1 }, schema);
     const ft = fit.spec.pages[0].visuals[0].typography;
-    check("Schema-Anpassung: unbekannte Felder weg (mit Pfad), bekannte und x- bleiben", ft.scale === 1.1 && ft["x-k"] === 1 && !("auto" in ft) && !("zukunft" in fit.spec)
-        && fit.spec.meta["x-neu"] === 1 && fit.dropped.get("pages[].visuals[].typography.auto") === 1 && fit.dropped.has("zukunft"), JSON.stringify([...fit.dropped]));
+    check("Schema-Anpassung: unbekannte Felder weg (mit Pfad), bekannte und x- bleiben", ft.scale === 1.1 && ft["x-k"] === 1 && !("kuenftig" in ft) && !("zukunft" in fit.spec)
+        && fit.spec.meta["x-neu"] === 1 && fit.dropped.get("pages[].visuals[].typography.kuenftig") === 1 && fit.dropped.has("zukunft"), JSON.stringify([...fit.dropped]));
     check("Pfadfilter: Seite, Rechtsseiten und assets/, keine Punktdateien, nichts sonst", ok && no);
 }
 
@@ -91,7 +94,8 @@ try {
     const ctx = await browser.newContext({ viewport: { width: 1600, height: 1000 }, locale: "de-DE" });
     const page = await ctx.newPage();
     const errors = [], foreign = [];
-    page.on("console", m => { if (m.type() === "error") { errors.push(`console.error: ${m.text()}`); } });
+    // Abgebrochene Abfragen beim Ende von dwg meldet Chromium als Konsolenfehler, die Brücke fängt sie ab
+    page.on("console", m => { if (m.type() === "error" && !/^Failed to load resource: net::ERR_CONNECTION_(RESET|REFUSED|CLOSED)/.test(m.text())) { errors.push(`console.error: ${m.text()}`); } });
     page.on("pageerror", e => errors.push(`pageerror: ${e.message}`));
     page.on("dialog", d => { errors.push(`dialog: ${d.message()}`); d.dismiss(); });
     page.on("request", r => { if (!r.url().startsWith(`http://127.0.0.1:${info.port}/`) && !r.url().startsWith("data:") && !r.url().startsWith("blob:")) { foreign.push(r.url()); } });
@@ -136,6 +140,31 @@ try {
         await c2.close();
     }
 
+    // ------------------------------------------------------------------ live: Agent liest und schreibt die offene Seite
+    const tile = (s, id) => s.pages[0].tiles.find(t => t.id === id);
+    const swapBack = s => { const b = JSON.parse(JSON.stringify(s)); [tile(b, "anteile").rect, tile(b, "deckungsbeitrag").rect] = [tile(s, "deckungsbeitrag").rect, tile(s, "anteile").rect]; return b; };
+    const sameAs = (a, b) => { try { assert.deepStrictEqual(a, b); return ""; } catch (e) { return e.message.split("\n").slice(0, 14).join(" ") || "anders"; } };
+    const sess = listSessions().find(x => x.port === info.port);
+    check("Sitzungsdatei für pull/push da (api, Token, Spec, pid)", !!sess && sess.token === info.token && sess.spec === SPEC && sess.pid === process.pid, JSON.stringify(sess ?? null).slice(0, 200));
+    await page.evaluate(() => window.MK_DWG.sync());
+    const st1 = info.getState();
+    check("Entwurf der Seite liegt bei dwg (origin page, Export-Spec dabei)", st1.origin === "page" && !!st1.spec?.meta && st1.rev > 1, JSON.stringify({ rev: st1.rev, origin: st1.origin }));
+    check("GET state?since=<aktuelle rev>: 204", (await get(`/__dwg/state?since=${st1.rev}`, { "x-dwg-token": info.token })).status === 204);
+    const pulled = await pull({ port: info.port });
+    check("mockup pull: App-Spec mit getauschten Kacheln, Rest wie die Ausgangs-Spec", pulled.rev === st1.rev && pulled.moved === 2
+        && JSON.stringify(tile(pulled.appSpec, "anteile").rect) === JSON.stringify(tile(before, "deckungsbeitrag").rect) && !sameAs(swapBack(pulled.appSpec), before), sameAs(swapBack(pulled.appSpec), before));
+    const agentSpec = JSON.parse(JSON.stringify(pulled.appSpec));
+    agentSpec.pages[1].name = "Waagrecht (Agent)";
+    let conflict = "";
+    try { await push({ port: info.port, appSpec: agentSpec, ifRev: pulled.rev - 1 }); } catch (e) { conflict = `${e.status}`; }
+    check("mockup push mit veralteter rev: 409, nichts geändert", conflict === "409" && info.getState().rev === st1.rev, conflict);
+    const pushed = await push({ port: info.port, appSpec: agentSpec, ifRev: pulled.rev });
+    const shown = await page.waitForFunction(n => window.MK.state.pages[1].name === n, "Waagrecht (Agent)", { timeout: 6000 }).then(() => true, () => false);
+    check("mockup push: die offene Seite übernimmt den Stand des Agenten binnen 6 s", shown && pushed.rev === st1.rev + 1 && await page.evaluate(() => window.MK_DWG.info().pulled) === 1,
+        JSON.stringify({ rev: pushed.rev, page: await page.evaluate(() => window.MK.state.pages.map(p => p.name)) }));
+    const pulled2 = await callSession(sess, "app-spec");
+    check("pull direkt nach push: genau die geschobene App-Spec", !sameAs(pulled2.appSpec, agentSpec), sameAs(pulled2.appSpec, agentSpec));
+
     // ------------------------------------------------------------------ Zurück an dwg
     await page.click("#btnDwgBack");
     const res = await Promise.race([run, new Promise((_, rej) => setTimeout(() => rej(new Error("keine Rückgabe binnen 60 s")), 60000))]).catch(async e => {
@@ -146,19 +175,17 @@ try {
     check("Toast nennt Datei, Seiten und Kacheln", /notation\.json mit 5 Seite\(n\) und 16 Kachel\(n\)/.test(toast), toast);
     check("keine Konsolen- und Seitenfehler", errors.length === 0, errors.join(" | "));
     check("keine Anfrage an fremde Server", foreign.length === 0, foreign.join(" "));
-    check("dwg schreibt die App-Spec selbst (ohne --out)", res.file === SPEC && res.written && !res.unchanged && res.returns === 1 && res.moved === 2, JSON.stringify({ file: res.file, written: res.written, moved: res.moved }));
+    check("dwg schreibt die App-Spec selbst (ohne --out)", res.file === SPEC && res.written && !res.unchanged && res.returns === 1, JSON.stringify({ file: res.file, written: res.written, moved: res.moved }));
 
     const after = readJson(SPEC);
-    const tile = (s, id) => s.pages[0].tiles.find(t => t.id === id);
     check("Anteile steht jetzt auf dem Platz von Deckungsbeitrag und umgekehrt",
         JSON.stringify(tile(after, "anteile").rect) === JSON.stringify(tile(before, "deckungsbeitrag").rect) && JSON.stringify(tile(after, "deckungsbeitrag").rect) === JSON.stringify(tile(before, "anteile").rect),
         JSON.stringify({ anteile: tile(after, "anteile").rect, db: tile(after, "deckungsbeitrag").rect }));
-    // Rest unverändert: Plätze zurücktauschen, dann muss die Spec gleich der Ausgangs-Spec sein (ID, Format, Filter, Titel …)
-    const back = JSON.parse(JSON.stringify(after));
-    [tile(back, "anteile").rect, tile(back, "deckungsbeitrag").rect] = [tile(after, "deckungsbeitrag").rect, tile(after, "anteile").rect];
-    let same = true, why = "";
-    try { assert.deepStrictEqual(back, before); } catch (e) { same = false; why = e.message.split("\n").slice(0, 14).join(" "); }
-    check("alles andere unverändert (IDs, Formatbereich, Filter, Titel, andere Seiten)", same, why);
+    // Rest unverändert: Plätze zurücktauschen und Seitenname des Agenten zurück, dann gleich der Ausgangs-Spec (ID, Format, Filter …)
+    const back = swapBack(after); back.pages[1].name = before.pages[1].name;
+    const why = sameAs(back, before);
+    check("Übergabe = Stand des Agenten (Tausch und Seitenname), sonst unverändert (IDs, Formatbereich, Filter, Titel)", !why && !sameAs(after, agentSpec), why || sameAs(after, agentSpec));
+    check("Sitzungsdatei nach dem Ende entfernt", !listSessions().some(x => x.port === info.port));
     check("Meldung nennt Rückgabe und lint", logs.some(l => /^Rückgabe 1: .*notation\.json geschrieben, 5 Seiten, 16 Kacheln/.test(l)) && logs.some(l => /dwg lint:/.test(l)), logs.join(" | "));
     const gone = await page.evaluate(() => window.MK_DWG.send().then(() => "ok", e => String(e)));
     check("nach dem Ende: Knopf meldet, dass dwg nicht mehr läuft", gone !== "ok" && await page.evaluate(() => window.MK_DWG.info().error === "gone"), gone);

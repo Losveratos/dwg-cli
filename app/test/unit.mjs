@@ -840,4 +840,33 @@ await test("Handy und Shell-Felder: Spec-Prüfung meldet Fehler verständlich", 
     }
 });
 
+await test("design (Zonentöne): Prüfung in checkSpec, Shell-Palette als Rückfall, aufgelöst in der App-Spec", async () => {
+    const { designProblems, resolveDesign, surfacePreset, SHELL_LIGHT } = await import("../lib/design.mjs");
+    const { shellPalette } = await import("../../mockup/lib/lint.mjs");
+    const light = shellPalette().light;
+    for (const k of ["bg", "surface", "border", "text", "muted", "accent"]) { assert.equal(SHELL_LIGHT[k], light[k].toUpperCase(), `SHELL_LIGHT.${k} wie palette() in DwgShell.tsx`); }
+    assert.deepEqual(designProblems(undefined), []);
+    assert.deepEqual(designProblems(surfacePreset("calm")), []);
+    const bad = designProblems({ surface: "bunt", headerRule: "dick", tileStyle: "rund", cornerRadius: 3.5, typography: { mode: "auto", title: 12 }, colors: { panel: "grau", zone: "#FFFFFF" }, extra: 1 });
+    for (const rx of [/design\.extra gibt es nicht/, /design\.surface „bunt“/, /design\.headerRule „dick“/, /design\.tileStyle „rund“/, /cornerRadius muss eine ganze Zahl/, /typography kennt nur mode/,
+        /design\.colors\.panel muss eine Farbe/, /design\.colors\.zone gibt es nicht/]) { assert.ok(bad.some(x => rx.test(x)), `${rx} in ${bad.join(" | ")}`); }
+    const spec = JSON.parse(fs.readFileSync(path.join(HERE, "rahmen-spec.json"), "utf8"));
+    assert.throws(() => checkSpec({ ...spec, design: { tileStyle: "rund" } }), /design\.tileStyle/);
+    checkSpec({ ...spec, design: surfacePreset("dark") });
+    // ohne Farben: die Töne der Shell; dunkler Kopf ohne Schrift: weiß (wie MockupKitchen)
+    const r0 = resolveDesign({ tileStyle: "flat" });
+    assert.equal(r0.filter.bg, SHELL_LIGHT.bg); assert.equal(r0.header.ink, SHELL_LIGHT.text); assert.equal(r0.header.rule, "line"); assert.equal(r0.tile.shadow, "none");
+    const r1 = resolveDesign({ colors: { headerBackground: "#0F1E2E", panel: "#0F1E2E" } });
+    assert.equal(r1.header.ink, "#FFFFFF"); assert.equal(r1.header.rule, "none"); assert.equal(r1.filter.ink, "#F3F4F6"); assert.equal(r1.filter.slicerInk, "#E6E6E6");
+    assert.equal(resolveDesign(undefined), null);
+    // die erzeugte App-Spec trägt die aufgelösten Töne
+    const dir = fakeApp("connectors:\n  - name: test\n    type: fabric-semanticmodel\n");
+    const gen = await generateAppPages({ appDir: dir, spec: { ...spec, design: surfacePreset("calm") }, connector: "test", model: MODEL });
+    const src = fs.readFileSync(path.join(dir, "packages", "frontend", "src", "dwg", "apps", `${gen.app}.ts`), "utf8");
+    assert.match(src, /"design":\s*\{/); assert.match(src, /"rule":\s*"shadow"/); assert.match(src, /"#E6E8EC"/);
+    const g0 = await generateAppPages({ appDir: dir, spec, connector: "test", model: MODEL });
+    assert.ok(!/"design":/.test(fs.readFileSync(path.join(dir, "packages", "frontend", "src", "dwg", "apps", `${g0.app}.ts`), "utf8")), "ohne design kein Feld");
+    fs.rmSync(dir, { recursive: true, force: true });
+});
+
 console.log(`app unit: ${n} Tests grün`);

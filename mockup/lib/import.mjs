@@ -37,6 +37,7 @@ import { checkSpec, layoutOf, PHONE, LANGS } from "../../app/lib/app.mjs";
 import { VISUAL_DEFAULTS } from "../../notation/lib/apply.mjs";
 import { readModel, resolveField } from "../../pbip/lib/tmdl.mjs";
 import { stateOf, specOf, signature, sameFrac, canon } from "./export.mjs";
+import { DESIGN_COLORS, HEADER_RULES, TILE_STYLES } from "../../app/lib/design.mjs";
 
 /** ChartKitchen-Formatbereich, den dwg nicht aus dem Mockup übernimmt (App: Hell/Dunkel per Schalter, Schrift skaliert anders) */
 const CK_DROP = new Set(["colors.appearance", "labels.fontScale", "labels.fontSize", "categoryAxis.fontSize", "ibcsTitle.show", "ibcsTitle.kpi", "chart.chartButtons"]);
@@ -280,6 +281,27 @@ const GROUPING_ROLE = /^(category|series|colgroup|multiples|rowType|trend|fcFlag
  * @param {{ model?: object, width?: number, height?: number }} opts  model = readModel(...) für Prüfung, Sortierspalten, Datentypen
  * @returns {{ spec: object, hints: string[] }}
  */
+/**
+ * Gestaltung der App-Spec aus der Mockup-Spec (MockupKitchen ab 0.15, nur mit Oberflächen-Stil `design.surface`): Stil,
+ * Kante unter dem Kopfband, Kachel-Stil und Radius (Basis-px), Schrift nur „manual“ (automatisch ist die Vorgabe) und die
+ * Zonenfarben, die MockupKitchen speichert. Abgeleitete Töne (slicer*, footerNavInk, muted) rechnet dwg selbst nach.
+ */
+export function designFrom(mockup) {
+    const d = mockup?.design;
+    if (!d?.surface) { return undefined; }
+    const c = d.colors ?? {};
+    const k = +mockup.canvas?.uiScale || 1;
+    const colors = {};
+    for (const key of DESIGN_COLORS) {
+        const v = c[key] ?? (key === "pageBackground" ? d.pageBackground : key === "tileBackground" ? d.tileBackground : undefined);
+        if (/^#[0-9a-fA-F]{6}$/.test(v ?? "")) { colors[key] = v.toUpperCase(); }
+    }
+    const r = Number.isFinite(+d.cornerRadius) ? Math.max(0, Math.min(40, Math.round(+d.cornerRadius / k))) : undefined;
+    return { surface: d.surface, ...(HEADER_RULES.includes(d.headerRule) ? { headerRule: d.headerRule } : {}),
+        ...(TILE_STYLES.includes(d.tileStyle) ? { tileStyle: d.tileStyle } : {}), ...(r !== undefined ? { cornerRadius: r } : {}),
+        ...(d.typography?.mode === "manual" ? { typography: { mode: "manual" } } : {}), ...(Object.keys(colors).length ? { colors } : {}) };
+}
+
 export function buildSpec(mockup, slots, { model, width, height, pageSize } = {}) {
     const hints = [];
     const old = checkSpecVersion(mockup);
@@ -347,6 +369,8 @@ export function buildSpec(mockup, slots, { model, width, height, pageSize } = {}
     if (navigation !== (phone ? "tabs" : "menu")) { spec.navigation = navigation; }
     if (savedFilters.length) { spec.savedFilters = savedFilters; if (!chipRow) { spec.chipRow = false; } }
     if (shell.crossFilter === false) { spec.crossFilter = false; }
+    const design = designFrom(mockup);
+    if (design) { spec.design = design; }
     spec.pages = [];
     const to0 = layoutOf({ ...spec, navigation }, { width: W, height: H });
 
@@ -358,6 +382,8 @@ export function buildSpec(mockup, slots, { model, width, height, pageSize } = {}
         const to = size ? layoutOf({ ...spec, navigation }, size) : to0;
         for (const v of page.visuals ?? []) {
             const label = `Seite „${page.name}“, ${v.title || v.label || v.kind}`;
+            // Kachel-Schrift: der automatische Faktor (auto: true) folgt aus der Größe, einen eigenen trägt dwg nicht
+            if (v.typography?.scale && v.typography.scale !== 1 && !v.typography.auto) { hints.push(`${label}: eigene Schriftgröße (Faktor ${v.typography.scale}) hat in dwg keinen Platz, nicht übernommen.`); }
             const free = page.pixelFree === true || v.pixelFree === true;
             // freie Kachel: Brüche aus cell wie jede andere (MockupKitchen rechnet sie aus den Pixeln, Nachbarn bleiben bündig),
             // ohne cell das Rechteck selbst statt der Rundung auf 1/24
@@ -617,14 +643,38 @@ export function mergeBase(built, mockup, prep) {
     if (mockup.app?.shell?.crossFilter === false) { spec.crossFilter = false; }
     const footer = mockup.zones?.footer?.text ?? "";
     if (footer !== (was.zones.footer?.text ?? "")) { setOrDrop(spec, "footer", footer || undefined); }
-    // Gestaltung: dwg hat feste Shell-Farben; nur der Seitenhintergrund hat in der Spec einen Platz (pages[].background)
+    // Gestaltung mit Oberflächen-Stil (MockupKitchen ab 0.15): design wie Kacheln, unverändert → aus der Ausgangs-Spec
+    const dNow = designFrom(mockup), dWas = designFrom(was);
+    if (same(dNow, dWas)) { setOrDrop(spec, "design", base.design); }
+    else if (dNow) {
+        spec.design = dNow;
+        hints.push(`Gestaltung aus MockupKitchen übernommen (Stil ${dNow.surface}).`);
+        // der Seitengrund steht jetzt in design.colors; ein eigener Grund je Seite würde ihn verdecken
+        const dropped = spec.pages.filter(p => p.background && p.background.toUpperCase() !== dNow.colors?.pageBackground);
+        dropped.forEach(p => { delete p.background; });
+        if (dropped.length) { hints.push(`Seitenhintergrund je Seite entfernt (${dropped.length} Seiten), es gilt der Grund des Stils.`); }
+    } else { delete spec.design; hints.push("Oberflächen-Stil in MockupKitchen entfernt: die App zeigt wieder die Shell-Farben."); }
+    // ohne Stil: nur der Seitenhintergrund hat in der Spec einen Platz (pages[].background)
     const bg = mockup.design?.colors?.pageBackground ?? mockup.design?.pageBackground;
-    if (bg && bg !== (was.design.colors?.pageBackground ?? was.design.pageBackground)) {
+    if (!dNow && bg && bg !== (was.design.colors?.pageBackground ?? was.design.pageBackground)) {
         for (const p of spec.pages) { p.background = bg; }
         hints.push(`Seitenhintergrund aus MockupKitchen (${bg}) für alle Seiten übernommen.`);
     }
-    const designRest = d => { const o = clone(d ?? {}); delete o.pageBackground; delete o.colors?.pageBackground; delete o.fontScale; delete o.cornerRadius; return o; };
-    if (!same(designRest(mockup.design), designRest(was.design))) { hints.push("Gestaltung in MockupKitchen geändert (Kopfband, Akzent, Kacheln): die dwg-Shell hat feste Farben, nicht übernommen."); }
+    // was dwg nicht trägt: mit Stil Akzent, Abweichungsfarben, Palette und Kachelschrift; ohne Stil alles außer dem Seitengrund
+    const designRest = d => {
+        const o = clone(d ?? {});
+        for (const key of ["pageBackground", "fontScale", "cornerRadius", "typography", "darkMode", "surface", "headerRule"]) { delete o[key]; }
+        delete o.colors?.pageBackground;
+        if (dNow || dWas) {
+            for (const key of ["tileStyle", "tileBackground", "headerStyle"]) { delete o[key]; }
+            for (const key of [...DESIGN_COLORS, "headerBackground", "slicerBackground", "slicerBorder", "slicerInk", "muted", "footerNavInk"]) { delete o.colors?.[key]; }
+        }
+        return o;
+    };
+    if (!same(designRest(mockup.design), designRest(was.design))) {
+        hints.push(dNow || dWas ? "Akzent, Palette oder Schriftfarbe der Kacheln in MockupKitchen geändert: in dwg ohne Platz, nicht übernommen."
+            : "Gestaltung in MockupKitchen geändert (Kopfband, Akzent, Kacheln): die dwg-Shell hat feste Farben, nicht übernommen. Mit einem Oberflächen-Stil (ab MockupKitchen 0.15) kommen die Zonenfarben mit.");
+    }
     checkSpec(spec);
     return { spec: JSON.parse(JSON.stringify(spec)), hints };
 }

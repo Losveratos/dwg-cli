@@ -15,7 +15,7 @@ import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
-import { exportMockup, workFileName } from "./export.mjs";
+import { exportMockup, specOf, workFileName } from "./export.mjs";
 import { importMockup } from "./import.mjs";
 import { lintSpec } from "./lint.mjs";
 import { findKitchen } from "../build.mjs";
@@ -62,7 +62,7 @@ const allLeaves = state => (state?.pages ?? []).flatMap(p => leavesOf(p.layout))
  * bleibt. dwg schreibt deshalb an jede Skizze dwgId (= Blatt-ID beim Export, die mockup import --base kennt).
  */
 export function tagState(state) {
-    for (const l of allLeaves(state)) { if (l.visual) { l.visual.dwgId = l.id; } }
+    for (const l of allLeaves(state)) { if (l.visual && !l.visual.dwgId) { l.visual.dwgId = l.id; } }
     return state;
 }
 
@@ -195,8 +195,20 @@ function readBody(req) {
     });
 }
 
+/** Ordner der Sitzungsdateien (eine je laufendem `mockup open`, für `mockup pull|push`) */
+export const SESSION_DIR = path.join(os.tmpdir(), "dwg-mockup-sessions");
+
 /**
- * Öffnet die App-Spec in MockupKitchen und wartet auf „Zurück an dwg“.
+ * Öffnet die App-Spec in MockupKitchen und hält den Stand live, bis „Zurück an dwg“ (oder Abbruch).
+ *
+ * HTTP unter /__dwg/ (Kopfzeile X-DWG-Token, nur 127.0.0.1, gleiche Herkunft), siehe API in README und Skill:
+ *   GET  state[?since=<rev>]   {rev, origin, file, state, spec} oder 204 (rev <= since); state = aktueller Stand der Seite
+ *   POST state                 {appSpec} oder {state}, optional {ifRev}: neuer Stand für die offene Seite (Agent)
+ *   POST draft                 {spec, state, rev}: Entwurf der Seite (dwg-bridge.js), 409 wenn die Seite einen neueren
+ *                              Stand des Agenten noch nicht kennt
+ *   GET  app-spec              aktueller Stand als App-Spec (mockup import --base), {rev, file, appSpec, hints, moved}
+ *   POST return                Übergabe (Knopf): schreibt die App-Spec, beendet ohne --stay
+ *
  * @param {object} o
  * @param {string} o.spec       App-Spec (Ausgangsstand, zugleich --base)
  * @param {string} [o.out]      Ziel; ohne: die App-Spec selbst
@@ -204,35 +216,93 @@ function readBody(req) {
  * @param {string} [o.kitchen]  Kitchen-Klon; ohne: DWG_KITCHEN, ../PowerBI-Kitchen-, installiert, sonst live
  * @param {boolean} [o.live]    Live-Seite statt Klon
  * @param {number} [o.port]     fester Port (sonst frei)
- * @param {boolean} [o.browser] Browser öffnen (Vorgabe true)
- * @param {boolean} [o.stay]    nach der Rückgabe weiterlaufen (jede Rückgabe schreibt neu)
- * @param {boolean} [o.keep]    Arbeitsordner behalten (Arbeitsdatei, zurückgegebene Export-Spec)
+ * @param {boolean} [o.browser] Systembrowser öffnen (Vorgabe true; false: nur die Adresse ausgeben)
+ * @param {boolean} [o.stay]    nach der Übergabe weiterlaufen (jede Übergabe schreibt neu)
+ * @param {boolean} [o.keep]    Arbeitsordner behalten (Arbeitsdatei, zurückgegebene Export-Specs)
+ * @param {boolean} [o.session] Sitzungsdatei für `mockup pull|push` schreiben (Vorgabe true)
  * @param {(msg: string) => void} [o.log]
- * @param {(info: {url: string, page: string, token: string, port: number, work: string}) => void} [o.onReady]
+ * @param {(h: OpenHandle) => void} [o.onReady] Griff: { url, page, api, token, port, work, getState(), setState(), getAppSpec() }
  * @param {AbortSignal} [o.signal] Abbruch (wie Strg+C)
- * @returns {Promise<{ file: string, written: boolean, unchanged: boolean, spec: object, hints: string[], returns: number }>}
+ * @returns {Promise<{ file: string, written: boolean, unchanged: boolean, spec: object, hints: string[], returns: number, moved: number }>}
  */
-export async function openMockup({ spec, out, model, kitchen, live = false, port = 0, browser = true, stay = false, keep = false, log = console.log, onReady, signal } = {}) {
+export async function openMockup({ spec, out, model, kitchen, live = false, port = 0, browser = true, stay = false, keep = false, session = true, log = console.log, onReady, signal } = {}) {
     if (!spec) { throw new Error("--spec fehlt."); }
     const specPath = path.resolve(spec);
     if (!fs.existsSync(specPath)) { throw new Error(`${spec} gibt es nicht.`); }
     const target = path.resolve(out ?? specPath);
-    const baseText = fs.readFileSync(specPath, "utf8");
-    const base = JSON.parse(baseText);
+    let base = JSON.parse(fs.readFileSync(specPath, "utf8"));
     const source = await kitchenSource({ kitchen, live });
     const schema = JSON.parse(fs.readFileSync(SCHEMA_FILE, "utf8"));
+    const modelName = model ? path.basename(model).replace(/\.SemanticModel$/i, "") : null;
 
     const work = fs.mkdtempSync(path.join(os.tmpdir(), "dwg-mockup-open-"));
-    const ex = exportMockup({ input: specPath, output: path.join(work, workFileName(base.name ?? path.basename(specPath, ".json"))), modelDir: model });
-    const stateJson = JSON.stringify(tagState(ex.state));
+    let seq = 0;
+    /** App-Spec → getaggter MockupKitchen-Stand (wie mockup export) */
+    const stateFor = app => {
+        if (!app || typeof app !== "object" || !Array.isArray(app.pages)) { throw Object.assign(new Error("appSpec ist keine App-Spec (pages fehlt)"), { status: 400 }); }
+        const f = path.join(work, `stand-${++seq}.app.json`);
+        fs.writeFileSync(f, JSON.stringify(app, null, 2) + "\n");
+        const ex = exportMockup({ input: f, modelDir: model });
+        return { state: tagState(ex.state), spec: ex.spec, hints: ex.hints };
+    };
+    const ex = stateFor(base);
+    // Live-Stand: rev steigt bei jeder Änderung; origin dwg (Start), agent (POST state) oder page (Entwurf der Seite)
+    let cur = { rev: 1, origin: "dwg", kind: "app", state: ex.state, spec: null };   // kind: app = Stand aus der Ausgangs-Spec
+    let agentRev = 1;   // letzter Stand von dwg/Agent, den die Seite übernehmen muss
     // Ziel darf sich nicht unter uns ändern: Fingerabdruck beim Start (bzw. nach dem letzten eigenen Schreiben)
     let targetPrint = fs.existsSync(target) ? sha(fs.readFileSync(target, "utf8")) : null;
     const token = crypto.randomBytes(24).toString("base64url");
     let origin = "", returns = 0, last = null, busy = false;
     const liveCache = new Map();
+    const fileName = path.basename(target);
 
     let finish, fail;
     const done = new Promise((resolve, reject) => { finish = resolve; fail = reject; });
+
+    /** Export-Spec der Seite (+ Arbeitsdatei) → App-Spec mit --base, Identität verschobener Kacheln, Schema-Anpassung */
+    function toAppSpec(mkSpec, state, tag) {
+        const ids = state ? identityMap(state) : new Map();
+        const fit = fitToSchema(applyIdentity(mkSpec, ids), schema);
+        const fitHint = fit.dropped.size ? [`MockupKitchen ${mkSpec.meta?.version ?? ""} schreibt Felder, die dieses dwg noch nicht kennt (weggelassen, Nachziehen mit node dwg.mjs mockup build): ${[...fit.dropped].map(([k, c]) => `${k}${c > 1 ? ` (${c}x)` : ""}`).join(", ")}`] : [];
+        const specFile = path.join(work, `${tag}.mockup-spec.json`);
+        fs.writeFileSync(specFile, JSON.stringify(fit.spec, null, 2) + "\n");
+        if (state) { fs.writeFileSync(path.join(work, `${tag}.mockup.json`), JSON.stringify(state, null, 2) + "\n"); }
+        let r;
+        try { r = importMockup({ input: specFile, modelDir: model, base }); }
+        catch (e) { throw Object.assign(new Error(`Import gescheitert: ${e.message}`), { status: 422 }); }
+        return { spec: r.spec, hints: [...fitHint, ...r.hints], moved: ids.size };
+    }
+
+    // ------------------------------------------------------------------ Griff (in-process) und HTTP nutzen dieselben Funktionen
+    const getState = () => ({ rev: cur.rev, origin: cur.origin, file: fileName, state: cur.state, spec: cur.spec });   // spec: Export der Seite, null ohne Entwurf
+    function setState(input, { ifRev } = {}) {
+        if (ifRev != null && Number(ifRev) !== cur.rev) { throw Object.assign(new Error(`Stand ist inzwischen rev ${cur.rev}, nicht ${ifRev}`), { status: 409, rev: cur.rev }); }
+        let next, hints = [];
+        if (input?.appSpec) {
+            const r = stateFor(input.appSpec);
+            base = JSON.parse(JSON.stringify(input.appSpec));   // neue Ausgangs-Spec: dwgId der Skizzen beziehen sich auf sie
+            next = { kind: "app", state: r.state, spec: null }; hints = r.hints;
+        } else if (input?.state && typeof input.state === "object" && (input.state.pages || input.state.layout) && input.state.canvas) {
+            next = { kind: "state", state: tagState(JSON.parse(JSON.stringify(input.state))), spec: null };
+        } else { throw Object.assign(new Error("appSpec oder state fehlt"), { status: 400 }); }
+        cur = { rev: cur.rev + 1, origin: "agent", ...next };
+        agentRev = cur.rev;
+        log(`Stand rev ${cur.rev} vom Agenten (${input.appSpec ? "App-Spec" : "MockupKitchen-Stand"}), die Seite übernimmt ihn.`);
+        return { rev: cur.rev, hints };
+    }
+    function getAppSpec() {
+        // ohne Entwurf der Seite: Ausgangs-Spec (Start oder letzte App-Spec des Agenten), sonst Export der Seite mit --base
+        if (cur.kind === "app") { return { rev: cur.rev, file: fileName, appSpec: JSON.parse(JSON.stringify(base)), hints: [], moved: 0 }; }
+        const mk = cur.spec ?? specOf(cur.state);
+        const r = toAppSpec(mk, cur.state, `stand-rev${cur.rev}`);
+        return { rev: cur.rev, file: fileName, appSpec: r.spec, hints: r.hints, moved: r.moved };
+    }
+    function draft(body) {
+        if (!body?.spec?.meta || !Array.isArray(body.spec.pages) || !body.state) { throw Object.assign(new Error("Entwurf braucht spec und state"), { status: 400 }); }
+        if (Number(body.rev ?? 0) < agentRev) { throw Object.assign(new Error("neuerer Stand von dwg liegt vor"), { status: 409, rev: cur.rev }); }
+        cur = { rev: cur.rev + 1, origin: "page", kind: "page", state: body.state, spec: body.spec };
+        return { rev: cur.rev };
+    }
 
     async function serveStatic(req, res, rel) {
         if (source.kind === "dir") {
@@ -253,51 +323,59 @@ export async function openMockup({ spec, out, model, kitchen, live = false, port
         res.end(req.method === "HEAD" ? undefined : hit.body);
     }
 
-    async function onReturn(req, res) {
-        if (busy) { send(res, 409, { error: "dwg schreibt noch die letzte Rückgabe" }); return; }
-        busy = true;
+    function handover(body) {
+        const raw0 = body?.spec;
+        if (!raw0 || typeof raw0 !== "object" || !raw0.meta || !Array.isArray(raw0.pages)) { throw Object.assign(new Error("Export-Spec fehlt (spec mit meta und pages)"), { status: 400 }); }
+        const n = returns + 1;
+        const state = body.state && typeof body.state === "object" ? body.state : null;
+        let r;
+        try { r = toAppSpec(raw0, state, `rueckgabe-${n}`); }
+        catch (e) { log(`Rückgabe ${n}: ${e.message}`); throw e; }
+        if (state && Number(body.rev ?? agentRev) >= agentRev) { cur = { rev: cur.rev + 1, origin: "page", kind: "page", state, spec: raw0 }; }
+        const text = JSON.stringify(r.spec, null, 2) + "\n";
+        const now = fs.existsSync(target) ? sha(fs.readFileSync(target, "utf8")) : null;
+        let file = target;
+        if (now !== targetPrint) {
+            // jemand hat das Ziel inzwischen geändert: nicht überschreiben, daneben schreiben
+            file = target.replace(/(\.json)?$/i, ".aus-mockup.json");
+            log(`Hinweis: ${path.basename(target)} wurde seit dem Öffnen geändert, deshalb geht der Stand nach ${path.basename(file)}.`);
+        }
+        const unchanged = fs.existsSync(file) && fs.readFileSync(file, "utf8") === text;
+        if (!unchanged) { fs.writeFileSync(file, text); }
+        if (file === target) { targetPrint = sha(text); }
+        returns = n;
+        const tiles = tileCount(r.spec);
+        const lint = lintSpec(r.spec);
+        last = { file, written: !unchanged, unchanged, spec: r.spec, hints: r.hints, returns, lint: lint.counts, moved: r.moved };
+        log(`Rückgabe ${n}: ${shownPath(file)} ${unchanged ? "unverändert" : "geschrieben"}, ${r.spec.pages.length} Seiten, ${tiles} Kacheln`);
+        if (r.hints.length) { log(`  Hinweise (${r.hints.length}):\n    ${r.hints.join("\n    ")}`); }
+        log(`  dwg lint: ${lint.counts.error} Fehler, ${lint.counts.warn} Warnungen, ${lint.counts.info} Hinweise`);
+        if (!stay) { setImmediate(() => finish(last)); }
+        return { ok: true, file: path.basename(file), pages: r.spec.pages.length, tiles, unchanged, hints: r.hints.length, lint: lint.counts, stay, rev: cur.rev };
+    }
+
+    async function api(req, res, url) {
+        const what = url.pathname.slice(API_PREFIX.length);
+        const json = async () => { try { return JSON.parse(await readBody(req)); } catch (e) { throw Object.assign(new Error(e.status ? e.message : "kein JSON"), { status: e.status ?? 400 }); } };
         try {
-            const raw = await readBody(req);
-            let body;
-            try { body = JSON.parse(raw); } catch { send(res, 400, { error: "kein JSON" }); return; }
-            const raw0 = body?.spec;
-            if (!raw0 || typeof raw0 !== "object" || !raw0.meta || !Array.isArray(raw0.pages)) { send(res, 400, { error: "Export-Spec fehlt (spec mit meta und pages)" }); return; }
-            const n = returns + 1;
-            const hasState = body.state && typeof body.state === "object";
-            if (hasState) { fs.writeFileSync(path.join(work, `rueckgabe-${n}.mockup.json`), JSON.stringify(body.state, null, 2) + "\n"); }
-            // verschobene Kacheln: Identität aus dwgId statt aus dem Blatt (sonst bekäme die Kachel ID und Format des Platzes)
-            const ids = hasState ? identityMap(body.state) : new Map();
-            const fit = fitToSchema(applyIdentity(raw0, ids), schema);
-            const mk = fit.spec;
-            const fitHint = fit.dropped.size ? [`MockupKitchen ${raw0.meta.version ?? ""} schreibt Felder, die dieses dwg noch nicht kennt (weggelassen, Nachziehen mit node dwg.mjs mockup build): ${[...fit.dropped].map(([k, c]) => `${k}${c > 1 ? ` (${c}x)` : ""}`).join(", ")}`] : [];
-            const specFile = path.join(work, `rueckgabe-${n}.mockup-spec.json`);
-            fs.writeFileSync(specFile, JSON.stringify(mk, null, 2) + "\n");
-            let r;
-            try { r = importMockup({ input: specFile, modelDir: model, base }); r = { ...r, hints: [...fitHint, ...r.hints] }; }
-            catch (e) { log(`Rückgabe ${n}: Import gescheitert: ${e.message}`); send(res, 422, { error: `Import gescheitert: ${e.message}` }); return; }
-            const text = JSON.stringify(r.spec, null, 2) + "\n";
-            const now = fs.existsSync(target) ? sha(fs.readFileSync(target, "utf8")) : null;
-            let file = target;
-            if (now !== targetPrint) {
-                // jemand hat das Ziel inzwischen geändert: nicht überschreiben, daneben schreiben
-                file = target.replace(/(\.json)?$/i, ".aus-mockup.json");
-                log(`Hinweis: ${path.basename(target)} wurde seit dem Öffnen geändert, deshalb geht der Stand nach ${path.basename(file)}.`);
+            if (what === "state" && req.method === "GET") {
+                const since = url.searchParams.get("since");
+                if (since != null && cur.rev <= Number(since)) { res.writeHead(204, { "cache-control": "no-store" }); res.end(); return; }
+                send(res, 200, getState()); return;
             }
-            const unchanged = fs.existsSync(file) && fs.readFileSync(file, "utf8") === text;
-            if (!unchanged) { fs.writeFileSync(file, text); }
-            if (file === target) { targetPrint = sha(text); }
-            returns = n;
-            const tiles = tileCount(r.spec);
-            const lint = lintSpec(r.spec);
-            last = { file, written: !unchanged, unchanged, spec: r.spec, hints: r.hints, returns, lint: lint.counts, moved: ids.size };
-            log(`Rückgabe ${n}: ${shownPath(file)} ${unchanged ? "unverändert" : "geschrieben"}, ${r.spec.pages.length} Seiten, ${tiles} Kacheln`);
-            if (r.hints.length) { log(`  Hinweise (${r.hints.length}):\n    ${r.hints.join("\n    ")}`); }
-            log(`  dwg lint: ${lint.counts.error} Fehler, ${lint.counts.warn} Warnungen, ${lint.counts.info} Hinweise`);
-            send(res, 200, { ok: true, file: path.basename(file), pages: r.spec.pages.length, tiles, unchanged, hints: r.hints.length, lint: lint.counts, stay });
-            if (!stay) { setImmediate(() => finish(last)); }
+            if (what === "state" && req.method === "POST") { const b = await json(); send(res, 200, setState(b, { ifRev: b.ifRev })); return; }
+            if (what === "draft" && req.method === "POST") { send(res, 200, draft(await json())); return; }
+            if (what === "app-spec" && req.method === "GET") { send(res, 200, getAppSpec()); return; }
+            if (what === "return" && req.method === "POST") {
+                if (busy) { send(res, 409, { error: "dwg schreibt noch die letzte Rückgabe" }); return; }
+                busy = true;
+                try { send(res, 200, handover(await json())); } finally { busy = false; }
+                return;
+            }
+            send(res, 405, { error: "nicht erlaubt" });
         } catch (e) {
-            send(res, e.status ?? 500, { error: e.message });
-        } finally { busy = false; }
+            send(res, e.status ?? 500, { error: e.message, ...(e.rev != null ? { rev: e.rev } : {}) });
+        }
     }
 
     const server = http.createServer((req, res) => {
@@ -309,10 +387,7 @@ export async function openMockup({ spec, out, model, kitchen, live = false, port
             if (req.headers.origin && req.headers.origin !== origin) { send(res, 403, { error: "fremde Herkunft" }); return; }
             if (req.headers["sec-fetch-site"] && !["same-origin", "none"].includes(req.headers["sec-fetch-site"])) { send(res, 403, { error: "fremde Herkunft" }); return; }
             if (!sameToken(req.headers["x-dwg-token"], token)) { send(res, 401, { error: "Token fehlt oder falsch" }); return; }
-            const what = url.pathname.slice(API_PREFIX.length);
-            if (what === "state" && req.method === "GET") { send(res, 200, `{"file":${JSON.stringify(path.basename(target))},"state":${stateJson}}`); return; }
-            if (what === "return" && req.method === "POST") { onReturn(req, res); return; }
-            send(res, 405, { error: "nicht erlaubt" });
+            api(req, res, url);
             return;
         }
         if (req.method !== "GET" && req.method !== "HEAD") { send(res, 405, "nicht erlaubt", "text/plain; charset=utf-8"); return; }
@@ -321,12 +396,20 @@ export async function openMockup({ spec, out, model, kitchen, live = false, port
         serveStatic(req, res, rel).catch(e => send(res, 502, `MockupKitchen nicht erreichbar: ${e.message}`, "text/plain; charset=utf-8"));
     });
     await new Promise((resolve, reject) => { server.once("error", reject); server.listen(port, "127.0.0.1", resolve); });
-    origin = `http://127.0.0.1:${server.address().port}`;
-    const api = `${origin}${API_PREFIX}`;
-    const page = `${origin}/${PAGE}?dwg=${encodeURIComponent(api)}&token=${token}`;
+    const boundPort = server.address().port;
+    origin = `http://127.0.0.1:${boundPort}`;
+    const apiUrl = `${origin}${API_PREFIX}`;
+    const page = `${origin}/${PAGE}?dwg=${encodeURIComponent(apiUrl)}&token=${token}`;
 
+    // Sitzungsdatei für `dwg mockup pull|push` (nur für diesen Benutzer lesbar, wie der Temp-Ordner)
+    const sessionFile = session ? path.join(SESSION_DIR, `${boundPort}.json`) : null;
+    if (sessionFile) {
+        fs.mkdirSync(SESSION_DIR, { recursive: true });
+        fs.writeFileSync(sessionFile, JSON.stringify({ api: apiUrl, url: page, token, port: boundPort, spec: specPath, target, pid: process.pid, started: new Date().toISOString() }, null, 2), { mode: 0o600 });
+    }
     const cleanup = () => {
         server.close(); server.closeAllConnections?.();
+        if (sessionFile) { fs.rmSync(sessionFile, { force: true }); }
         if (!keep) { fs.rmSync(work, { recursive: true, force: true }); }
     };
     const onAbort = () => fail(Object.assign(new Error("abgebrochen"), { aborted: true }));
@@ -337,13 +420,13 @@ export async function openMockup({ spec, out, model, kitchen, live = false, port
     if (ex.hints.length) { log(`  Hinweise (${ex.hints.length}, --base holt es zurück):\n    ${ex.hints.join("\n    ")}`); }
     log(`\n  ${page}\n`);
     log(`Ändern, dann in MockupKitchen „Zurück an dwg“ klicken. Ziel: ${shownPath(target)}${stay ? " (läuft weiter, jede Rückgabe schreibt neu)" : ""}. Abbrechen mit Strg+C.`);
+    if (sessionFile) { log(`Agent: node dwg.mjs mockup pull --out <datei> liest den Stand, mockup push --in <app-spec.json> schiebt einen neuen hinein.`); }
     if (keep) { log(`Arbeitsordner: ${work}`); }
     if (browser && !openBrowser(page)) { log("Browser ließ sich nicht öffnen, bitte die Adresse oben aufrufen."); }
-    onReady?.({ url: page, page: `${origin}/${PAGE}`, token, port: server.address().port, work });
+    onReady?.({ url: page, page: `${origin}/${PAGE}`, api: apiUrl, token, port: boundPort, work, session: sessionFile, getState, setState, getAppSpec });
 
     try {
-        const r = await done;
-        return r;
+        return await done;
     } catch (e) {
         if (e.aborted && last) { return { ...last, aborted: true }; }
         throw e;

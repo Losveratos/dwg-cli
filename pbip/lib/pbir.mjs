@@ -149,21 +149,34 @@ export const TILE_FRAME = {
 /** Seitengrund der App (DwgShell, hell) und Vorschlag für `pages[].background`: warmes, leicht graues Off-White */
 export const PAGE_BACKGROUND = "#EDECE7";
 
-export function visualContainer({ name, rect, z, tabOrder, visualType, state, objs, title, subtitle, filters, sortDefinition }) {
+/**
+ * Kachelrahmen aus den Zonentönen (App-Spec `design`, app/lib/design.mjs resolveDesign) wie der Konverter von
+ * MockupKitchen: Rahmen nur bei tileStyle border, Schatten nur bei shadow, flach ohne beides. k: Faktor der Seite
+ * (Breite / Basis), Radius in Basis-px. Ohne design: TILE_FRAME.
+ */
+export function tileFrame(design, k) {
+    if (!design) { return TILE_FRAME; }
+    const t = design.tile;
+    return { ...TILE_FRAME, background: t.bg, border: t.style === "border" ? t.line : null, radius: Math.round((t.radius ?? 6) * k),
+        shadow: t.style === "shadow" ? { color: "#0F1E2E", transparency: 85, distance: 1, blur: 4, angle: 90 } : null };
+}
+
+export function visualContainer({ name, rect, z, tabOrder, visualType, state, objs, title, subtitle, filters, sortDefinition, frame = TILE_FRAME }) {
     const [x, y, width, height] = rect;
-    const f = TILE_FRAME;
+    const f = frame;
     // Containertitel nicht sichtbar, wie in der App (dort nur aria-label): sichtbare Titel stehen im Visual selbst
     // (ibcsTitle, titleBlock) und sehen so in beiden Zielen gleich aus. Der Text bleibt als Name des Visuals erhalten.
     const container = {
         title: [{ properties: { show: lit(false), ...(title ? { text: lit(title) } : {}) } }],
         padding: [{ properties: { top: lit(f.padding), bottom: lit(f.padding), left: lit(f.padding), right: lit(f.padding) } }],
-        border: [{ properties: { show: lit(true), color: { solid: { color: lit(f.border) } }, width: lit(1), radius: lit(f.radius) } }],
+        border: [{ properties: f.border ? { show: lit(true), color: { solid: { color: lit(f.border) } }, width: lit(1), radius: lit(f.radius) }
+            : { show: lit(false), radius: lit(f.radius) } }],
         background: [{ properties: { show: lit(true), color: { solid: { color: lit(f.background) } }, transparency: lit(0) } }],
-        dropShadow: [{ properties: {
+        dropShadow: [{ properties: f.shadow ? {
             show: lit(true), color: { solid: { color: lit(f.shadow.color) } }, position: lit("Outer"), preset: lit("Custom"),
             transparency: lit(f.shadow.transparency), shadowDistance: lit(f.shadow.distance), shadowBlur: lit(f.shadow.blur),
             shadowSpread: lit(0), angle: lit(f.shadow.angle),
-        } }],
+        } : { show: lit(false) } }],
     };
     if (subtitle) { container.subTitle = [{ properties: { show: lit(false), text: lit(subtitle) } }]; }
     const visual = {
@@ -221,12 +234,40 @@ export function notBlankFilter(col) {
 const solid = color => ({ solid: { color: lit(color) } });
 
 /** Rahmen und Fläche wie die Slicer im Demo-Report (ruhig, ohne Schatten) */
-function quietContainer(border = TILE_FRAME.border) {
+function quietContainer(border = TILE_FRAME.border, background = "#FFFFFF") {
     return {
         title: [{ properties: { show: lit(false) } }],
-        background: [{ properties: { show: lit(true), color: solid("#FFFFFF"), transparency: lit(0) } }],
+        background: [{ properties: { show: lit(true), color: solid(background), transparency: lit(0) } }],
         border: [{ properties: { show: lit(true), color: solid(border), width: lit(1), radius: lit(6) } }],
         dropShadow: [{ properties: { show: lit(false) } }],
+    };
+}
+
+/**
+ * Fläche (Form „Rechteck“) für Zonenbänder und Kanten, wie der Konverter von MockupKitchen sie setzt (shape.tileShape,
+ * fill, ohne Umriss). `shadow`: Schatten nach unten rechts (Kopfband mit Kante „shadow“).
+ */
+export function shape({ name, rect, z, tabOrder, fill, shadow = null }) {
+    const [x, y, width, height] = rect;
+    return {
+        $schema: SCHEMA.visual,
+        name,
+        position: { x, y, z, width, height, tabOrder },
+        visual: {
+            visualType: "shape",
+            objects: {
+                shape: [{ properties: { tileShape: lit("rectangle") } }],
+                fill: [{ properties: { show: lit(true), fillColor: solid(fill), transparency: lit(0) } }],
+                outline: [{ properties: { show: lit(false) } }],
+            },
+            visualContainerObjects: {
+                title: [{ properties: { show: lit(false) } }],
+                background: [{ properties: { show: lit(false) } }],
+                border: [{ properties: { show: lit(false) } }],
+                dropShadow: [{ properties: shadow ? { show: lit(true), preset: lit("BottomRight"), color: solid(shadow), transparency: lit(90) } : { show: lit(false) } }],
+            },
+            drillFilterOtherVisuals: true,
+        },
     };
 }
 
@@ -268,13 +309,13 @@ export function textbox({ name, rect, z, tabOrder, paragraphs }) {
  * Sync-Gruppe, damit die Auswahl über alle Seiten gilt (wie „Slicer synchronisieren“ in Desktop). `hideEmpty`:
  * Visual-Filter „ist nicht leer“, damit der Slicer keinen Eintrag (Leer) zeigt; die Daten filtert das nicht.
  */
-export function slicerVisual({ name, rect, z, tabOrder, col, label, values = [], multi = false, hideEmpty = false, syncGroup }) {
+export function slicerVisual({ name, rect, z, tabOrder, col, label, values = [], multi = false, hideEmpty = false, syncGroup, colors = {} }) {
     const [x, y, width, height] = rect;
     const objs = {
         data: [{ properties: { mode: lit("Dropdown") } }],
         selection: [{ properties: { singleSelect: lit(!multi), selectAllCheckboxEnabled: lit(Boolean(multi)) } }],
-        header: [{ properties: { show: lit(true), textSize: lit(11), fontColor: solid("#374151"), bold: lit(true) } }],
-        items: [{ properties: { textSize: lit(11), fontColor: solid("#374151") } }],
+        header: [{ properties: { show: lit(true), textSize: lit(11), fontColor: solid(colors.head ?? "#374151"), bold: lit(true) } }],
+        items: [{ properties: { textSize: lit(11), fontColor: solid(colors.ink ?? "#374151") } }],
     };
     if (values.length) {
         objs.general = [{ properties: { filter: { filter: categoricalFilter(col, values).filter } } }];
@@ -296,7 +337,7 @@ export function slicerVisual({ name, rect, z, tabOrder, col, label, values = [],
                 },
             },
             objects: objs,
-            visualContainerObjects: quietContainer(),
+            visualContainerObjects: quietContainer(colors.line, colors.bg),
             syncGroup: { groupName: syncGroup, fieldChanges: true, filterChanges: true },
             drillFilterOtherVisuals: true,
         },
