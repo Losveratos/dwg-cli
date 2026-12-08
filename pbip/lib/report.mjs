@@ -5,7 +5,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { readZip } from "./zip.mjs";
 import { readModel, resolveField, parseRef } from "./tmdl.mjs";
-import { SCHEMA, newName, objects, queryState, fieldExpr, categoricalFilter, visualContainer, pageJson, textbox, slicerVisual } from "./pbir.mjs";
+import { SCHEMA, newName, objects, queryState, fieldExpr, categoricalFilter, visualContainer, pageJson, textbox, slicerVisual, shape, tileFrame } from "./pbir.mjs";
+import { resolveDesign } from "../../app/lib/design.mjs";
 import { checkSpec, checkValues, slug, isShellSpec, layoutOf } from "../../app/lib/app.mjs";
 import { slicerStack } from "../../layout/pixelgrid.mjs";
 import { isNotationSpec } from "../../notation/lib/source.mjs";
@@ -126,10 +127,31 @@ function frameVisuals(spec, page, model, zFrom) {
     const { header, footer } = L;
     const stack = slicerStack(L, (spec.slicers ?? []).length);
     const add = json => out.push({ name: json.name, json });
-    const title = [{ text: pageLabel(page), size: 14, color: "#1F2328", bold: true }];
-    if (page.group) { title.push({ text: `   ${page.group}`, size: 9, color: "#A84A22", bold: true }); }
+    // Zonentöne (App-Spec design, wie MockupKitchen): Bänder als Formen hinter allem (z unter den Kacheln ab 1000),
+    // Kanten als 1-px-Flächen, Kopfband-Schatten per dropShadow; ohne design keine Bänder und die festen Farben
+    const d = resolveDesign(spec.design);
+    if (d) {
+        let n = 0;
+        const band = (rect, fill, shadow) => { n++; add(shape({ name: newName(), rect: rect.map(Math.round), z: n, tabOrder: zFrom + 950 + n, fill, shadow })); };
+        if (header) {
+            band([header.x, header.y, header.w, header.h], d.header.bg, d.header.rule === "shadow" ? "#0F1E2E" : null);
+            if (d.header.rule === "line") { band([header.x, header.y + header.h - 1, header.w, 1], d.line); }
+        }
+        if (L.filter) {
+            const f = L.filter, left = f.x <= (L.content?.x ?? 0);
+            band([f.x, f.y, f.w, f.h], d.filter.bg);
+            band([left ? f.x + f.w - 1 : f.x, f.y, 1, f.h], d.line);
+        }
+        if (footer) {
+            band([footer.x, footer.y, footer.w, footer.h], d.footer.bg);
+            band([footer.x, footer.y, footer.w, 1], d.line);
+        }
+    }
+    const ink = { title: d?.header.ink ?? "#1F2328", group: d?.header.accent ?? "#A84A22", muted: d?.header.muted ?? "#5F6368", footer: d?.footer.ink ?? "#5F6368" };
+    const title = [{ text: pageLabel(page), size: 14, color: ink.title, bold: true }];
+    if (page.group) { title.push({ text: `   ${page.group}`, size: 9, color: ink.group, bold: true }); }
     const paragraphs = [{ runs: title }];
-    if (page.description) { paragraphs.push({ text: page.description, size: 10, color: "#5F6368" }); }
+    if (page.description) { paragraphs.push({ text: page.description, size: 10, color: ink.muted }); }
     add(textbox({ name: newName(), rect: [L.m0, header.y, header.w - 2 * L.m0, header.h], z: zFrom, tabOrder: zFrom, paragraphs }));
     // Handy-Format (resolution phone): kein Filter-Panel auf der Seite, die App zeigt die Slicer im Burger-Menü; im
     // Bericht lägen sie über den Kacheln, daher keine Slicer (Hinweis in addPages)
@@ -139,12 +161,13 @@ function frameVisuals(spec, page, model, zFrom) {
         add(slicerVisual({
             name: newName(), rect: stack[i], z, tabOrder: z, col, label: s.label, values: s.default ?? [],
             multi: Boolean(s.multi), hideEmpty: !s.showEmpty, syncGroup: `dwg-${slug(`${col.table} ${col.name}`)}`,
+            ...(d ? { colors: { head: d.filter.ink, ink: d.filter.slicerInk, bg: d.filter.slicerBg, line: d.filter.slicerLine } } : {}),
         }));
     });
     if (spec.footer) {
         const z = zFrom + 900;
         add(textbox({ name: newName(), rect: [L.m0, footer.y, footer.w - 2 * L.m0, footer.h], z, tabOrder: z,
-            paragraphs: [{ text: spec.footer, size: 8, color: "#5F6368" }] }));
+            paragraphs: [{ text: spec.footer, size: 8, color: ink.footer }] }));
     }
     return out;
 }
@@ -247,6 +270,8 @@ export function addPages(reportDir, spec, { scale = null, prune = false } = {}) 
     const created = [];
     // Erst alle Seiten im Speicher bauen, dann schreiben: bricht der Aufbau ab, bleibt der Bericht unverändert
     const built = [];
+    // Zonentöne (App-Spec design): Kachelrahmen und Seitengrund wie in der App, Bänder in frameVisuals
+    const design = resolveDesign(spec.design);
 
     for (const page of spec.pages) {
         // gleichnamige Seite ersetzen; ihre ID und Position bleiben (Links und Lesezeichen im Service, kleiner Git-Diff)
@@ -255,6 +280,7 @@ export function addPages(reportDir, spec, { scale = null, prune = false } = {}) 
         const pageId = reused ? same[0] : newName();
         const files = [];
         const filters = (page.filters ?? []).map(f => categoricalFilter(resolveField(model, f.column, "Grouping"), f.values, f.label));
+        const frame = tileFrame(design, design ? layoutOf(spec, page).k : 1);
 
         page.tiles.forEach((tile, i) => {
             const prefix = VISUAL_KINDS[tile.visual];
@@ -329,6 +355,7 @@ export function addPages(reportDir, spec, { scale = null, prune = false } = {}) 
                 subtitle: tile.subtitle,
                 sortDefinition,
                 filters: (tile.filters ?? []).map(f => categoricalFilter(resolveField(model, f.column, "Grouping"), f.values, f.label)),
+                frame,
             })]);
         });
 
@@ -337,7 +364,8 @@ export function addPages(reportDir, spec, { scale = null, prune = false } = {}) 
         }
         const pj = pageJson({
             name: pageId, displayName: pageLabel(page), width: page.width ?? 1920, height: page.height ?? 1080,
-            background: page.background, filters,
+            // mit design der Seitengrund des Stils wie in der App (die Shell zeigt pages[].background nicht)
+            background: design?.page ?? page.background, filters,
         });
         pj.annotations = [{ name: PAGE_MARK, value: specMark }];
         files.push(["page.json", pj]);

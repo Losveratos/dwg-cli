@@ -25,6 +25,7 @@ import { readJsonFile } from "../../templates/lib/readspec.mjs";
 import { layoutOf, isPhone, navigationOf, PHONE, checkSpec } from "../../app/lib/app.mjs";
 import { readModel } from "../../pbip/lib/tmdl.mjs";
 import { shellPalette } from "./lint.mjs";
+import { resolveDesign, mkZoneColors, mkSurfaceOut, mkTypo, mkTileScale, pageBgOf, tileInkOf, isDarkHex } from "../../app/lib/design.mjs";
 
 const TOOL = "MockupKitchen byDatenWG";
 /** MockupKitchen-Version, deren Arbeitsdatei und Export-Spec dwg schreibt */
@@ -295,14 +296,26 @@ export function gridOf(items, nextId) {
 }
 
 // ---------------------------------------------------------------------------------------------------- Gestaltung
-/** Farben der dwg-Shell (DwgShell.tsx palette, hell) als MockupKitchen-design; Seitengrund aus der ersten Seite */
+/**
+ * Farben der dwg-Shell (DwgShell.tsx palette, hell) als MockupKitchen-design; Seitengrund aus der ersten Seite. Mit
+ * spec.design (Oberflächen-Stil) dazu Zonen, Kopfband, Kachel und Schrift wie MockupKitchen ab 0.15 sie speichert: alle
+ * Zonentöne fertig aufgelöst (resolveDesign), damit MockupKitchen zeigt, was die App zeigt.
+ */
 export function designOf(spec) {
     let p;
     try { p = shellPalette().light; } catch { p = { bg: "#edece7", surface: "#ffffff", panel: "#fbfaf7", text: "#1f2328", accent: "#a84a22" }; }
     const up = c => String(c).toUpperCase();
-    const bg = up(spec.pages?.find(x => x.background)?.background ?? p.bg);
-    return { radius: 8, tile: "border", pageBg: "custom", pageBgHex: bg, header: "custom", headerBg: up(p.panel), headerInk: up(p.text),
+    const bg = up(spec.design?.colors?.pageBackground ?? spec.pages?.find(x => x.background)?.background ?? p.bg);
+    const out = { radius: 8, tile: "border", pageBg: "custom", pageBgHex: bg, header: "custom", headerBg: up(p.panel), headerInk: up(p.text),
         accent: up(p.accent), palette: "teal", nativePalette: "neutral", tileBg: up(p.surface), ink: up(p.text) };
+    if (!spec.design) { return out; }
+    const r = resolveDesign(spec.design);
+    Object.assign(out, { radius: spec.design.cornerRadius ?? 8, tile: r.tile.style, tileBg: up(r.tile.bg), headerBg: up(r.header.bg), headerInk: up(r.header.ink),
+        surface: spec.design.surface ?? "custom",
+        zones: { filterBg: up(r.filter.bg), filterInk: up(r.filter.ink), navBg: up(r.nav.bg), navInk: up(r.nav.ink), footerBg: up(r.footer.bg), footerInk: up(r.footer.ink),
+            line: up(r.line), tileLine: up(r.tile.line), headerRule: r.header.rule } });
+    if (spec.design.typography?.mode === "manual") { out.typo = { mode: "manual" }; }
+    return out;
 }
 
 // ---------------------------------------------------------------------------------------------------- Arbeitsdatei
@@ -554,6 +567,8 @@ export function specOf(state, { exportedAt = "2026-01-01T00:00:00.000Z" } = {}) 
         return { switchLabel: lab(v), switchIndex: v.altIx || 0, alternatives: alts.map(a => ({ label: lab(a), kind: a.kind, engine: a.engine, chartKitchenMode: a.engine === "ck" ? KINDS[a.kind]?.ckMode ?? null : null,
             title: a.title || "", roles: Object.fromEntries(Object.entries(a.roles ?? {}).map(([key, l]) => [key, l.map(fieldRef)])) })) };
     };
+    // Kachel-Schrift (MockupKitchen ab 0.15): bei Schrift automatisch ein Faktor aus der Kachelgröße
+    const tileTypo = rect => { const f = mkTileScale(d, k, rect); return f !== 1 ? { scale: f, auto: true } : null; };
     const pages = S.pages.map((p, pi) => {
         const all = PG.layout(p.layout, lat);
         const visuals = all.leaves.filter(l => l.node.visual).map(l => {
@@ -571,7 +586,7 @@ export function specOf(state, { exportedAt = "2026-01-01T00:00:00.000Z" } = {}) 
                 title: titleShown ? title : "", titleShown, displayName: title, subtitle: v.sub || "", content: v.content || "",
                 scenario: def.roles.some(x => x.key === "ref") ? v.scenario : null,
                 analysis: analysisOf(v, def), display: null,
-                workshop: { priority: null, status: "open", openQuestion: false }, typography: null, samples: null,
+                workshop: { priority: null, status: "open", openQuestion: false }, typography: tileTypo(l.rect), samples: null,
                 interaction: { drillDown: false, crossFilter: true, drillThrough: null },
                 rect: l.rect, cell: l.cell, ...(l.node.pixelFree ? { pixelFree: true } : {}), roles, ...altOut(v), notes: v.notes || "", link: null, warnings: [],
             };
@@ -617,7 +632,7 @@ export function specOf(state, { exportedAt = "2026-01-01T00:00:00.000Z" } = {}) 
             displayFolder: "", formatDescription: "", formatSample: "", formatWish: "", formatWishString: "", daxComment: "" };
     });
     const varianceColors = (d.palette || "teal") === "ibcs" ? { good: "#3A9A5B", bad: "#C8412F" } : { good: "#1E8F9E", bad: "#D64541" };
-    const pageBg = d.pageBg === "custom" ? d.pageBgHex || "#F4F4F1" : { light: "#F4F4F1", soft: "#EEF1F5", white: "#FFFFFF" }[d.pageBg] || "#F4F4F1";
+    const pageBg = pageBgOf(d);
     const spec = {
         meta: { tool: TOOL, version: MK_VERSION, specVersion: SPEC_VERSION, specHash: "", name: S.name, lang: L, exportedAt, skill: "dwg mockup import", target: "app" },
         report: { name: S.name, ...S.report },
@@ -625,10 +640,10 @@ export function specOf(state, { exportedAt = "2026-01-01T00:00:00.000Z" } = {}) 
         spacing: { margin: Math.round(S.spacing.margin * k), gutter: Math.round(S.spacing.gutter * k), tilePadding: Math.round(S.spacing.pad * k), base: { margin: S.spacing.margin, gutter: S.spacing.gutter, tilePadding: S.spacing.pad } },
         design: { nativePalette: d.nativePalette || "neutral", cornerRadius: Math.round(d.radius * k), tileStyle: d.tile, pageBackground: pageBg, tileBackground: d.tileBg || "#FFFFFF", headerStyle: d.header, accent: d.accent,
             variancePalette: d.palette || "teal", varianceColors,
-            colors: { pageBackground: pageBg, tileBackground: d.tileBg || "#FFFFFF", ink: d.ink || "#0F1E2E",
+            colors: { pageBackground: pageBg, tileBackground: d.tileBg || "#FFFFFF", ink: tileInkOf(d),
                 headerBackground: d.header === "custom" ? d.headerBg : d.header === "dark" ? "#0F1E2E" : d.header === "accent" ? d.accent : "#FFFFFF",
-                headerInk: d.header === "custom" ? d.headerInk : d.header === "light" ? "#0F1E2E" : "#FFFFFF" },
-            darkMode: false, fontScale: +k.toFixed(3), typography: { basis: "1280px", scale: 1, title: 12, sub: 9.5, chart: 9 } },
+                headerInk: d.header === "custom" ? d.headerInk : d.header === "light" ? "#0F1E2E" : "#FFFFFF", ...mkZoneColors(d) },
+            ...mkSurfaceOut(d), darkMode: isDarkHex(d.tileBg), fontScale: +k.toFixed(3), typography: { basis: "1280px", ...mkTypo(d, k) } },
         zones: zonesOut, pages, links: [], app,
         model: { source: S.model.source || null, tables: (S.model.tables ?? []).map(t => t.name), usedFields: fields },
         fields, newFields: [], issues, warnings: [],

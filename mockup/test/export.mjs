@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 import { exportMockup, stateOf, specOf, nodeIds, mockupKindOf, outputKind, workFileName, SPEC_VERSION, MK_VERSION } from "../lib/export.mjs";
 import { importMockup, buildSpec, runSkill, prepareBase, mergeBase, readMockupInput, readZip } from "../lib/import.mjs";
 import { checkSpec } from "../../app/lib/app.mjs";
+import { surfacePreset } from "../../app/lib/design.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "../..");
@@ -38,6 +39,14 @@ const GOLDEN = [...fs.readdirSync(path.join(HERE, "contract")).filter(f => f.end
 for (const g of GOLDEN) {
     const out = path.join(TMP, `${path.basename(g).replace(/\.(json|zip)$/, "")}.app.json`);
     importMockup({ input: g, output: out });
+    SPECS.push(out);
+}
+// Oberflächen-Stile (MockupKitchen ab 0.15): Ruhig grau und Dunkler Kopf an der Budapest-Spec, dazu eine Teil-Gestaltung
+for (const [id, design] of [["calm", surfacePreset("calm")], ["dark", surfacePreset("dark")], ["teil", { tileStyle: "flat", cornerRadius: 4, colors: { panel: "#0F1E2E" } }]]) {
+    const app = readJson(path.join(ROOT, "specs", "budapest-demo.json"));
+    app.design = design;
+    const out = path.join(TMP, `budapest-${id}.app.json`);
+    fs.writeFileSync(out, JSON.stringify(app));
     SPECS.push(out);
 }
 const label = f => path.relative(ROOT, f).startsWith("..") ? `${path.basename(f)} (aus Golden)` : path.relative(ROOT, f).replace(/\\/g, "/");
@@ -226,6 +235,56 @@ test("Nicht-Abbildbares als Hinweis: crossFilter, Seitengrößen, Feld ohne Tabe
     assert.ok(hints.some(h => /crossFilter/.test(h)));
     assert.ok(hints.some(h => /Seiten unterschiedlich groß/.test(h)));
     assert.deepStrictEqual(roundTrip(app, { base: true }).spec, clone(app));
+});
+
+test("Oberflächen-Stil: Zonenfarben in der Export-Spec, design kommt auch ohne --base genau zurück", () => {
+    const styled = RUNS.filter(r => r.app.design);
+    assert.ok(styled.length >= 5, `gestaltete Specs: ${styled.length}`);   // calm, dark, teil und die Goldens von MockupKitchen 0.15
+    for (const { f, app, plain } of styled) {
+        const { state } = stateOf(app);
+        const m = specOf(state);
+        assert.ok(m.design.surface, `${label(f)}: design.surface`);
+        for (const k of ["panel", "panelInk", "rule", "tileBorder", "navBackground", "navInk", "footerBackground", "footerInk", "slicerBackground", "slicerBorder", "slicerInk", "footerNavInk", "muted"]) {
+            assert.match(m.design.colors[k] ?? "", /^#[0-9A-F]{6}$/i, `${label(f)}: design.colors.${k}`);
+        }
+        assert.ok(["line", "shadow", "none"].includes(m.design.headerRule), `${label(f)}: headerRule`);
+        assert.ok(["auto", "manual"].includes(m.design.typography.mode), `${label(f)}: typography.mode`);
+        // vollständige Gestaltung (Vorlage oder aus MockupKitchen): ohne --base dieselbe; Teil-Gestaltung: aufgelöst, gleiche Werte
+        if (/budapest-teil/.test(f)) {
+            assert.equal(plain.spec.design.tileStyle, "flat"); assert.equal(plain.spec.design.cornerRadius, 4); assert.equal(plain.spec.design.colors.panel, "#0F1E2E");
+            assert.equal(plain.spec.design.surface, "custom");
+        } else { assert.deepStrictEqual(plain.spec.design, app.design, label(f)); }
+    }
+    const calm = specOf(stateOf(styled.find(r => /budapest-calm/.test(r.f)).app).state);
+    assert.equal(calm.design.surface, "calm"); assert.equal(calm.design.headerRule, "shadow"); assert.equal(calm.design.tileStyle, "shadow");
+    assert.equal(calm.design.colors.panel, "#E6E8EC"); assert.equal(calm.design.colors.panelInk, "#3F4753");
+    assert.equal(calm.design.colors.slicerBorder, "#C7CBD1");
+    const dark = specOf(stateOf(styled.find(r => /budapest-dark/.test(r.f)).app).state);
+    assert.equal(dark.design.surface, "dark"); assert.equal(dark.design.headerRule, "none"); assert.equal(dark.design.colors.headerBackground, "#0F1E2E");
+    // Kachel-Schrift automatisch: Faktor aus der Größe, auto: true
+    assert.ok(dark.pages.flatMap(p => p.visuals).some(v => v.typography?.auto === true));
+    // ohne Stil: keine Zonenfelder (MockupKitchen zeichnet seine Vorgaben wie bisher)
+    const plain = specOf(stateOf(readJson(path.join(ROOT, "specs", "budapest-demo.json"))).state);
+    assert.equal(plain.design.surface, undefined); assert.equal(plain.design.colors.panel, undefined);
+});
+
+test("Oberflächen-Stil mit --base: in MockupKitchen geändert → übernommen, Seitengrund je Seite weicht", () => {
+    const app = readJson(path.join(ROOT, "specs", "budapest-demo.json"));
+    app.pages[0].background = "#FAFAFA";
+    // ohne Stil gewählt: Stil „Dunkler Kopf“ in MockupKitchen gewählt
+    const r = roundTrip(app, { base: true, mutate: m => { const d = surfacePreset("dark"); Object.assign(m.design, { surface: "dark", headerRule: "none", cornerRadius: Math.round(6 * m.canvas.uiScale), tileStyle: "border" }); Object.assign(m.design.colors, d.colors); } });
+    assert.deepStrictEqual(r.spec.design, surfacePreset("dark"));
+    assert.equal(r.spec.pages[0].background, undefined);
+    assert.ok(r.hints.some(h => /Gestaltung aus MockupKitchen übernommen \(Stil dark\)/.test(h)), r.hints.join(" | "));
+    // mit Stil, nur der Fuß geändert
+    app.design = surfacePreset("calm"); delete app.pages[0].background;
+    const r2 = roundTrip(app, { base: true, mutate: m => { m.design.colors.footerBackground = "#FFFFFF"; m.design.surface = "custom"; } });
+    assert.deepStrictEqual(r2.spec.design, { ...surfacePreset("calm"), surface: "custom", colors: { ...surfacePreset("calm").colors, footerBackground: "#FFFFFF" } });
+    // Akzent geändert: Hinweis, design bleibt
+    const r3 = roundTrip(app, { base: true, mutate: m => { m.design.accent = "#123456"; } });
+    assert.deepStrictEqual(r3.spec.design, app.design);
+    assert.ok(r3.hints.some(h => /Akzent, Palette oder Schriftfarbe/.test(h)), r3.hints.join(" | "));
+    checkSpec(r.spec); checkSpec(r2.spec);
 });
 
 fs.rmSync(TMP, { recursive: true, force: true });

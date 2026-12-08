@@ -145,6 +145,37 @@ export interface DwgSlicerSpec {
   showEmpty?: boolean;
 }
 
+/**
+ * Zonentöne der Shell (App-Spec `design`, MockupKitchen-Oberflächen-Stil), von `dwg app` fertig aufgelöst
+ * (app/lib/design.mjs resolveDesign). Fehlt, gelten die festen Shell-Farben.
+ */
+/** Fläche mit Bedienelementen (Kopfband, Navigation): Grund, Schrift und die Töne der Elemente darauf */
+export interface DwgZoneTones {
+  bg: string;
+  ink: string;
+  dark: boolean;
+  muted: string;
+  line: string;
+  /** Feld (Suche, Umschalter) */
+  field: string;
+  /** aktive Auswahl auf dunklem Grund; null: Akzent wie in der Shell */
+  activeBg: string | null;
+  activeInk: string | null;
+  accent: string | null;
+}
+
+export interface DwgDesign {
+  surface: string | null;
+  /** Seitengrund, null: Shell-Grund */
+  page: string | null;
+  tile: { bg: string; line: string; style: 'border' | 'shadow' | 'flat'; radius: number | null; shadow: string };
+  header: DwgZoneTones & { rule: 'line' | 'shadow' | 'none' };
+  filter: { bg: string; ink: string; line: string; slicerBg: string; slicerLine: string; slicerInk: string };
+  nav: DwgZoneTones;
+  footer: { bg: string; ink: string; line: string; navInk: string };
+  line: string;
+}
+
 /** Ganze App aus einer Spec: Slicer, Seiten in Navigationsreihenfolge. */
 export interface DwgAppSpec {
   name: string;
@@ -171,6 +202,8 @@ export interface DwgAppSpec {
   chipRow?: false;
   /** Querfilter per Klick in ein Visual (Standard: an) */
   crossFilter?: boolean;
+  /** Zonentöne (Kopfband, Filterbereich, Navigation, Fuß, Kacheln); nur im hellen Modus */
+  design?: DwgDesign;
   slicers: DwgSlicerSpec[];
   /** Datentyp je Slicer-Spalte aus dem TMDL (`--model`), wie `DwgPageSpec.columnTypes` */
   columnTypes?: Record<string, DaxColumnType>;
