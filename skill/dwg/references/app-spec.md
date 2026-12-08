@@ -271,6 +271,24 @@ setzen es; in der Spec wie alle Template-Schalter explizit übernehmen:
 }
 ```
 
+## MockupKitchen hin und zurück (`dwg mockup export`, `mockup import --base`)
+
+| dwg | MockupKitchen 0.14 | zurück ohne `--base` |
+|---|---|---|
+| `pages[]` (Name, `description`, `tab: false`, `viewGroup`, `viewLabel`, `pixelFree`) | Seite (Frage, Rolle detail, Ansicht `viewOf`, `pixelFree`) | gleich |
+| `tiles[].rect` | Raster-Layout mit Brüchen des dwg-Rasters (`cell`) | pixelgleich; außerhalb des Inhalts hineingeschoben |
+| `tiles[].id` | Knoten-ID (`stableId`), doppelte mit `p<Seite>_` | mit Präfix |
+| ChartKitchen `chart.orientation` | Art: columns/colline/stackcol, bars/stackbar, dotplot, pareto, line, slope, varint, wfint, waterfall/wfkombi, stockflow, scatter/bubshare, kpi, table/ckmatrix, ckpnl | gleich |
+| P&L | pnl, pnlmega (Periode oder Template), pnlbs (T05A/B), pnltree, pnlsankey | gleich |
+| Rollen | Rollen der Art; Bezüge über Feldnamen bzw. Szenario | ohne P&L-Kontenrollen, Karten-`category`, Forecast bei stackcol |
+| `alternatives`, `switchIndex`, `switchLabel` | Visual-Wechsel | gleich |
+| `slicers` | Filterbereich links (Handy Burger), Art Liste/Dropdown, Vorgabe, Alias | gleich |
+| `navigation`, `resolution` | Kopf-Navigation, Tab-Leiste, Burger; Querformat oder Handy 1080 × 1920 @ 400 | gleich |
+| `savedFilters`, `chipRow` | Ansichten (Chip-Zeile), Chip-Zeile aus | gleich |
+| `name`, `about`, `lang`, `footer` | Kopftitel, Zweck, Sprache, Fußtext | gleich, `footer` nur mit `--base` |
+| `pages[].background` | Seitenhintergrund (`design`) | nur mit `--base` |
+| `objects`, `sortBy`, `displayNames`, `filters`, `formats`, `measure`, `options`, `group`, `template`, `notation`, `visualHeaders`, `specVersion`, `crossFilter: false`, Seitengrößen je Seite | kein Platz | nur mit `--base` |
+
 ## Was daraus wird
 
 - **App:** `daxQuery()` je Kachel, z. B.

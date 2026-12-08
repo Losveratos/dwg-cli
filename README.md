@@ -33,6 +33,7 @@ hands data to the visual and the way the app does, and fails if they differ. Tha
 flowchart LR
     SPEC["App spec (JSON)<br/>checked by dwg lint"]
     MK["MockupKitchen<br/>sketch in the browser"] -->|mockup import| SPEC
+    SPEC -.->|mockup export| MK
     CAT["Template catalog<br/>C01–C25 · T01A–12H · 11A"] -->|tile add + field suggestions| SPEC
     TMDL["Semantic model<br/>(TMDL)"] -.->|fields, sort columns| SPEC
     SPEC -->|app page| APP["Fabric App<br/>Rayfin · React"]
@@ -47,6 +48,7 @@ flowchart LR
 | Pick a template | `dwg templates` | 47 templates (24 ChartKitchen C01–C25, 23 P&L T01A–12H including balance sheet T05A, cash flow T05B and the ROI tree 11A) with required, recommended and optional data roles |
 | Add a tile | `dwg tile add` | a tile from a template in your spec; missing fields are suggested from your model (TMDL) |
 | Import a sketch | `dwg mockup import` | a [MockupKitchen](https://datenwgknowledgekitchen.com/mockup-kitchen.html) export becomes a spec |
+| Sketch a spec | `dwg mockup export` | a spec becomes a MockupKitchen draft (open it there, change it, export, `mockup import --base` brings it back) |
 | Check | `dwg lint` | pixel grid and accessibility (contrast, minimum sizes, titles) |
 | Fabric App | `dwg app page` | pages, DAX queries, navigation, filter panel and the visual adapter written into a Rayfin app |
 | Power BI | `dwg pbip new · register · pages`, `dwg validate` | a PBIR report with the custom visuals registered, validated against the official schemas |
@@ -192,7 +194,8 @@ clear (several measure families, a structure axis), it stops and lists candidate
 | `validate [<X.Report>]` | validate a report against the PBIR schemas |
 | `lint --spec … [--strict] [--json]` | pixel grid and accessibility |
 | `check --spec … [--model …] [--report …] [--app …] [--notation] [--data …] [--json] [--strict] [--fix] [--only CODE,…]` | check a spec without an app or a report: structure (`SPEC`), roles and bindings per tile, with `--model` also the fields (`FIELD`); warnings for fixed year, month or date filters (`TIME_FILTER`, a slicer with a default is usually better) and, with `--app`, fonts loaded from third-party servers (`FONT`). `--notation` adds the notation rules (specs with `specVersion` 2 or a `notation` block; `--report`/`--app` for rules on the report and the app code, also without `--spec`), `--fix` applies their patches and writes the spec once. Findings with `code`, `page`, `tile`, `patch`; exit 0 without errors (`--strict`: without warnings), 1 on findings, 2 on call or read errors |
-| `mockup build`, `mockup import --in … --out …` | MockupKitchen building blocks and import |
+| `mockup build`, `mockup import --in … --out … [--base <spec>]` | MockupKitchen building blocks and import; `--base` takes back what MockupKitchen cannot hold (format pane, sort, display names, filters, footer, ids, page sizes) from the spec a `mockup export` started from |
+| `mockup export --in <spec> --out <name.mockup.json \| mockup-spec.json \| name.zip> [--model …]` | a spec as MockupKitchen draft: `.mockup.json` opens in MockupKitchen 0.14 (File › Open), `mockup-spec.json` is the export spec (specVersion 4), `.zip` both. Pages, grid, tiles with roles, frame (header, navigation, filter, footer, tab bar, burger), format and design; anything else as a hint |
 
 Run `node dwg.mjs` for the full help.
 
