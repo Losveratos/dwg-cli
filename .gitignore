@@ -11,3 +11,4 @@ quickstart/
 .kitchen/
 .kitchen-ci/
 **/out/
+mcp/test/inline.png

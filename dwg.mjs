@@ -17,6 +17,7 @@
 //   node dwg.mjs mockup export --in <app-spec.json> --out <name.mockup.json | mockup-spec.json | name.zip> [--model <Y.SemanticModel>]
 //   node dwg.mjs mockup open --spec <app-spec.json> [--out <app-spec.json>] [--model <Y.SemanticModel>] [--kitchen <Klon> | --live]
 //                                                                  in MockupKitchen öffnen, „Zurück an dwg“ schreibt die Spec
+//   node dwg.mjs mcp [--kitchen <Klon> | --live]                   MCP-Server (stdio): MockupKitchen im Chat mit dem Agenten
 //   node dwg.mjs templates [<ID>] [--visual chartkitchen|pnl] [--lang en] [--json]  Template-Katalog
 //   node dwg.mjs tile add --spec <datei> --page <Seite> --template <ID> [--model <Y.SemanticModel>] …  Kachel anlegen
 import { spawnSync } from "node:child_process";
@@ -99,6 +100,10 @@ const HELP = `dwg · eine App-Spec für Fabric App und Power BI
                                          Token). Nach „Zurück an dwg“ wie mockup import --base: schreibt die Spec (ohne
                                          --out die Spec selbst) und endet; --stay läuft weiter. MockupKitchen aus dem
                                          Kitchen-Klon (--kitchen, DWG_KITCHEN), sonst live. Abbrechen mit Strg+C
+  mcp [--kitchen <Klon> | --live]        MCP-Server über stdio für Claude und andere Agenten: MockupKitchen im Chat
+                                         (MCP Apps) oder als Adresse auf 127.0.0.1, Werkzeuge kitchen_open,
+                                         kitchen_get_state, kitchen_apply, kitchen_handover, dwg_build_app, dwg_build_pbip.
+                                         Einrichten: claude mcp add dwg -- node <pfad>/dwg.mjs mcp
   templates [<ID>] [--visual chartkitchen|pnl] [--lang en] [--json]
                                          Templates von ChartKitchen und P&L: Zweck, Pflicht- und Kannrollen, Einstellungen
   tile add --spec <datei> (--page <Seite> | --new-page "<Name>" [--group "<Gruppe>"] [--description "…"]) --template <ID>
@@ -279,6 +284,11 @@ try {
         }
     } else if (cmd === "mockup" && sub === "open") {
         process.exit(await mockupOpen(rest));
+    } else if (cmd === "mcp") {
+        // stdout gehört dem Protokoll; läuft, bis der Client stdin schließt
+        const { main } = await import("./mcp/server.mjs");
+        await main([sub, ...rest].filter(Boolean));
+        process.exit(0);
     } else if (cmd === "templates") {
         const a = args([sub, ...rest].filter(Boolean));
         const cat = loadCatalog();

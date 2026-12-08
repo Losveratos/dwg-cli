@@ -2,6 +2,36 @@
 
 ## Unreleased
 
+- **`dwg mcp`: MockupKitchen inside Claude and other agents (08.12.2026).** New command `dwg mcp [--kitchen <clone> |
+  --live]`, an MCP server over stdio without any package (`mcp/`). Setup is one line:
+  `claude mcp add dwg -- node <path>/dwg.mjs mcp` (or the `mcpServers` snippet for Claude Desktop, VS Code and others).
+  Tools `kitchen_open`, `kitchen_get_state`, `kitchen_apply` (JSON Patch, merge patch or whole spec, live in the open
+  page), `kitchen_wait` (returns when the human clicks hand over), `kitchen_handover` (`mockup import --base`, writes
+  the spec, returns the path and the first lint findings), `dwg_check`, `dwg_build_app`, `dwg_build_pbip`; names in
+  English, descriptions in German and English. `dwg mcp config` prints the setup line and snippets with real paths.
+  - Unsaved edits are kept: `kitchen_open` over them needs `replace=true`, the last draft is saved in the temp folder
+    (`dwg-mcp-entwurf`) and `resume=true` continues it. Relative paths fall back from the client's folder to dwg-cli.
+    `ping`, `kitchen_sync` and `kitchen_wait` run beside the queue of model tools; unknown methods answer -32601.
+    `DWG_MCP_VIEW`, `DWG_MCP_PORT`, `DWG_MCP_NO_BROWSER` steer the view.
+  - `kitchen_get_state` without `page` gives one line per page (47 pages under 12 kB instead of 60 kB of JSON). After
+    the hand over click the page says „the agent takes it from here“ when a `kitchen_wait` is running.
+  - The view is MockupKitchen as one self-contained HTML file (`mcp/lib/bundle.mjs`: scripts, styles and fonts inlined
+    from the Kitchen clone or the live page, without `dwg-bridge.js` and the website parts) plus `mcp/ui/adapter.js`.
+    MCP Apps hosts (Claude Desktop chat, VS Code) show it inline as `ui://dwg/kitchen.html`
+    (`text/html;profile=mcp-app`); the adapter speaks the MCP Apps postMessage protocol (`ui/initialize`,
+    `tools/call` of the app-only tool `kitchen_sync`, `ui/message` on hand over, `ui/request-display-mode`).
+    Clients without MCP Apps (Claude Code) get a URL on 127.0.0.1 (`mcp/lib/view-server.mjs`: token in the URL
+    fragment and as header, host and origin checks, JSON only, strict CSP, nothing else served).
+  - Sync: the page sends its draft (export spec and work file) about every 1.5 s when changed; the agent's changes carry
+    a revision the page picks up; a draft based on an older revision is not taken. Start page, setup wizard and tour stay
+    closed also with MockupKitchen before 0.15.1. Results carry `structuredContent` only for MCP Apps clients (Claude
+    Code would show the JSON instead of the text), else the data is in `_meta["dwg/data"]`.
+  - Reuses `tagState`, `identityMap`, `applyIdentity`, `fitToSchema` and `openBrowser` from `mockup open`.
+  - Test `mcp/test/mcp.mjs` (in `npm test`): MCP client over stdio with the showcase spec (open, get_state, apply,
+    page draft, handover with `--base`, second round with `kitchen_wait`, protected target, unsaved refuse, rescue and
+    resume, view server security) and Playwright: the view in a sandboxed
+    iframe with a mini host, and as URL (live apply, edit in the page, hand over button, reload, no outside requests).
+
 - **`dwg mockup open`: round trip with MockupKitchen without files by hand (08.12.2026).** New command
   `dwg mockup open --spec <app-spec.json> [--out …] [--model …] [--kitchen <clone> | --live] [--port] [--no-browser]
   [--stay] [--keep]` (`mockup/lib/open.mjs`). It exports the spec as MockupKitchen draft, starts a small server on
