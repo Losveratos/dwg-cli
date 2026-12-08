@@ -271,9 +271,41 @@ setzen es; in der Spec wie alle Template-Schalter explizit übernehmen:
 }
 ```
 
+## Gestaltung: `design` (Oberflächen-Stil wie MockupKitchen ab 0.15)
+
+Optional. Ohne `design` gelten die festen Farben der Shell wie bisher. Mit `design` bekommen App und Bericht die
+Zonentöne eines Stils aus MockupKitchen: Kopfband, Filterbereich, Navigation, Fuß und Kacheln.
+
+```json
+"design": {
+  "surface": "calm", "headerRule": "shadow", "tileStyle": "shadow", "cornerRadius": 8,
+  "typography": { "mode": "manual" },
+  "colors": { "pageBackground": "#F2F3F5", "tileBackground": "#FFFFFF", "headerBackground": "#FFFFFF", "headerInk": "#1F2937",
+              "panel": "#E6E8EC", "panelInk": "#3F4753", "rule": "#DADDE2", "tileBorder": "#E4E6EA",
+              "navBackground": "#E6E8EC", "navInk": "#1F2937", "footerBackground": "#F2F3F5", "footerInk": "#4B5563" }
+}
+```
+
+| Feld | App | Power BI |
+| --- | --- | --- |
+| `surface` | nur Information (kitchen, fine, calm, contrast, framed, dark, custom) | nur Information |
+| `headerRule` | Kante unter dem Kopfband: `line` (Linie in `rule`), `shadow` (Schatten), `none`. Fehlt: Linie nur unter hellem Kopfband | Linie als 1-px-Fläche bzw. Schatten am Kopfband |
+| `tileStyle`, `cornerRadius` | Kachel mit Rahmen (`border`), Schatten (`shadow`) oder flach; Radius in Basis-px (1280, Handy 400) | Kachelcontainer: Rahmen, Schatten, Radius |
+| `typography.mode` | `manual`: Schrift in MockupKitchen von Hand. Fehlt: automatisch | nicht genutzt |
+| `colors.headerBackground`, `headerInk` | Kopfband der Bühne und Handy-Kopf | Fläche hinter dem Kopf-Textfeld, Titelfarbe |
+| `colors.panel`, `panelInk` | Filterbereich und Überschrift; Slicer-Kästen leitet dwg ab wie MockupKitchen | Fläche mit Kante, Slicer-Farben |
+| `colors.navBackground`, `navInk` | Kopfleiste mit Seitenmenü; auf dunklem Grund aktive Seite weiß getönt | kein Platz (dwg baut keine Nav-Leiste) |
+| `colors.footerBackground`, `footerInk` | Fußleiste; Tab-Leiste behält den Kachelgrund mit Kante in `rule` | Fläche mit Kante, Fußtext |
+| `colors.pageBackground`, `tileBackground`, `tileBorder`, `rule` | Seitengrund, Kachelgrund, Kachelrahmen, Trennlinien | Seitenhintergrund (vor `pages[].background`), Kachelcontainer, Kanten |
+
+Fehlende Farben füllt die Shell-Palette; eine Fläche ohne eigene Schrift bekommt die lesbarere (wie MockupKitchen).
+Die Zonentöne gelten im hellen Modus und auf der Bühne (Full HD, HD, Handy); responsiv steht der Seitentitel auf dem
+Seitengrund. `dwg check` prüft Schlüssel, Werte und Farben. Eine Stil-Vorlage als Spec: `surfacePreset("calm")` in
+`app/lib/design.mjs`.
+
 ## MockupKitchen hin und zurück (`dwg mockup export`, `mockup import --base`)
 
-| dwg | MockupKitchen 0.14 | zurück ohne `--base` |
+| dwg | MockupKitchen 0.15 | zurück ohne `--base` |
 |---|---|---|
 | `pages[]` (Name, `description`, `tab: false`, `viewGroup`, `viewLabel`, `pixelFree`) | Seite (Frage, Rolle detail, Ansicht `viewOf`, `pixelFree`) | gleich |
 | `tiles[].rect` | Raster-Layout mit Brüchen des dwg-Rasters (`cell`) | pixelgleich; außerhalb des Inhalts hineingeschoben |
@@ -286,7 +318,8 @@ setzen es; in der Spec wie alle Template-Schalter explizit übernehmen:
 | `navigation`, `resolution` | Kopf-Navigation, Tab-Leiste, Burger; Querformat oder Handy 1080 × 1920 @ 400 | gleich |
 | `savedFilters`, `chipRow` | Ansichten (Chip-Zeile), Chip-Zeile aus | gleich |
 | `name`, `about`, `lang`, `footer` | Kopftitel, Zweck, Sprache, Fußtext | gleich, `footer` nur mit `--base` |
-| `pages[].background` | Seitenhintergrund (`design`) | nur mit `--base` |
+| `design` | Oberflächen-Stil: Zonen, Kopfband, Kachel, Schrift (`design.surface`, `headerRule`, `colors.panelInk`, `footerInk`, `navBackground`, `navInk`, `typography.mode`) | gleich (alle Farben aufgelöst; die Kachel-Schrift `visuals[].typography` mit `auto: true` rechnet MockupKitchen aus der Größe, ein eigener Faktor je Kachel hat keinen Platz) |
+| `pages[].background` | Seitenhintergrund (`design`) | nur mit `--base`; mit Stil gilt `design.colors.pageBackground` |
 | `objects`, `sortBy`, `displayNames`, `filters`, `formats`, `measure`, `options`, `group`, `template`, `notation`, `visualHeaders`, `specVersion`, `crossFilter: false`, Seitengrößen je Seite | kein Platz | nur mit `--base` |
 
 ## Was daraus wird

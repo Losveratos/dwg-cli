@@ -66,6 +66,8 @@ import {
   viewRoot,
   viewsOf,
   type DwgAppSpec,
+  type DwgDesign,
+  type DwgZoneTones,
   type DwgBox,
   type DwgLang,
   type DwgPageSpec,
@@ -122,6 +124,65 @@ function palette(isDark: boolean) {
       };
 }
 type Palette = ReturnType<typeof palette>;
+
+// Zonentöne aus app.design (MockupKitchen-Oberflächen-Stil, nur im hellen Modus). Ohne design gilt überall die Palette
+// der Shell, die Styles sind dann dieselben wie vorher.
+const HEADER_SHADOW = '0 2px 6px rgba(15, 30, 46, 0.14)';
+function zonePalettes(c: Palette, d: DwgDesign | undefined) {
+  if (!d) {
+    return { design: undefined, head: c, nav: c, filter: c, burger: c, tabs: c, tiles: c, pageBg: c.bg, line: c.border, footBg: undefined as string | undefined, footInk: c.muted };
+  }
+  const on = (z: DwgZoneTones): Palette => ({
+    ...c,
+    surface: z.bg,
+    bg: z.field,
+    border: z.line,
+    text: z.ink,
+    muted: z.muted,
+    accent: z.accent ?? c.accent,
+    accentStrong: z.activeInk ?? c.accentStrong,
+    accentSoft: z.activeBg ?? c.accentSoft,
+  });
+  const filter: Palette = { ...c, bg: d.filter.bg, surface: d.filter.slicerBg, border: d.filter.slicerLine, text: d.filter.slicerInk, muted: d.filter.ink };
+  return {
+    design: d,
+    head: on(d.header),
+    nav: on(d.nav),
+    filter,
+    burger: { ...filter, surface: d.filter.bg, text: c.text },
+    tabs: { ...c, surface: d.tile.bg, border: d.line, muted: d.footer.navInk },
+    tiles: { ...c, surface: d.tile.bg, border: d.tile.line },
+    pageBg: d.page ?? c.bg,
+    line: d.line,
+    footBg: d.footer.bg as string | undefined,
+    footInk: d.footer.ink,
+  };
+}
+type Zones = ReturnType<typeof zonePalettes>;
+/** Kopfband: Grund und Kante darunter (Linie, Schatten oder keine); ohne design die Linie der Shell */
+function headBand(z: Zones): CSSProperties {
+  const d = z.design;
+  if (!d) return { borderBottom: `1px solid ${z.line}` };
+  return {
+    background: d.header.bg,
+    color: d.header.ink,
+    borderBottom: d.header.rule === 'line' ? `1px solid ${d.line}` : 'none',
+    boxShadow: d.header.rule === 'shadow' ? HEADER_SHADOW : undefined,
+    zIndex: 3,
+  };
+}
+/** Kachel: Grund, Rahmen oder Schatten, Radius (Basis-px mal k) */
+function tileBox(z: Zones, c: Palette, k: number, radius: number, pad: number, line = 1, shadow = true): CSSProperties {
+  const d = z.design;
+  if (!d) return { background: c.surface, border: `${line}px solid ${c.border}`, borderRadius: Math.round(radius * k), padding: pad, ...(shadow ? { boxShadow: c.tileShadow } : {}) };
+  return {
+    background: d.tile.bg,
+    border: `${line}px solid ${d.tile.style === 'border' ? d.tile.line : 'transparent'}`,
+    borderRadius: Math.round((d.tile.radius ?? radius) * k),
+    padding: pad,
+    boxShadow: d.tile.shadow,
+  };
+}
 
 /** Viele Werte: Liste bzw. Auswahlfeld statt Knöpfen */
 const MAX_PILLS = 12;
@@ -1088,6 +1149,7 @@ interface ShellProps {
 
 export function DwgShell({ app, connection, isDark, title, subtitle, actions, footer }: ShellProps) {
   const c = palette(isDark);
+  const zp = zonePalettes(c, isDark ? undefined : app.design);
   const lang: DwgLang = app.lang ?? 'de';
   const loc = useMemo<Loc>(() => ({ t: uiText(lang), lang, locale: app.locale }), [lang, app.locale]);
   const t = loc.t;
@@ -1150,6 +1212,8 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
   const foot = footer ?? app.footer;
   const narrow = !phone && width > 0 && width < 900;
   const scaled = !phone && !narrow && resolution !== 'responsive' && Boolean(page.zones);
+  // Kopfband in Zonentönen nur auf der Bühne (Full HD, HD); responsiv steht der Seitentitel auf dem Seitengrund
+  const hc = scaled ? zp.head : c;
 
   // Filter-Panel ein- und ausklappen (Knopf, Taste F); Fokus wandert zum Gegenknopf, der Zustand gilt je Browser
   const [open, setOpen] = useState(() => stored('dwg-filter-panel', ['open', 'closed'] as const) !== 'closed');
@@ -1315,6 +1379,7 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
   const at = nav.indexOf(root);
   const prev = at > 0 ? nav[at - 1] : null;
   const next = at >= 0 && at < nav.length - 1 ? nav[at + 1] : null;
+  const cn = zp.nav;
   const step = (p: DwgPageSpec | null, dir: 'prev' | 'next') =>
     p ? (
       <a
@@ -1329,14 +1394,14 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
           width: 30,
           height: 30,
           borderRadius: 6,
-          border: `1px solid ${c.border}`,
-          color: c.text,
+          border: `1px solid ${cn.border}`,
+          color: cn.text,
         }}
       >
         <Icon d={dir === 'prev' ? ICON_PREV : ICON_NEXT} size={16} />
       </a>
     ) : (
-      <span aria-hidden style={{ display: 'grid', placeItems: 'center', flex: 'none', width: 30, height: 30, borderRadius: 6, border: `1px solid ${c.border}`, color: c.border }}>
+      <span aria-hidden style={{ display: 'grid', placeItems: 'center', flex: 'none', width: 30, height: 30, borderRadius: 6, border: `1px solid ${cn.border}`, color: cn.border }}>
         <Icon d={dir === 'prev' ? ICON_PREV : ICON_NEXT} size={16} />
       </span>
     );
@@ -1345,9 +1410,9 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
     padding: '4px 8px',
     border: 0,
     borderRadius: 5,
-    background: on ? c.surface : 'transparent',
-    color: on ? c.accentStrong : c.muted,
-    boxShadow: on ? `0 0 0 1px ${c.border}` : 'none',
+    background: on ? cn.surface : 'transparent',
+    color: on ? cn.accentStrong : cn.muted,
+    boxShadow: on ? `0 0 0 1px ${cn.border}` : 'none',
     cursor: 'pointer',
   });
 
@@ -1366,7 +1431,7 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
         setState={setState}
         defaults={defaults}
         connection={connection}
-        c={c}
+        c={zp.filter}
         k={1}
         collapsed={false}
         onCollapse={() => closeBurger(true)}
@@ -1390,12 +1455,12 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
             <div
               data-dwg-stage=""
               data-dwg-scale={sp.toFixed(3)}
-              style={{ position: 'absolute', left: 0, top: 0, width: page.width, height: page.height, transform: `scale(${sp})`, transformOrigin: '0 0', background: c.bg, overflow: 'hidden' }}
+              style={{ position: 'absolute', left: 0, top: 0, width: page.width, height: page.height, transform: `scale(${sp})`, transformOrigin: '0 0', background: zp.pageBg, overflow: 'hidden' }}
             >
               {pz && (
                 <header
                   data-dwg-phone-header=""
-                  style={{ ...box(pz.header), display: 'flex', alignItems: 'center', gap: 12 * kp, padding: `0 ${pz.content.x}px`, background: c.surface, borderBottom: `1px solid ${c.border}` }}
+                  style={{ ...box(pz.header), display: 'flex', alignItems: 'center', gap: 12 * kp, padding: `0 ${pz.content.x}px`, background: zp.head.surface, color: zp.head.text, ...headBand(zp) }}
                 >
                   <button
                     ref={burgerButton}
@@ -1414,9 +1479,9 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
                       width: 40 * kp,
                       height: 40 * kp,
                       borderRadius: 10 * kp,
-                      border: `${Math.round(kp)}px solid ${c.border}`,
-                      background: c.surface,
-                      color: c.text,
+                      border: `${Math.round(kp)}px solid ${zp.head.border}`,
+                      background: zp.head.surface,
+                      color: zp.head.text,
                       cursor: 'pointer',
                     }}
                   >
@@ -1434,9 +1499,9 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
                           boxSizing: 'border-box',
                           padding: `0 ${5 * kp}px`,
                           borderRadius: 999,
-                          border: `${Math.round(kp)}px solid ${c.surface}`,
-                          background: c.accentStrong,
-                          color: c.onAccent,
+                          border: `${Math.round(kp)}px solid ${zp.head.surface}`,
+                          background: zp.head.accentStrong,
+                          color: zp.head.onAccent,
                           font: `700 ${11 * kp}px/${16 * kp}px ${FONT}`,
                           textAlign: 'center',
                         }}
@@ -1446,12 +1511,12 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
                     )}
                   </button>
                   <div style={{ minWidth: 0, flex: '1 1 auto' }}>
-                    <h1 style={{ margin: 0, font: `500 ${10.5 * kp}px/${14 * kp}px ${FONT}`, color: c.muted, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{title ?? app.name}</h1>
+                    <h1 style={{ margin: 0, font: `500 ${10.5 * kp}px/${14 * kp}px ${FONT}`, color: zp.head.muted, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{title ?? app.name}</h1>
                     <h2 data-dwg-title="" style={{ margin: 0, font: `700 ${16 * kp}px/${21 * kp}px ${FONT}`, letterSpacing: '-0.01em', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                       {pageName(root)}
                     </h2>
                   </div>
-                  {views.length > 0 && <ViewSwitch views={views} page={page} c={c} k={kp * 0.85} t={t} style={{ flex: 'none' }} />}
+                  {views.length > 0 && <ViewSwitch views={views} page={page} c={zp.head} k={kp * 0.85} t={t} style={{ flex: 'none' }} />}
                   {actions && <div style={{ flex: 'none' }}>{actions}</div>}
                 </header>
               )}
@@ -1495,7 +1560,7 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
                   hideVisualHeaders={!headers}
                   lang={lang}
                   locale={app.locale}
-                  colors={c}
+                  colors={zp.tiles}
                   uiScale={kp * 0.85}
                   crossFilter={app.crossFilter !== false}
                   phone
@@ -1508,14 +1573,14 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
                       ? { position: 'absolute', top: pz.footer.y - Math.round(14 * kp), right: pz.content.x, zIndex: 2, minHeight: 0, pointerEvents: 'auto' }
                       : undefined
                   }
-                  tileStyle={{ background: c.surface, border: `${Math.round(kp)}px solid ${c.border}`, borderRadius: Math.round(8 * kp), padding: Math.round(6 * kp), pointerEvents: 'auto' }}
+                  tileStyle={{ ...tileBox(zp, c, kp, 8, Math.round(6 * kp), Math.round(kp), false), pointerEvents: 'auto' }}
                 />
               </div>
-              {pz && tabs.length > 0 && <TabBar pages={tabs} current={root} c={c} k={kp} t={t} style={{ ...box(pz.footer), zIndex: 2 }} />}
+              {pz && tabs.length > 0 && <TabBar pages={tabs} current={root} c={zp.tabs} k={kp} t={t} style={{ ...box(pz.footer), zIndex: 2 }} />}
             </div>
           </div>
         </div>
-        <BurgerPanel app={app} page={page} open={burger} onClose={closeBurger} saved={savedChips} panel={panel} c={c} t={t} lang={lang} />
+        <BurgerPanel app={app} page={page} open={burger} onClose={closeBurger} saved={savedChips} panel={panel} c={zp.burger} t={t} lang={lang} />
       </div>
     );
   }
@@ -1532,7 +1597,7 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
       <header
         ref={topbar}
         data-dwg-topbar=""
-        style={{ position: 'sticky', top: 0, zIndex: 20, background: c.surface, borderBottom: `1px solid ${c.border}` }}
+        style={{ position: 'sticky', top: 0, zIndex: 20, background: cn.surface, color: cn.text, borderBottom: `1px solid ${cn.border}` }}
       >
         <div style={{ position: 'relative', display: 'flex', flexWrap: narrow ? 'wrap' : 'nowrap', alignItems: 'center', gap: '8px 16px', padding: '10px 24px' }}>
           <button
@@ -1552,16 +1617,16 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
               width: 36,
               height: 36,
               borderRadius: 8,
-              border: `1px solid ${menu ? c.accent : c.border}`,
-              background: menu ? c.accentSoft : c.surface,
-              color: menu ? c.accentStrong : c.text,
+              border: `1px solid ${menu ? cn.accent : cn.border}`,
+              background: menu ? cn.accentSoft : cn.surface,
+              color: menu ? cn.accentStrong : cn.text,
               cursor: 'pointer',
             }}
           >
             <Icon d={ICON_MENU} size={18} />
           </button>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flex: '0 1 auto', minWidth: 0, maxWidth: narrow ? '70%' : '30%' }}>
-            <span aria-hidden style={{ flex: 'none', width: 8, height: 22, borderRadius: 2, background: c.accent }} />
+            <span aria-hidden style={{ flex: 'none', width: 8, height: 22, borderRadius: 2, background: cn.accent }} />
             <div style={{ minWidth: 0 }}>
               <h1 style={{ margin: 0, font: `700 17px/21px ${FONT}`, letterSpacing: '-0.01em', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 {title ?? app.name}
@@ -1569,7 +1634,7 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
               {subtitle && (
                 <p
                   title={typeof subtitle === 'string' ? subtitle : undefined}
-                  style={{ margin: 0, font: `400 12px/16px ${FONT}`, color: c.muted, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
+                  style={{ margin: 0, font: `400 12px/16px ${FONT}`, color: cn.muted, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
                 >
                   {subtitle}
                 </p>
@@ -1593,26 +1658,26 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
                 maxWidth: '100%',
                 padding: '6px 12px',
                 borderRadius: 8,
-                border: `1px solid ${c.border}`,
-                background: c.bg,
-                color: c.text,
+                border: `1px solid ${cn.border}`,
+                background: cn.bg,
+                color: cn.text,
                 cursor: 'pointer',
                 textAlign: 'left',
               }}
             >
-              <span style={{ flex: 'none', font: `600 11px/16px ${FONT}`, letterSpacing: '0.04em', color: c.accent, whiteSpace: 'nowrap' }}>{current.group}</span>
+              <span style={{ flex: 'none', font: `600 11px/16px ${FONT}`, letterSpacing: '0.04em', color: cn.accent, whiteSpace: 'nowrap' }}>{current.group}</span>
               <span style={{ font: `500 13px/18px ${FONT}`, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>
                 {root.template && <b style={{ fontWeight: 700 }}>{root.template} </b>}
                 {pageName(root)}
               </span>
-              <span aria-hidden style={{ flex: 'none', color: c.muted, font: `400 11px/16px ${FONT}` }}>
+              <span aria-hidden style={{ flex: 'none', color: cn.muted, font: `400 11px/16px ${FONT}` }}>
                 {at + 1}/{nav.length}
               </span>
             </button>
             {step(next, 'next')}
           </div>
           <div style={{ marginLeft: 'auto', flex: 'none', display: 'flex', alignItems: 'center', gap: 12 }}>
-            <div role="group" aria-label={t.resolution} style={{ display: 'flex', gap: 2, padding: 2, borderRadius: 7, background: c.bg }}>
+            <div role="group" aria-label={t.resolution} style={{ display: 'flex', gap: 2, padding: 2, borderRadius: 7, background: cn.bg }}>
               {resolutions(t).map((r) => (
                 <button
                   key={r.id}
@@ -1633,13 +1698,13 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
               aria-pressed={headers}
               title={t.headersTitle}
               onClick={toggleHeaders}
-              style={{ ...ctl(headers), boxShadow: `0 0 0 1px ${c.border}` }}
+              style={{ ...ctl(headers), boxShadow: `0 0 0 1px ${cn.border}` }}
             >
               {t.headers(headers)}
             </button>
             {actions}
           </div>
-          {menu && <PageMenu groups={groups} page={root} c={c} narrow={narrow} maxHeight={Math.max(240, room - 24)} onClose={closeMenu} t={t} />}
+          {menu && <PageMenu groups={groups} page={root} c={cn} narrow={narrow} maxHeight={Math.max(240, room - 24)} onClose={closeMenu} t={t} />}
         </div>
       </header>
 
@@ -1660,7 +1725,7 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
                     height: stageH,
                     transform: `scale(${s})`,
                     transformOrigin: '0 0',
-                    background: c.bg,
+                    background: zp.pageBg,
                     overflow: 'hidden',
                   }
                 : {
@@ -1674,13 +1739,13 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
             <PageHeader
               page={page}
               isDark={isDark}
-              c={c}
+              c={hc}
               k={scaled ? k : 1.25}
               loc={loc}
-              views={views.length ? <ViewSwitch views={views} page={page} c={c} k={scaled ? k * 0.9 : 1} t={t} /> : undefined}
+              views={views.length ? <ViewSwitch views={views} page={page} c={hc} k={scaled ? k * 0.9 : 1} t={t} /> : undefined}
               saved={
                 savedOff && !hasPanel ? (
-                  <SavedFilterChips app={app} active={activeSaved} onApply={applySaved} c={c} k={scaled ? k * 0.9 : 1} t={t} />
+                  <SavedFilterChips app={app} active={activeSaved} onApply={applySaved} c={hc} k={scaled ? k * 0.9 : 1} t={t} />
                 ) : undefined
               }
               bar={
@@ -1691,7 +1756,7 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
                     state={state}
                     setState={setState}
                     defaults={defaults}
-                    c={c}
+                    c={hc}
                     k={scaled ? k : 1}
                     isDark={isDark}
                     height={scaled ? Math.round(FILTER_BAR_H * k) : undefined}
@@ -1703,7 +1768,7 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
               }
               style={
                 scaled && z
-                  ? { ...px(z.header), padding: `${Math.round(9 * k)}px ${m}px ${collapsed ? Math.round(3 * k) : 0}px`, borderBottom: `1px solid ${c.border}` }
+                  ? { ...px(z.header), padding: `${Math.round(9 * k)}px ${m}px ${collapsed ? Math.round(3 * k) : 0}px`, ...headBand(zp) }
                   : { gridColumn: oneCol ? '1' : '2', gridRow: narrow ? '2' : '1', padding: narrow ? '12px 12px 0' : '20px 24px 0', maxWidth: 1100 }
               }
             />
@@ -1714,7 +1779,7 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
                 setState={setState}
                 defaults={defaults}
                 connection={connection}
-                c={c}
+                c={zp.filter}
                 k={scaled ? k * 0.85 : 1}
                 collapsed={collapsed}
                 onCollapse={() => togglePanel(true)}
@@ -1722,19 +1787,19 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
                 loc={loc}
                 saved={
                   savedOff ? (
-                    <SavedFilterChips app={app} active={activeSaved} onApply={applySaved} c={c} k={scaled ? k * 0.85 : 1} t={t} style={{ flexWrap: 'wrap', whiteSpace: 'normal' }} />
+                    <SavedFilterChips app={app} active={activeSaved} onApply={applySaved} c={zp.filter} k={scaled ? k * 0.85 : 1} t={t} style={{ flexWrap: 'wrap', whiteSpace: 'normal' }} />
                   ) : undefined
                 }
                 style={
                   scaled && z?.filter
-                    ? { ...px(z.filter), padding: m, background: c.bg, borderRight: `1px solid ${c.border}`, overflowY: 'auto' }
+                    ? { ...px(z.filter), padding: m, background: zp.filter.bg, borderRight: `1px solid ${zp.line}`, overflowY: 'auto' }
                     : {
                         gridColumn: '1',
                         gridRow: narrow ? '1' : '1 / span 2',
                         padding: 20,
-                        background: c.bg,
-                        borderRight: narrow ? 'none' : `1px solid ${c.border}`,
-                        borderBottom: narrow ? `1px solid ${c.border}` : 'none',
+                        background: zp.filter.bg,
+                        borderRight: narrow ? 'none' : `1px solid ${zp.line}`,
+                        borderBottom: narrow ? `1px solid ${zp.line}` : 'none',
                       }
                 }
               />
@@ -1747,7 +1812,7 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
                 c={c}
                 k={k * 0.9}
                 t={t}
-                style={{ ...px(z.chips), padding: `0 ${m}px`, borderBottom: `1px solid ${c.border}`, background: c.surface, zIndex: 2 }}
+                style={{ ...px(z.chips), padding: `0 ${m}px`, borderBottom: `1px solid ${zp.line}`, background: zp.tiles.surface, zIndex: 2 }}
               />
             )}
             {/* Kachelfläche; auf der Bühne über die ganze Seite und durchlässig für Klicks ins Panel */}
@@ -1770,7 +1835,7 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
                 hideVisualHeaders={!headers}
                 lang={lang}
                 locale={app.locale}
-                colors={c}
+                colors={zp.tiles}
                 uiScale={scaled ? k * 0.85 : 1}
                 crossFilter={app.crossFilter !== false}
                 fitVisuals
@@ -1786,12 +1851,12 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
                 }
                 tileStyle={
                   scaled
-                    ? { background: c.surface, border: `1px solid ${c.border}`, borderRadius: Math.round(6 * k), padding: Math.round(6 * k), boxShadow: c.tileShadow, pointerEvents: 'auto' }
-                    : { background: c.surface, border: `1px solid ${c.border}`, borderRadius: 8, padding: 8, boxShadow: c.tileShadow }
+                    ? { ...tileBox(zp, c, k, 6, Math.round(6 * k)), pointerEvents: 'auto' }
+                    : tileBox(zp, c, 1, 8, 8)
                 }
               />
             </div>
-            {scaled && z && tabs.length > 0 && <TabBar pages={tabs} current={root} c={c} k={k} t={t} style={{ ...px(z.footer), zIndex: 2 }} />}
+            {scaled && z && tabs.length > 0 && <TabBar pages={tabs} current={root} c={zp.tabs} k={k} t={t} style={{ ...px(z.footer), zIndex: 2 }} />}
             {foot && !(tabs.length > 0 && scaled) && (
               <footer
                 style={
@@ -1802,11 +1867,12 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
                         padding: `0 ${m}px`,
                         display: 'flex',
                         alignItems: 'center',
-                        borderTop: `1px solid ${c.border}`,
+                        borderTop: `1px solid ${zp.line}`,
+                        background: zp.footBg,
                         font: `400 ${10 * k}px/${14 * k}px ${FONT}`,
-                        color: c.muted,
+                        color: zp.footInk,
                       }
-                    : { gridColumn: '1 / -1', gridRow: narrow ? '4' : '3', padding: '10px 24px 16px', font: `400 12px/16px ${FONT}`, color: c.muted }
+                    : { gridColumn: '1 / -1', gridRow: narrow ? '4' : '3', padding: '10px 24px 16px', font: `400 12px/16px ${FONT}`, color: zp.footInk }
                 }
               >
                 {foot}
@@ -1814,7 +1880,7 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
             )}
           </div>
         </div>
-        {!scaled && tabs.length > 0 && <TabBar pages={tabs} current={root} c={c} k={1} t={t} style={{ minHeight: 56, position: 'sticky', bottom: 0, zIndex: 5 }} />}
+        {!scaled && tabs.length > 0 && <TabBar pages={tabs} current={root} c={zp.tabs} k={1} t={t} style={{ minHeight: 56, position: 'sticky', bottom: 0, zIndex: 5 }} />}
       </div>
     </div>
   );
