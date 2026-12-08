@@ -254,6 +254,25 @@ Für Apps mit vielen Seiten (Showcase mit allen Templates). In der Spec: `slicer
 
 ![Showcase-Rahmen: Filter-Panel, Navigation, Slicer und Querfilter](../app/docs/shell-filter.png)
 
+### Zonentöne (`design`, Oberflächen-Stil aus MockupKitchen ab 0.15)
+
+Ohne `design` sieht alles aus wie bisher. Mit `design` (Format in `skill/dwg/references/app-spec.md`) rechnet
+`app/lib/design.mjs` die Töne aller Zonen mit denselben Formeln wie MockupKitchen (`surfaceOf`) und schreibt sie
+fertig in die App-Spec der App:
+
+- **App (`DwgShell`, heller Modus):** Kopfleiste mit Seitenmenü in `navBackground`/`navInk` (auf dunklem Grund aktive
+  Seite weiß getönt), Kopfband in `headerBackground` mit Kante `line`, `shadow` oder `none`, Filterbereich in `panel`
+  mit Schrift `panelInk` und abgeleiteten Slicer-Kästen, Fuß in `footerBackground`/`footerInk`, Tab-Leiste mit Kante
+  in `rule`, Kacheln mit Rahmen, Schatten oder flach und Radius in Basis-px, Seitengrund. Handy: Kopf, Tab-Leiste,
+  Burger.
+- **PBIP:** Bänder als Formen hinter den Kacheln (Kopfband, Filterbereich, Fuß), Kanten als 1-px-Flächen, Schatten am
+  Kopfband, Titel und Fußtext in den Schriftfarben, Slicer-Farben, Kachelcontainer und Seitenhintergrund wie in der App.
+- **Test:** `app/test/design.mjs` baut dieselbe Seite ohne Stil, als „Ruhig grau“ und „Dunkler Kopf“ (dazu Handy) und
+  prüft die berechneten Farben im Browser; Screenshots unter `app/test/out/design/`.
+
+![Zonentöne: Ruhig grau](../app/docs/design-calm.png)
+![Zonentöne: Dunkler Kopf](../app/docs/design-dark.png)
+
 ## MockupKitchen-Bausteine: Raster, Prüfung, Import
 
 Was im Workshop mit MockupKitchen skizziert wird, kommt ohne Nachbau in dwg an. Die gemeinsamen Teile liegen **einmal**

@@ -2,7 +2,7 @@
   "note": "Erzeugt von `dwg mockup build`. Quelle ist das Kitchen-Repo (PowerBI-Kitchen-), nicht von Hand ändern.",
   "kitchen": {
     "branch": "origin/main",
-    "commit": "eb9f8a61179aec4e5387aa86f0739a224aa9e306",
+    "commit": "d2cfa39993e3dc4c216f8c1e19ce181cfd5b4c52",
     "dirty": false
   },
   "files": {
@@ -33,43 +33,43 @@
     },
     "mockup/vendor/skill/scripts/mockup_spec.py": {
       "from": ".claude/skills/mockup-to-powerbi/scripts/mockup_spec.py",
-      "sourceSha256": "011141f5930dcf0e7f1df5f6e81f70b39dcd5190dce837209f08d759720fc6cf",
-      "sha256": "011141f5930dcf0e7f1df5f6e81f70b39dcd5190dce837209f08d759720fc6cf"
+      "sourceSha256": "f4465162cf83e87a1a8197f30a8d549798860cd93bc923cf94fc395f69d9c37e",
+      "sha256": "f4465162cf83e87a1a8197f30a8d549798860cd93bc923cf94fc395f69d9c37e"
     },
     "mockup/vendor/skill/scripts/mockup_to_pbir.py": {
       "from": ".claude/skills/mockup-to-powerbi/scripts/mockup_to_pbir.py",
-      "sourceSha256": "eb4e81e708bb3b274636207b8dcc5b5dddae5d3a2b42bbe2c1145998b38f75a4",
-      "sha256": "eb4e81e708bb3b274636207b8dcc5b5dddae5d3a2b42bbe2c1145998b38f75a4"
+      "sourceSha256": "baf301f72a02185f6496795ffc2bcada3544d43a1b7288e6d36add0e279f4557",
+      "sha256": "baf301f72a02185f6496795ffc2bcada3544d43a1b7288e6d36add0e279f4557"
     },
     "mockup/vendor/skill/references/mockup-spec.schema.json": {
       "from": ".claude/skills/mockup-to-powerbi/references/mockup-spec.schema.json",
-      "sourceSha256": "916396eb47c6938cb49d701e75588a3e7c7ee0e59d2bee633934629a7653510c",
-      "sha256": "916396eb47c6938cb49d701e75588a3e7c7ee0e59d2bee633934629a7653510c"
+      "sourceSha256": "1623cdccd7de9a3242727588b26c40bdc4762e6f06526800f5e91c74e45b9a7b",
+      "sha256": "1623cdccd7de9a3242727588b26c40bdc4762e6f06526800f5e91c74e45b9a7b"
     },
     "mockup/test/contract/pbi-quer-ansichten-wechsel.mockup-spec.json": {
       "from": "tests/mockup/contract.fixtures/pbi-quer-ansichten-wechsel.mockup-spec.json",
-      "sourceSha256": "11ddfb713c9293d6b7f6129c5f86ca56d61eb2922a1e1bb3689d480b01b2fc7b",
-      "sha256": "11ddfb713c9293d6b7f6129c5f86ca56d61eb2922a1e1bb3689d480b01b2fc7b"
+      "sourceSha256": "e69c76d9d7f263c3a55683d91194af352c8152745a3b056da0f91d306f132548",
+      "sha256": "e69c76d9d7f263c3a55683d91194af352c8152745a3b056da0f91d306f132548"
     },
     "mockup/test/contract/pbi-handy.mockup-spec.json": {
       "from": "tests/mockup/contract.fixtures/pbi-handy.mockup-spec.json",
-      "sourceSha256": "2570accfce43ac580bd831f0cd8900d92f4683aa7e5adac6ac931beead72075d",
-      "sha256": "2570accfce43ac580bd831f0cd8900d92f4683aa7e5adac6ac931beead72075d"
+      "sourceSha256": "d9e5f4dfc02ac6bcbde047da61c204f81ea663ef267f483f6de4e2fbec12ab4b",
+      "sha256": "d9e5f4dfc02ac6bcbde047da61c204f81ea663ef267f483f6de4e2fbec12ab4b"
     },
     "mockup/test/contract/app-quer-burger.mockup-spec.json": {
       "from": "tests/mockup/contract.fixtures/app-quer-burger.mockup-spec.json",
-      "sourceSha256": "b4a4a653ec823339b6f6a8f9325169921936a566ee5f9204bcc57ec290445b1f",
-      "sha256": "b4a4a653ec823339b6f6a8f9325169921936a566ee5f9204bcc57ec290445b1f"
+      "sourceSha256": "83ceeb9c200475a59a466c1543681175437322d9cb9b7553fd453f307085fb59",
+      "sha256": "83ceeb9c200475a59a466c1543681175437322d9cb9b7553fd453f307085fb59"
     },
     "mockup/test/contract/app-handy-chips-aus.mockup-spec.json": {
       "from": "tests/mockup/contract.fixtures/app-handy-chips-aus.mockup-spec.json",
-      "sourceSha256": "113993fefc2d346e62848d1c745dba00dfe7fef878cf7dbd7e6c780218c7a755",
-      "sha256": "113993fefc2d346e62848d1c745dba00dfe7fef878cf7dbd7e6c780218c7a755"
+      "sourceSha256": "dbf4a9f84cfba896cef2275cc58ee939f3c5c8c91a37c134faa27a60ca52e145",
+      "sha256": "dbf4a9f84cfba896cef2275cc58ee939f3c5c8c91a37c134faa27a60ca52e145"
     },
     "mockup/test/contract/pbi-raster-frei-en.mockup-spec.json": {
       "from": "tests/mockup/contract.fixtures/pbi-raster-frei-en.mockup-spec.json",
-      "sourceSha256": "b5f7a4de65fe024aba0b7dc026d2f6b5085985f88397c7076a3952c7bd934298",
-      "sha256": "b5f7a4de65fe024aba0b7dc026d2f6b5085985f88397c7076a3952c7bd934298"
+      "sourceSha256": "565e838d1eb42e951a901f4d7c7281294d7887a8e08bccaf7085bfc5e6da621c",
+      "sha256": "565e838d1eb42e951a901f4d7c7281294d7887a8e08bccaf7085bfc5e6da621c"
     }
   }
 }

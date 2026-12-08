@@ -20,6 +20,7 @@ import { PAGES_DAX, visibleFiltersOf, writeFabscanConfig } from "./fabscan.mjs";
 import { isNotationSpec, notationProblems } from "../../notation/lib/source.mjs";
 import { applyNotation } from "../../notation/lib/apply.mjs";
 import { loadCatalog } from "../../templates/lib/catalog.mjs";
+import { designProblems, resolveDesign } from "./design.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DIST = path.resolve(HERE, "../../visuals/dist");
@@ -221,6 +222,7 @@ export function specProblems(spec) {
     if (spec.crossFilter != null && typeof spec.crossFilter !== "boolean") { problems.push("crossFilter muss true oder false sein."); }
     if (spec.chipRow != null && spec.chipRow !== false) { problems.push("chipRow kennt nur false (Chip-Zeile der gespeicherten Filter ausblenden); ohne Angabe ist sie sichtbar."); }
     problems.push(...savedFilterProblems(spec.savedFilters));
+    problems.push(...designProblems(spec.design));
     if (spec.lang != null && !LANGS.includes(spec.lang)) { problems.push(`lang „${spec.lang}“ gibt es nicht (${LANGS.join(", ")}).`); }
     if (spec.locale != null && (typeof spec.locale !== "string" || !LOCALE_RX.test(spec.locale))) {
         problems.push(`locale „${spec.locale}“ ist kein Gebietsschema wie de-DE oder en-US.`);
@@ -546,6 +548,8 @@ export async function generateAppPages({ appDir, spec, connector, model: modelDi
         ...(gridBase(spec) ? { gridBase: gridBase(spec) } : {}), ...(navigationOf(spec) !== "menu" ? { navigation: navigationOf(spec) } : {}),
         ...((spec.savedFilters ?? []).length ? { savedFilters: spec.savedFilters, ...(spec.chipRow === false ? { chipRow: false } : {}) } : {}),
         ...(spec.crossFilter === false ? { crossFilter: false } : {}), slicers,
+        // Zonentöne (MockupKitchen ab 0.15): fertig aufgelöst, die Shell rechnet nichts nach
+        ...(spec.design ? { design: resolveDesign(spec.design) } : {}),
     };
     if (model) {
         for (const v of spec.savedFilters ?? []) {
