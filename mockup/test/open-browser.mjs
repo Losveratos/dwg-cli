@@ -44,10 +44,10 @@ const check = (name, ok, detail = "") => { n++; if (ok) { console.log(`  ok  ${n
     const ok = ["/", "/mockup-kitchen.html", "/assets/mockup/app.js", "/assets/fonts/geist/geist.css", "/datenschutz.html"].every(p => servable(p));
     const no = ["/.git/config", "/assets/../.git/config", "/assets/.env", "/README.md", "/scripts/x.js", "/assets/%2e%2e/x", "/assets", "/assets\\..\\x"].every(p => !servable(p));
     const schema = readJson(SCHEMA_FILE);
-    const fit = fitToSchema({ meta: { tool: "x", "x-neu": 1 }, pages: [{ id: "p", visuals: [{ id: "mk_a", typography: { scale: 1.1, auto: true, "x-k": 1 } }] }], zukunft: 1 }, schema);
+    const fit = fitToSchema({ meta: { tool: "x", "x-neu": 1 }, pages: [{ id: "p", visuals: [{ id: "mk_a", typography: { scale: 1.1, kuenftig: true, "x-k": 1 } }] }], zukunft: 1 }, schema);
     const ft = fit.spec.pages[0].visuals[0].typography;
-    check("Schema-Anpassung: unbekannte Felder weg (mit Pfad), bekannte und x- bleiben", ft.scale === 1.1 && ft["x-k"] === 1 && !("auto" in ft) && !("zukunft" in fit.spec)
-        && fit.spec.meta["x-neu"] === 1 && fit.dropped.get("pages[].visuals[].typography.auto") === 1 && fit.dropped.has("zukunft"), JSON.stringify([...fit.dropped]));
+    check("Schema-Anpassung: unbekannte Felder weg (mit Pfad), bekannte und x- bleiben", ft.scale === 1.1 && ft["x-k"] === 1 && !("kuenftig" in ft) && !("zukunft" in fit.spec)
+        && fit.spec.meta["x-neu"] === 1 && fit.dropped.get("pages[].visuals[].typography.kuenftig") === 1 && fit.dropped.has("zukunft"), JSON.stringify([...fit.dropped]));
     check("Pfadfilter: Seite, Rechtsseiten und assets/, keine Punktdateien, nichts sonst", ok && no);
 }
 
