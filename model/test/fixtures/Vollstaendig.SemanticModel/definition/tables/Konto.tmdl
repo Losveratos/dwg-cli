@@ -1,0 +1,109 @@
+table Konto
+	lineageTag: 776ec6ca-593b-4f15-bc83-6ae8ca980aad
+
+	column KontoID
+		dataType: string
+		lineageTag: 5928b205-9769-4161-b294-581b3611fef4
+		summarizeBy: none
+		sourceColumn: KontoID
+
+	column ParentID
+		dataType: string
+		lineageTag: 3314ae38-a0ef-4c5b-9dff-a9ad7b8009b8
+		summarizeBy: none
+		sourceColumn: ParentID
+
+	column Konto
+		dataType: string
+		lineageTag: a723529a-fbb9-4e4b-8572-72868be1f6d9
+		summarizeBy: none
+		sourceColumn: Konto
+
+	column L1
+		dataType: string
+		lineageTag: 9818a3df-26c4-47ef-b84c-9ad539738bc4
+		summarizeBy: none
+		sourceColumn: L1
+		sortByColumn: 'L1 Sort'
+
+	column L2
+		dataType: string
+		lineageTag: 18f17356-94ba-40eb-881d-03f849837739
+		summarizeBy: none
+		sourceColumn: L2
+		sortByColumn: 'L2 Sort'
+
+	column 'L1 Sort'
+		dataType: int64
+		isHidden
+		lineageTag: 2a3515bb-c520-48fb-a63b-fb35aff6e1d4
+		summarizeBy: none
+		sourceColumn: L1 Sort
+
+	column 'L2 Sort'
+		dataType: int64
+		isHidden
+		lineageTag: 6eaf3fa7-5e50-45ea-bbef-e1d315525a98
+		summarizeBy: none
+		sourceColumn: L2 Sort
+
+	column SortOrder
+		dataType: int64
+		lineageTag: 9a3a722e-942c-4da5-8149-217a523f4237
+		summarizeBy: none
+		sourceColumn: SortOrder
+
+	column RowType
+		dataType: string
+		lineageTag: 82ba9e86-a496-4f79-9a9d-8e20a2b582f1
+		summarizeBy: none
+		sourceColumn: RowType
+
+	column FormulaDef
+		dataType: string
+		lineageTag: 3cdf3314-b1ad-4d69-a7f5-f1c0b5a9005a
+		summarizeBy: none
+		sourceColumn: FormulaDef
+
+	column SignConvention
+		dataType: int64
+		lineageTag: 431b7358-46bc-41ca-b33f-a68909e70982
+		summarizeBy: none
+		sourceColumn: SignConvention
+
+	column DisplayInvert
+		dataType: string
+		lineageTag: 9c3cca36-7710-4c58-827f-5810fff62321
+		summarizeBy: none
+		sourceColumn: DisplayInvert
+
+	column VarianceInvert
+		dataType: string
+		lineageTag: e22eb4f3-b28f-4ab6-a9f3-f3d665d6bea0
+		summarizeBy: none
+		sourceColumn: VarianceInvert
+
+	column Kommentar
+		dataType: string
+		lineageTag: 5307e958-7b15-47af-b625-0acbcfe510e0
+		summarizeBy: none
+		sourceColumn: Kommentar
+
+	partition Konto = m
+		source =
+				let
+				    Quelle = #table(
+				        type table [KontoID = text, ParentID = text, Konto = text, L1 = text, L2 = text, #"L1 Sort" = Int64.Type, #"L2 Sort" = Int64.Type, SortOrder = Int64.Type, RowType = text, FormulaDef = text, SignConvention = Int64.Type, DisplayInvert = text, VarianceInvert = text, Kommentar = text],
+				        {
+				            {"N-UMS", null, "Umsatz", null, null, null, null, 10, "Subtotal", null, 1, "false", "false", null},
+				            {"4000", "N-UMS", "Erlöse Produkte", "Umsatz", "Erlöse Produkte", 11, 11, 11, "Account", null, 1, "false", "false", null},
+				            {"4100", "N-UMS", "Erlösminderungen", "Umsatz", "Erlösminderungen", 11, 12, 12, "Account", null, -1, "false", "false", "Boni und Rabatte"},
+				            {"N-KOST", null, "Kosten", null, null, null, null, 20, "Subtotal", null, -1, "false", "false", null},
+				            {"5000", "N-KOST", "Material", "Kosten", "Material", 21, 21, 21, "Account", null, -1, "false", "false", null},
+				            {"5100", "N-KOST", "Personal", "Kosten", "Personal", 21, 22, 22, "Account", null, -1, "false", "false", null},
+				            {"F-DB", null, "Deckungsbeitrag", "Deckungsbeitrag", null, 30, null, 30, "Formula", "[Umsatz] + [Kosten]", 1, "false", "false", null},
+				            {"K-DB", null, "DB-Marge %", "DB-Marge %", null, 31, null, 31, "KPI", "[Deckungsbeitrag] / [Umsatz]", 1, "false", "false", null}
+				        })
+				in
+				    Quelle
+

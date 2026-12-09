@@ -5,7 +5,7 @@
 // skalierende Kommas im Formatstring gebundener Measures (`#,##0.0,`, die Visuals zeigen sie falsch).
 // Alle Meldungen sind Befunde wie bei dwg lint und den Notationsregeln (docs/notation.md, 3.1):
 // { level, code, page, tile, text, hint, patch, rule } mit den Codes SPEC, FIELD, VALUE_TYPE, DAX_MEASURE, TIME_FILTER, FONT,
-// FORMAT, IMAGE und PLACEHOLDER. VALUE_TYPE (mit Modell): Filter-, Slicer- und Vorgabewerte passen nicht zum Datentyp der Spalte, dieselbe
+// FORMAT, IMAGE, PLACEHOLDER und DRILL_* (Drill-through, app/lib/drill.mjs). VALUE_TYPE (mit Modell): Filter-, Slicer- und Vorgabewerte passen nicht zum Datentyp der Spalte, dieselbe
 // Prüfung (checkValues) wie in dwg app page und dwg pbip pages. DAX_MEASURE (Hinweis): freier DAX-Ausdruck als Kennzahl,
 // die App rechnet ihn, dwg pbip pages lehnt ihn ab. IMAGE: Bilddatei einer Kachel image fehlt (Fehler), ist groß oder
 // fehlt als src (Warnung). PLACEHOLDER (Hinweis): Kachel placeholder, eine Art aus MockupKitchen, die dwg nicht baut.
@@ -17,6 +17,7 @@ import { readModel, resolveField, parseRef } from "../../pbip/lib/tmdl.mjs";
 import { specProblems, filterProblems, fieldProblems, checkValues, isDaxMeasure, rolesOf, readImage, staticFieldProblems, IMAGE_WARN_BYTES } from "./app.mjs";
 import { isStaticVisual, tableQuery } from "./native.mjs";
 import { foreignFonts } from "./fonts.mjs";
+import { drillFindings } from "./drill.mjs";
 import { scalingCommaWarning } from "../../templates/lib/formats.mjs";
 
 const DIST = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../visuals/dist");
@@ -205,7 +206,9 @@ export async function checkSpecFile(spec, { modelDir, model: given, specDir = nu
             }
         }
     }
-    return { pages: pages.length, tiles, findings: [...findings, ...timeFilterFindings(spec, model)] };
+    // Drill-through: Felder der Zielseite in der Kachel und in der Auswahl des Visuals (Aufbaufehler meldet schon SPEC)
+    const drill = drillFindings(spec, finding, model);
+    return { pages: pages.length, tiles, findings: [...findings, ...drill, ...timeFilterFindings(spec, model)] };
 }
 
 /** Formatstrings der gebundenen Measures im Modell mit skalierenden Kommas (`#,##0.0,`): das Visual zeigt sie falsch */

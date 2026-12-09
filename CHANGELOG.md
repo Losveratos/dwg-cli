@@ -18,6 +18,78 @@
   - Tests: `app/test/kacheln.mjs` (browser, 15 checks), PBIR structure and schema in `pbip/test/unit.mjs`, round trip in
     `mockup/test/export.mjs`. Not yet checked in Power BI Desktop: two CustomTheme items side by side, `altText` on
     the image visual.
+- **`dwg deploy`: the last step of the round trip in one command (09.12.2026).** New command
+  `dwg deploy --spec <spec> --workspace <ws> [--model <model in the workspace>] [--app <Rayfin app>] [--pbip <project |
+  X.Report>] [--plan | --yes]` (`deploy/lib/deploy.mjs`). It replaces `app page`, `rayfin up`, `pbip pages`,
+  `fab import`, rebind and refresh.
+  - Default is the plan: pages, connector and its target, target items (app item as rayfin would name it, from
+    `rayfin/.deployments.json` or the project id; `<ws>.Workspace/<report>.Report`), rebind, refresh, the result of
+    `dwg check` and every command. It only reads, also nothing local. Problems stop it before anything runs: connector
+    missing or of the wrong type, no connector target, `&` in the app item name, `--item-name` other than the item
+    rayfin recorded for the workspace, no report, report without `--model`, errors in `dwg check`.
+  - `--yes`: `dwg check` (stops on errors), IDs with `fab get … -q id`, the connector must point to the model,
+    `dwg app page`, `rayfin up --workspace-id <id> --yes --json` (Rayfin CLI from the app's `node_modules`, no npx or
+    shell), `dwg pbip pages`, `dwg validate`, `te validate --errors-only`, `pbir validate`, `fab import` of a
+    temporary copy with `byConnection semanticmodelid=<id>` (absolute path, the local report stays `byPath`, `.pbi`
+    left out), `Rebind` through `fab api -A powerbi` (body written ASCII-safe), with `--refresh` a model refresh.
+    Ends with IDs and links (app URL, portal, report, model). A failing step stops the run with the full output of the
+    command, not only its last line. `--no-app`, `--no-pbip`, `--no-validate`, `--connector`, `--item-name`,
+    `--report`, `--local-model`, `--json`. Exit 0, 1 (problems or failed step), 2 (call errors).
+  - `dwg mcp`: new tool `dwg_deploy`. Without `confirm` it returns the plan; `confirm: true` runs only with exactly
+    the arguments of a clean plan before, one run per plan.
+  - Tests: `deploy/test/deploy.mjs` (50 checks, in `npm test`): plan output and that it changes nothing, problems,
+    the chain with stand-ins for `fab`, `te`, `pbir` and `rayfin` (`deploy/test/fake-runner.mjs`, `DWG_DEPLOY_RUNNER`
+    for tests only) while the dwg steps run for real on copies, aborts (check, import with full message, rayfin,
+    connector on another model), switches, CLI and the MCP tool. No Fabric access in tests.
+- **`dwg model check` and `dwg model scaffold`: get the semantic model ready for P&L (09.12.2026).** New folder
+  `model/` with its own TMDL reader (follows the tab indentation: tables, columns, measures, calculation groups,
+  partitions, relationships, storage mode).
+  - `model check --model <X.SemanticModel> [--spec <spec>] [--json] [--strict]`: traffic light, plain text and fix per
+    point: date table (marked, month name sorted, period, actual flag or last actual date), scenario measures per KPI
+    (AC, PY, PL, FC, „bis Ist“, PL FY, FC FY, ΔPY, ΔPL, in a table: have, scaffold can add, missing base), sort
+    columns, P&L account dimension (L1..Ln, ID, SortOrder, RowType, FormulaDef, SignConvention, DisplayInvert,
+    VarianceInvert), KPI dimension or calculation group for cards, the 47 templates with their required fields, and
+    with `--spec` per tile which fields are missing. Exit 0 without red, 1 otherwise, 2 on call or read errors.
+  - `model scaffold --model … [--plan | --apply] [--accounts <csv>] [--measure …] [--kpi …|--no-kpi] [--deltas]`:
+    plan by default, `--apply` writes with `te script` and runs `te validate --errors-only`. Scenarios by swapping the
+    scenario in the AC expression, PY else by time intelligence, PL and FC never invented; „bis Ist“, full year, sort
+    columns, date table marked (or created with `CALENDARAUTO`), calculation group `Kennzahl` for ChartKitchen cards,
+    account table from a CSV chart of accounts (levels from ParentID, sort per level, M `#table` partition). Direct
+    Lake: no calculated objects, the chart of accounts is written as CSV for `fab table load`.
+  - Fixtures `model/test/fixtures/` (Unvollstaendig, Vollstaendig, kontenplan.csv, spec.json), tests
+    `model/test/unit.mjs` (24 checks, in `npm test`) and `model/test/apply.mjs` (needs te, skipped without).
+    `templates/lib/suggest.mjs` exports `COLUMN_RULES` and `LEVEL_RX`.
+- **Drill-through in App, Power BI and MockupKitchen (09.12.2026).** New spec fields `pages[].drillthrough
+  { fields, keepFilters? }` (target) and `tiles[].link { page }` (source), shared logic in `app/lib/drill.mjs`.
+  - App (`DwgPage`, `DwgShell`): right click on a data point opens a menu „Drill-through: <page>“ (from the visual's
+    `showContextMenu`), after a click a button next to the selection chip. The target page gets the values as TREATAS
+    in every tile, a chip „Feld: Wert“ and „‹ Zurück“ in the header; it has no tab and is not in the menu. Slicers
+    stay unless `keepFilters: false`.
+  - Power BI (`pbip pages`): hidden drill-through page (`pageBinding` type Drillthrough, drill filters,
+    `HiddenInViewMode`, `keepFilters: false` sets `acceptsFilterContext: None`) with a back button in the header; one
+    warning on what the visuals offer in the context menu.
+  - `dwg check`: structure errors, `DRILL_FIELD`, `DRILL_SELECTION`, `DRILL_NO_SOURCE`, fields against the model.
+  - MockupKitchen: `mockup import` takes drill-through links (`links[]`, else `visual.link`) instead of a hint, with
+    `--base` fields and `keepFilters` stay; navigation links remain a hint. `mockup export` writes `visual.link`,
+    `links[]`, `interaction.drillThrough` and page role drill.
+  - Tests: `app/test/drill.mjs` (13: spec, check, app output, round trip, PBIR) and `app/test/drill-e2e.mjs`
+    (browser, 18 checks: menu, jump, query, chip, back, P&L, direct call).
+- **Round trip app spec ↔ MockupKitchen without losses (09.12.2026).** Found with a management cockpit in `mockup open`
+  and `mockup pull`; synthetic copy as fixture `mockup/test/rundweg/cockpit.app.json`, new test `mockup/test/rundweg.mjs`.
+  - `mockup export` writes the kinds MockupKitchen draws on its own since 0.11: stacked area (`areastack`), indexed
+    series lines (`lineidx`), cumulative line (`cumline`, with `cumulativeKind`), Marimekko, scatter time path
+    (`scatpath`, with play and arrow); small multiples for scatter and bubble share. Before, they arrived as plain
+    columns, lines or bars, and series or multiples were reported as lost. `catbridge` stays `wfint` as the converter
+    maps it.
+  - `import --base`: when roles of a tile are changed in MockupKitchen and its kind stays, roles without a place there
+    (card per category, P&L account roles, forecast in stacks and index lines, series in scatter, multiples in the time
+    path) are kept from the base spec, with a hint. Before, they were dropped.
+  - No more false hint „weder eine `fcFlag`-Spalte … noch eine `forecast`-Kennzahl“ when a forecast measure is bound
+    (the converter only checks `fcFlag`); a scenario with FC and no forecast still reports it.
+  - `MK_VERSION` 0.15.1 (work file version 2 and specVersion 4 unchanged since 0.14).
+
+- **Visuals (09.12.2026):** adapter, `.pbiviz` and example reports on ChartKitchen 1.62.0.0 (from 1.61.0.0) and P&L
+  1.12.0.0 (from 1.11.0.0), with `dwg visuals update` from Kitchen main 0f1c3886.
 
 - **`dwg mcp` and `dwg mockup open` share one session (08.12.2026).** The live state now lives only in `createLive()`
   (`mockup/lib/open.mjs`, no HTTP, `request()` answers the `/__dwg/` API) and `serveLive()` (HTTP, session file).

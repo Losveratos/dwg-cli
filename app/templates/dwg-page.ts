@@ -63,6 +63,8 @@ export interface DwgTileSpec {
   switchIndex?: number;
   /** weitere Fassungen derselben Kachel am selben Platz (eigene Abfrage beim Wechsel) */
   alternatives?: DwgTileAlternative[];
+  /** Drill-through: Rechtsklick auf einen Datenpunkt öffnet diese Seite (pageId), gefiltert auf ihre drillthrough-Felder */
+  link?: { page: string };
 }
 
 /** Kachel mit Custom Visual (ChartKitchen, P&L): geht an DwgVisual */
@@ -108,6 +110,11 @@ export interface DwgPageSpec {
   viewLabel?: string;
   /** false: nicht in der Tab-Leiste, nur im Menü */
   tab?: boolean;
+  /**
+   * Drill-through-Seite: erreichbar über `link` einer Kachel, gefiltert auf die Werte dieser Spalten (`'Tabelle'[Spalte]`),
+   * nicht in Menü und Tab-Leiste. keepFilters false: Slicer der App gelten dort nicht (Standard: sie gelten).
+   */
+  drillthrough?: { fields: string[]; keepFilters?: false };
   background?: string;
   filters?: DaxFilter[];
   /**
@@ -769,9 +776,53 @@ export function viewsOf(pages: DwgPageSpec[], page: DwgPageSpec): DwgPageSpec[] 
   return all.length > 1 ? all : [];
 }
 
-/** Seiten der Navigation: Ansichten nur mit ihrer Hauptseite */
+/** Seiten der Navigation: Ansichten nur mit ihrer Hauptseite, ohne Drill-through-Seiten */
 export function navPages(pages: DwgPageSpec[]): DwgPageSpec[] {
-  return pages.filter((p) => viewRoot(pages, p) === p);
+  return pages.filter((p) => viewRoot(pages, p) === p && !p.drillthrough);
+}
+
+/** Drill-through: Zielseite einer Kachel (über `link`), sonst null */
+export function drillTarget(pages: DwgPageSpec[], tile: DwgTileSpec): DwgPageSpec | null {
+  const id = tile.link?.page;
+  return (id && pages.find((p) => pageId(p) === id && p.drillthrough)) || null;
+}
+
+/**
+ * Filter für die Zielseite aus der Auswahl eines Datenpunkts (Kontextmenü): je Drill-Feld die Werte der Schlüssel; null,
+ * wenn für ein Feld kein Wert dabei ist (Summe, Leerfläche, Feld nicht in der Auswahl des Visuals).
+ */
+export function drillFilters(keys: SelectionKey[], fields: string[]): DaxFilter[] | null {
+  if (!keys.length || !fields.length) return null;
+  const out: DaxFilter[] = [];
+  for (const field of fields) {
+    const want = normColumn(field);
+    const values: DaxValue[] = [];
+    for (const key of keys) {
+      for (const [name, value] of Object.entries(key)) {
+        if (normColumn(name) !== want) continue;
+        if (!values.some((v) => valueKey(v) === valueKey(value as DaxValue))) values.push(value as DaxValue);
+      }
+    }
+    if (!values.length) return null;
+    out.push({ column: want, values });
+  }
+  return out;
+}
+
+/** Text des Drill-Chips: „Country: Germany“, mehrere Felder mit „ · “, je Feld bis zu drei Werte */
+export function drillLabel(filters: DaxFilter[], lang: DwgLang = 'de', locale?: string): string {
+  return filters
+    .map((f) => {
+      const parts = splitColumn(normColumn(f.column));
+      const values = f.values.map((v) => formatSlicerValue(v, lang, locale));
+      return `${parts ? parts[1] : f.column}: ${values.slice(0, 3).join(', ')}${values.length > 3 ? ` +${values.length - 3}` : ''}`;
+    })
+    .join(' · ');
+}
+
+/** Spaltennamen (ohne Tabelle) der Drill-Felder, für Hinweise */
+export function drillFieldNames(fields: string[]): string {
+  return fields.map((f) => splitColumn(normColumn(f))?.[1] ?? f).join(', ');
 }
 
 /** Seiten der Tab-Leiste: Navigationsseiten ohne tab: false, höchstens TAB_MAX */
@@ -1012,6 +1063,12 @@ const UI = {
     dataMissing: 'Daten fehlen',
     retry: 'Erneut versuchen',
     clearFilter: 'Filter aufheben',
+    drillTo: (page: string) => `Drill-through: ${page}`,
+    drillMissing: (fields: string) => `Kein Wert für ${fields} an dieser Stelle`,
+    drillBack: 'Zurück',
+    drillBackTo: (page: string) => `Zurück zu ${page}`,
+    drillChipTitle: 'Filter aus dem Drill-through, gilt nur auf dieser Seite',
+    drillMenu: 'Kontextmenü',
     /**
      * Leerzustand der Kachel (null Zeilen): ein Wortlaut für App, ChartKitchen und P&L, Vorschlag aus dem UX-Review
      * vom 03.12.2026 (Paket 1), noch nicht bestätigt
@@ -1086,6 +1143,12 @@ const UI = {
     dataMissing: 'data missing',
     retry: 'Try again',
     clearFilter: 'Clear filter',
+    drillTo: (page: string) => `Drill through: ${page}`,
+    drillMissing: (fields: string) => `No value for ${fields} here`,
+    drillBack: 'Back',
+    drillBackTo: (page: string) => `Back to ${page}`,
+    drillChipTitle: 'Filter from the drill-through, applies to this page only',
+    drillMenu: 'Context menu',
     noData: 'No data for the current selection',
     resetFilters: 'Reset filters',
     options: 'Options',

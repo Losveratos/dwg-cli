@@ -195,7 +195,7 @@ export function visualContainer({ name, rect, z, tabOrder, visualType, state, ob
     return visual;
 }
 
-export function pageJson({ name, displayName, width, height, background, filters }) {
+export function pageJson({ name, displayName, width, height, background, filters, pageBinding, visibility }) {
     const page = {
         $schema: SCHEMA.page,
         name,
@@ -205,10 +205,57 @@ export function pageJson({ name, displayName, width, height, background, filters
         width,
     };
     if (filters?.length) { page.filterConfig = { filters }; }
+    if (pageBinding) { page.pageBinding = pageBinding; }
+    if (visibility) { page.visibility = visibility; }
     if (background) {
         page.objects = { background: [{ properties: { color: { solid: { color: lit(background) } }, transparency: lit(0) } }] };
     }
     return page;
+}
+
+/**
+ * Drill-through-Seite (wie Desktop sie schreibt): je Feld ein Seitenfilter ohne Bedingung (howCreated Drillthrough) und ein
+ * Parameter in pageBinding, der auf ihn zeigt. Power BI bietet die Seite dann im Kontextmenü jedes Visuals an, dessen
+ * Datenpunkt das Feld trägt, und setzt den Filter beim Sprung. acceptsFilterContext None: „Alle Filter beibehalten“ aus.
+ */
+export function drillthroughPage(cols, { keepFilters = true } = {}) {
+    const filters = cols.map(col => ({ name: newName(), field: fieldExpr(col), type: "Categorical", howCreated: "Drillthrough" }));
+    const pageBinding = {
+        name: newName(),
+        type: "Drillthrough",
+        parameters: filters.map(f => ({ name: newName(), boundFilter: f.name, fieldExpr: f.field })),
+        ...(keepFilters ? {} : { acceptsFilterContext: "None" }),
+    };
+    return { filters, pageBinding };
+}
+
+/** Zurück-Knopf (Aktion Back, Symbol „back“ und Text), wie „Einfügen › Schaltflächen › Zurück“ in Desktop */
+export function backButton({ name, rect, z, tabOrder, label, colors = {} }) {
+    const [x, y, width, height] = rect;
+    const dflt = { id: "default" };
+    return {
+        $schema: SCHEMA.visual,
+        name,
+        position: { x, y, z, width, height, tabOrder },
+        visual: {
+            visualType: "actionButton",
+            objects: {
+                icon: [{ properties: { show: lit(true), shapeType: lit("back"), lineColor: solid(colors.ink ?? "#1F2328") }, selector: dflt }],
+                text: [{ properties: { show: lit(true) } }, { properties: { text: lit(label), fontColor: solid(colors.ink ?? "#1F2328") }, selector: dflt }],
+                fill: [{ properties: { show: lit(true), fillColor: solid(colors.bg ?? "#FFFFFF"), transparency: lit(0) }, selector: dflt }],
+                outline: [{ properties: { show: lit(true), lineColor: solid(colors.line ?? "#D9D6CC") }, selector: dflt }],
+            },
+            visualContainerObjects: {
+                visualLink: [{ properties: { show: lit(true), type: lit("Back") } }],
+                title: [{ properties: { show: lit(false) } }],
+                background: [{ properties: { show: lit(false) } }],
+                border: [{ properties: { show: lit(false) } }],
+                dropShadow: [{ properties: { show: lit(false) } }],
+            },
+            drillFilterOtherVisuals: true,
+        },
+        howCreated: "InsertVisualButton",
+    };
 }
 
 /** Filter „ist nicht leer“ auf eine Spalte (wie „(Leer)“ im Filterbereich abwählen) */

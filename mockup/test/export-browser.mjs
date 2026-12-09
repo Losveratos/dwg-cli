@@ -33,9 +33,9 @@ try { ({ chromium } = await import("playwright")); } catch { skip("Playwright fe
 const kitchenVersion = /MK_VERSION\s*=\s*'([\d.]+)'/.exec(fs.readFileSync(path.join(KITCHEN, "assets", "mockup", "app.js"), "utf8"))?.[1];
 
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "dwg-mk-export-browser-"));
-// Specs: Querformat mit vielen Seiten, Notation, Handy mit Tab-Leiste, Ansichten und Visual-Wechsel, freie Kacheln (Englisch)
+// Specs: Querformat mit vielen Seiten, Notation, Handy mit Tab-Leiste, Ansichten und Visual-Wechsel, freie Kacheln (Englisch), Rundweg-Cockpit (Arten mit festen Optionen)
 const SPECS = process.env.DWG_ONLY ? [path.resolve(process.env.DWG_ONLY)] : [path.join(ROOT, "specs", "showcase.json"), path.join(ROOT, "specs", "notation.json"), path.join(ROOT, "specs", "budapest-demo.json"),
-    path.join(ROOT, "app", "test", "rahmen-spec.json")];
+    path.join(ROOT, "app", "test", "rahmen-spec.json"), path.join(HERE, "rundweg", "cockpit.app.json")];
 for (const g of process.env.DWG_ONLY ? [] : ["pbi-handy", "pbi-quer-ansichten-wechsel", "pbi-raster-frei-en", "app-quer-burger"]) {
     const out = path.join(TMP, `${g}.app.json`);
     importMockup({ input: path.join(HERE, "contract", `${g}.mockup-spec.json`), output: out });

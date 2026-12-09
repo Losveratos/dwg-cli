@@ -1,0 +1,9 @@
+model Model
+	culture: de-DE
+	defaultPowerBIDataSourceVersion: powerBI_V3
+	sourceQueryCulture: de-DE
+
+ref table Fakten
+ref table Kalender
+ref table Sparte
+

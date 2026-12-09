@@ -8,7 +8,7 @@ description: >
   „App-Spec“, „bau mir eine Fabric-App-Seite mit ChartKitchen/P&L“, „dieselbe Seite als Power-BI-Bericht“,
   „Seite aus Template C03/T04B“, „Spec in die App schreiben“, „PBIP aus der Spec“, „ChartKitchen in der Fabric App“,
   „MockupKitchen-Export als App“, „Spec in MockupKitchen öffnen“, „Fabric App fürs Handy“, „Tab-Leiste“, „Burger-Menü“, „gespeicherte Filter“,
-  „neues Visual-Release in die Apps/Berichte bringen“.
+  „neues Visual-Release in die Apps/Berichte bringen“, „deployen“, „in den Workspace bringen“, „dwg deploy“.
 ---
 
 # dwg · eine Definition für Fabric App und Power BI
@@ -29,6 +29,7 @@ zu öffnen oder das Repo zu klonen. Ohne Repo kannst du Specs entwerfen und erkl
 | App-Generator | `app/` | `dwg app page` schreibt Adapter, `DwgPage`/`DwgShell` und die Seiten in eine Rayfin-App |
 | PBIP-Generator | `pbip/` | `dwg pbip new` · `register` · `pages`, `dwg validate` gegen die offiziellen PBIR-Schemas |
 | MockupKitchen-Bausteine | `mockup/`, `layout/` | `dwg lint --spec` (Pixelraster, Barrierefreiheit), `dwg mockup import` (mockup-spec.json oder Export-ZIP aus MockupKitchen, specVersion 3 und 4 → App-Spec, auch Handy-Format), `dwg mockup export` (App-Spec → MockupKitchen-Stand, zurück mit `import --base`), `dwg mockup open` (Rundlauf im Browser ohne Dateien von Hand), `dwg mcp` (MCP-Server: MockupKitchen im Chat mit dem Agenten, Ablauf I), `dwg mockup build` (aus dem Kitchen-Repo holen; nicht von Hand ändern, `--check` läuft in der CI) |
+| Modell | `model/` | `dwg model check` (Reifeprüfung des Semantikmodells für P&L und ChartKitchen, Ampel und Fix je Punkt), `dwg model scaffold` (Fehlendes anlegen über `te`, Ablauf J) |
 | Beispiele | `specs/`, `examples/` | `spike.json`, `guv.json`, `showcase.json` (jedes Template eine Seite) mit Modellen und Berichten |
 
 ## Voraussetzungen
@@ -40,9 +41,35 @@ zu öffnen oder das Repo zu klonen. Ohne Repo kannst du Specs entwerfen und erkl
   diesem Repo oder `DWG_KITCHEN=<pfad>`. Sonst reicht das committete `visuals/dist`.
 - `dwg mockup import` braucht Python 3. Browser-Tests brauchen Playwright mit Chromium.
 
+## Ablauf J · Modell prüfen und vorbereiten (`dwg model`)
+
+Vor der ersten Kachel, und immer wenn ein Modell neu ist oder Felder fehlen. Gute P&L- und ChartKitchen-Seiten
+brauchen AC, PY, PL und FC je Kennzahl, eine Datumstabelle mit Ist-Grenze und eine Kontendimension.
+
+1. **Prüfen:** `node dwg.mjs model check --model <X>.SemanticModel [--spec <spec>]`. Ampel je Punkt mit Klartext und
+   Fix: Datumstabelle (markiert, Monatsname mit Sortierspalte, Periode, Ist-Flag oder letzter Ist-Tag),
+   Szenario-Measures je Kennzahl (Tabelle mit ✓ vorhanden, + legt scaffold an, · fehlt Basis), Sortierspalten,
+   Kontendimension (L1..Ln, KontoID, SortOrder, RowType, FormulaDef, SignConvention, DisplayInvert, VarianceInvert),
+   Kennzahl-Dimension für KPI-Karten, Templates mit Pflichtfeldern. Mit `--spec`: je Kachel, welche Felder fehlen.
+   Exit 0 ohne Rot (`--strict`: auch ohne Gelb), 1 sonst, 2 bei Aufruf- oder Lesefehlern; `--json` für Daten.
+2. **Plan ansehen:** `node dwg.mjs model scaffold --model <X>.SemanticModel [--accounts <kontenplan.csv>] [--deltas]`
+   zeigt, was dwg anlegen würde, und schreibt nichts. PY per Szenario-Tausch im AC-Ausdruck, sonst per
+   `SAMEPERIODLASTYEAR`; PL und FC nur per Tausch (ohne Plan- oder Forecastdaten kein Measure, das steht unter
+   „nicht angelegt“). Dazu „bis Ist“, Gesamtjahr (FY), Sortierspalten, Datumstabelle markieren, Calculation Group
+   `Kennzahl` für Karten, Kontentabelle aus dem Kontenplan (Spalten wie KontoID, ParentID oder L1..Ln, Konto, RowType,
+   FormulaDef, SignConvention; Fehlendes mit Vorgabe und Hinweis). Auswahl: `--measure <Stamm>`, `--kpi <Stamm,…>`,
+   `--no-kpi`, `--account-key "'Fakten'[KontoID]"`.
+3. **Dem Nutzer den Plan zeigen**, Vorgaben nennen (Vorzeichen, Invertierung, Precedence) und erst dann
+   `--apply`. Das schreibt über `te script` (rund eine Minute je Phase) und prüft mit `te validate --errors-only`.
+   Power BI Desktop vorher schließen oder das Banner „Apply external changes“ nutzen (siehe CLAUDE.md).
+4. **Direct Lake:** keine berechneten Spalten oder Tabellen. dwg schreibt den Kontenplan als CSV neben das Modell
+   und nennt den Weg (`fab table load`, Tabelle im Modell, Beziehung). Measures legt es trotzdem an.
+5. **Danach** `model check` erneut, dann Ablauf A (`tile add` findet die neuen Felder über die Namen).
+
 ## Ablauf A · Seite aus einem Template
 
 1. **Modell klären:** Welches Semantikmodell liegt als PBIP/TMDL vor (`*.SemanticModel/definition/tables/*.tmdl`)?
+   Neues oder fremdes Modell: zuerst Ablauf J (`dwg model check`).
 2. **Slicer und Filter zuerst:** Soll die App einen wählbaren Zeitraum oder andere Slicer haben, stehen `slicers` (mit
    `default`) und feste `filters` in der Spec, **bevor** die erste Kachel entsteht. Slicer öffnen das Filter-Panel links
    und schieben den Inhaltsbereich (1920 × 1080: x 327 statt 27); `tile add` legt nur dann richtig ab. Neue Spec mit
@@ -91,13 +118,16 @@ Danach `lint` und `check` wie in Schritt 5. In PowerShell die Zeile in eine Date
    einklappbar (Taste F, Chips oben), die Seite passt sich der Fensterhöhe an. Zahlen im
    Untertitel aus der Spec rechnen (`templateCount(app)` aus `./dwg/dwg-page`), nicht fest eintragen.
 3. **Prüfen** in der App: `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`.
-4. **Deploy macht ein Mensch** (Fabric-SSO): `npx rayfin up`. Agenten deployen nicht.
+4. **Deploy** mit `dwg deploy` (Ablauf J): erst den Plan zeigen, ausführen nur nach Michaels Freigabe im Chat.
 
 Was die Shell außerdem kann (Felder in [`references/app-spec.md`](references/app-spec.md), Abschnitt App-Rahmen):
 **gespeicherte Filter** (`savedFilters`, Chip-Zeile unter dem Seitenkopf: Klick setzt die Slicer, erneuter Klick hebt
 auf), **Tab-Leiste** (`navigation: "tabs"`, bis zu fünf Seiten unten, `pages[].tab: false` nimmt eine Seite heraus),
 **Ansichten** (Seiten mit gleicher `viewGroup` sind eine Seite mit Umschalter, die Filter bleiben), **Visual-Wechsel**
-je Kachel (`alternatives`, Schalter oben rechts, jede Fassung fragt neu ab) und `crossFilter: false`.
+je Kachel (`alternatives`, Schalter oben rechts, jede Fassung fragt neu ab), `crossFilter: false` und **Drill-through**
+(`tiles[].link: { page }` auf der Quellkachel, `pages[].drillthrough: { fields }` auf der Zielseite: Rechtsklick auf
+einen Datenpunkt oder Knopf neben dem Auswahl-Chip öffnet die Zielseite mit Filter, Chip und „Zurück“; die Zielseite
+hat keinen Tab und steht nicht im Menü). `dwg check` meldet `DRILL_FIELD`, `DRILL_SELECTION`, `DRILL_NO_SOURCE`.
 
 ## Ablauf E · Mockup aus MockupKitchen, auch fürs Handy
 
@@ -117,7 +147,8 @@ je Kachel (`alternatives`, Schalter oben rechts, jede Fassung fragt neu ab) und 
    Matrix …) ein `placeholder` mit Art und Rollen, damit der Rundweg nichts verliert (`dwg check`: Hinweis
    `PLACEHOLDER`). Akzent, Abweichungs- und Datenpalette und Schrift der Kacheln kommen als `design.accent`,
    `variancePalette`, `nativePalette`, `colors.tileInk` (references/app-spec.md, Abschnitte „Kacheln ohne Custom
-   Visual“ und Gestaltung). Die Hinweise am Ende lesen: was dwg nicht übernimmt (Bilddatei, Sprungziele), steht dort. Warnungen
+   Visual“ und Gestaltung). Drill-through-Verknüpfungen werden `tiles[].link` und `pages[].drillthrough` (Drill-Feld = erste Kategorie der Kachel).
+   Die Hinweise am Ende lesen: was dwg nicht übernimmt (Bilddatei, Seitenwechsel per Knopf), steht dort. Warnungen
    `SAVED_FILTER_*` und `BOOKMARKS_*` aus dem Mockup meldet dwg nicht doppelt, es sagt selbst, was es weglässt.
    Ein Oberflächen-Stil (MockupKitchen ab 0.15, `design.surface`) wird `design` in der Spec: Kopfband mit Kante bzw.
    Schatten, Filterbereich, Navigation, Fuß und Kacheln bekommen in App und PBIP die Töne des Stils
@@ -141,21 +172,22 @@ je Kachel (`alternatives`, Schalter oben rechts, jede Fassung fragt neu ab) und 
 ## Ablauf G · Vorhandene Spec in MockupKitchen weiterskizzieren
 
 1. **Export:** `node dwg.mjs mockup export --in <spec> --out <name>.mockup.json [--model <X>.SemanticModel]`.
-   Die Arbeitsdatei öffnet MockupKitchen 0.14 über Datei › Öffnen. `--out mockup-spec.json` schreibt die Export-Spec
+   Die Arbeitsdatei öffnet MockupKitchen ab 0.14 über Datei › Öffnen (dwg schreibt für 0.15.1). `--out mockup-spec.json` schreibt die Export-Spec
    (specVersion 4, die öffnet MockupKitchen nicht, nur `mockup import` liest sie), `--out <name>.zip` beides.
    Übertragen werden Seiten, Lage (Raster mit den Brüchen des dwg-Rasters, pixelgleich zurück), Kacheln mit Art und
-   Rollen (ChartKitchen-Modus → Art, P&L-Template und Ansicht, KPI, Visual-Wechsel), Ansichten, Rahmen (Kopf, Seitenmenü
+   Rollen (ChartKitchen-Modus → Art, auch Fläche, Serienlinien mit Index, Kumuliert, Marimekko, Zeitpfad; Small
+   Multiples bei Scatter und Anteil; P&L-Template und Ansicht, KPI, Visual-Wechsel), Ansichten, Rahmen (Kopf, Seitenmenü
    oder Tab-Leiste, Filter links bzw. Burger, Fuß mit Text, gespeicherte Filter, Chip-Zeile), Format (Querformat,
    Handy 1080 × 1920 @ 400) und Gestaltung (Shell-Farben von dwg, Seitenhintergrund; mit `design` der Oberflächen-Stil
    mit allen Zonentönen, MockupKitchen ab 0.15).
-2. **Hinweise lesen:** Rollen ohne Platz in MockupKitchen (P&L-Kontenrollen, Karten-Kategorie, Forecast bei gestapelten
-   Säulen), doppelte Kachel-IDs (in MockupKitchen mit Präfix `p<Seite>_`), überdeckte Kacheln, Kacheln außerhalb des
+2. **Hinweise lesen:** Rollen ohne Platz in MockupKitchen (P&L-Kontenrollen, Karte je Kategorie, Forecast bei Stapel
+   und Index, Serie im Scatter, Small Multiples im Zeitpfad), doppelte Kachel-IDs (in MockupKitchen mit Präfix `p<Seite>_`), überdeckte Kacheln, Kacheln außerhalb des
    Inhaltsbereichs, verschiedene Seitengrößen, `crossFilter: false`. Mit `--model` kennt MockupKitchen die Felder.
 3. **In MockupKitchen ändern, exportieren** (mockup-spec.json oder ZIP).
 4. **Zurück:** `node dwg.mjs mockup import --in <Export> --out <spec> --base <Ausgangs-Spec>`. Ohne Änderung kommt die
    Ausgangs-Spec unverändert zurück. Je Kachel gilt: Art, Rollen und Optionen gleich → Kachel aus `--base` (Formatbereich,
    `sortBy`, `displayNames`, Filter, Formate, IDs); Lage gleich → Rechteck aus `--base`; sonst gilt MockupKitchen,
-   Formatbereich und Anzeigenamen gleicher Felder bleiben. Seiten und Spec behalten, was MockupKitchen nicht kennt
+   Formatbereich und Anzeigenamen gleicher Felder bleiben, bei gleicher Art auch die Rollen ohne Platz in MockupKitchen. Seiten und Spec behalten, was MockupKitchen nicht kennt
    (`group`, `template`, `filters`, `notation`, `footer`, `visualHeaders`, Seitengrößen). Ohne `--base` fehlt all das.
 
 ## Ablauf H · Rundlauf: Vorschlag, MockupKitchen, zurück, Deploy
@@ -172,7 +204,7 @@ Für „mach einen Vorschlag, ich ändere ihn in MockupKitchen, dann deployen“
    Verschobene oder getauschte Kacheln behalten ID, Formatbereich und Filter (dwg merkt sich die Kachel als `dwgId`).
    Hat jemand die Ziel-Datei inzwischen geändert, schreibt dwg daneben (`<name>.aus-mockup.json`). `--stay` lässt den
    Server weiterlaufen, jede Rückgabe schreibt neu. Strg+C bricht ab, die Spec bleibt dann unverändert.
-4. **Weiter wie gewohnt:** `dwg check`, dann `dwg app page` und `rayfin up` bzw. `dwg pbip pages` und `fab import`.
+4. **Weiter wie gewohnt:** `dwg check`, dann `dwg deploy` (Ablauf J: Plan, Freigabe, `--yes`).
 
 **Live mitarbeiten (Agent und Michael auf derselben Seite):** Solange `mockup open` läuft, ohne Knopf:
 `node dwg.mjs mockup pull --out stand.json` holt, was Michael gerade sieht (als App-Spec, mit `--base`-Merge),
@@ -218,9 +250,11 @@ hängt `kitchen_attach(port?, spec?)` den Agenten an diese Seite; danach wirken 
    `kitchen_wait` (kehrt beim Klick zurück, `on: "change"` schon bei jeder Änderung). `kitchen_handover()` nennt Pfad
    und Befunde; ohne Klick schreibt es den aktuellen Stand selbst. Nach `kitchen_attach` löst es die Übergabe in
    `mockup open` aus (ohne `--stay` endet es danach).
-5. `dwg_check`, dann Michael fragen und `dwg_build_app` bzw. `dwg_build_pbip` (oder die Befehle direkt).
+5. `dwg_check`, dann Michael fragen und `dwg_build_app` bzw. `dwg_build_pbip` (oder die Befehle direkt). In den
+   Workspace: `dwg_deploy` ohne `confirm` liefert den Plan; nach Michaels Freigabe dieselben Argumente mit `confirm: true`.
 
-Grenzen: Was MockupKitchen nicht trägt, kommt über `--base` zurück, solange Art und Rollen der Kachel gleich bleiben.
+Grenzen: Was MockupKitchen nicht trägt, kommt über `--base` zurück, solange die Art der Kachel gleich bleibt (nach
+geänderten Rollen bleiben Formatbereich, Filter und die Rollen ohne Platz in MockupKitchen).
 Ein Stand des Agenten ersetzt die Skizze der Seite: Michaels Änderung der letzten 1 bis 2 Sekunden kann dabei verloren
 gehen. Eine Sitzung je Server; `kitchen_open` ersetzt die vorige nur ohne ungesicherte Änderungen (sonst
 `replace=true`). Der letzte Entwurf liegt im Temp-Ordner (`dwg-mcp-entwurf`), `kitchen_open` mit `resume=true` holt ihn.
@@ -244,7 +278,38 @@ node dwg.mjs validate "<Name>.Report"
   selbst aus dieser Spec angelegt hat (Annotation `dwg.spec` in `page.json`); von Hand gebaute Seiten und Seiten aus
   älteren Läufen ohne Kennung bleiben immer. Vor `--prune` dem Nutzer die Liste zeigen:
   `node dwg.mjs pbip pages --report "<Name>.Report" --spec <spec> --prune`
-- In den Service: Fabric-Git-Integration oder `fab import`, das macht ein Mensch.
+- Drill-through-Seiten (`pages[].drillthrough`) werden ausgeblendete Drill-through-Seiten mit `pageBinding` und
+  Zurück-Knopf; den Sprung bietet Power BI per Rechtsklick in jedem Visual mit dem Feld an (ChartKitchen: Kategorie und
+  Small Multiples, P&L: Kontenschlüssel bzw. erste Ebene, nur mit Interaktionen). In Desktop einmal prüfen.
+- In den Service: `dwg deploy` (Ablauf J) oder Fabric-Git-Integration.
+
+## Ablauf J · Deploy in einen Workspace (`dwg deploy`)
+
+Für „bring App und Bericht in den Workspace“. Ein Befehl statt `app page`, `rayfin up`, `pbip pages`, `fab import`,
+Rebind und Refresh. Das Semantikmodell liegt schon im Workspace; der Bericht existiert lokal (sonst erst `pbip new`).
+
+1. **Plan** (Standard, ändert nichts, auch lokal nichts):
+   ```bash
+   node dwg.mjs deploy --spec <spec> --workspace "<Workspace>" --model "<Modell im Workspace>" --app <Rayfin-App> --pbip <Ordner mit X.Report und Y.SemanticModel>
+   ```
+   Zeigt Seiten, Konnektor mit Ziel, Ziel-Items (App-Item, `<ws>.Workspace/<Bericht>.Report`), Rebind, Refresh, das
+   Ergebnis von `dwg check` und jeden Befehl. Probleme (Konnektor falschen Typs, `&` im Item-Namen, anderer Name als
+   in `rayfin/.deployments.json`, Fehler in `check`) sperren den Lauf. Den Plan Michael zeigen.
+2. **Ausführen nur nach Michaels ausdrücklicher Freigabe im Chat:** derselbe Befehl mit `--yes`. Reihenfolge:
+   `dwg check` (Abbruch bei Fehlern), IDs per `fab get … -q id`, Konnektor in `rayfin.yml` muss auf das Modell zeigen,
+   `dwg app page`, `rayfin up --workspace-id <id> --yes --json` (CLI aus `node_modules` der App), `dwg pbip pages`,
+   `dwg validate`, `te validate --errors-only`, `pbir validate`, `fab import` einer Kopie mit `byConnection` (der lokale
+   Bericht bleibt `byPath`), Rebind über die Power-BI-API, mit `--refresh` Refresh des Modells. Am Ende IDs und Links.
+   Abbruch beim ersten Fehler mit der ganzen Ausgabe des Befehls.
+3. **Schalter:** `--no-app`, `--no-pbip`, `--no-validate` (ohne te und pbir), `--refresh`, `--item-name` (nur beim
+   ersten Deploy in einen Workspace), `--connector`, `--report` (mehrere Berichte im Ordner), `--local-model`, `--json`.
+   Exit 0 fertig bzw. Plan ohne Probleme, 1 Probleme oder Abbruch, 2 Aufruffehler.
+4. **Im Chat (`dwg mcp`):** `dwg_deploy` liefert ohne `confirm` den Plan; `confirm: true` geht nur mit genau den
+   Argumenten eines Plans ohne Probleme davor, ein Plan gilt für einen Lauf.
+
+Voraussetzungen für den Lauf: `fab auth login`, `rayfin login` (im App-Ordner `npx rayfin login`), `te` und `pbir` im
+PATH, `npx -y npm@11 install` in der App. Tests ohne Fabric: `node deploy/test/deploy.mjs` (Attrappen für fab, te,
+pbir, rayfin; `DWG_DEPLOY_RUNNER` nur für Tests).
 
 ## Ablauf F · Notation und Skala
 
@@ -297,6 +362,8 @@ Kacheln, dann die Notation einschalten. Je Schritt ein Befehl:
   (SUMMARIZECOLUMNS, TREATAS, CALCULATE mit `=`-Filtern, SUM, ORDER BY, ADDMISSINGITEMS, CALCULATETABLE mit TREATAS,
   mehrere Faktentabellen: je Abfrage die der Measures). Neuer Datensatz:
   `app/test/datasets/<name>.mjs` mit `model` und `CONTROL`, Test wie `app/test/guv.mjs`, Fall in `CASES` in `e2e.mjs`.
+- Modell: `node model/test/unit.mjs` (check und scaffold an Fixtures, ohne te), `node model/test/apply.mjs` (`--apply`
+  mit te an einer Kopie, ohne te übersprungen, rund 3 Minuten).
 - Browser-Tests erzeugen die Seiten selbst in eine Minimal-App (`app/test/minimal-app.mjs`); Screenshots unter
   `app/test/out/` ansehen, nicht nur die Prüfungen.
 
@@ -325,6 +392,8 @@ Kacheln, dann die Notation einschalten. Je Schritt ein Befehl:
 | `tile add` bricht mit „Pflichtrolle … ohne Feld“ ab | mehrere Kandidaten; `--measure <Stamm>` oder `--<rolle> <feld>` angeben |
 | Abweichung −30 % auf jeder Zeile | Ist YTD gegen Plan Gesamtjahr; „PL bis Ist“-Measure oder `period` binden |
 | `Konnektor "<x>" fehlt` | erst `rayfin connector add` bzw. Block in `rayfin.yml` |
+| `dwg deploy`: „Konnektor … zeigt auf Item …, das Modell … hat …“ | Konnektor liest aus einem anderen Modell: `config.itemId` in `rayfin.yml` anpassen oder `rayfin connector add`, dann erneut |
+| `dwg deploy`: „Item-Name … enthält &“ | Fabric lehnt den Namen ab: `--item-name` ohne `&` (nur beim ersten Deploy in den Workspace) |
 | `mockup import`: „navPosition 'tabs' is not one of …“ | Skill-Konverter älter als Kitchen 0.13: `node dwg.mjs mockup build --kitchen <Kitchen main>` |
 | `mockup open`: „kennt den Rückweg noch nicht (dwg-bridge.js fehlt)“ | Kitchen-Klon älter als 0.15.1: `git pull` im Klon oder anderen Klon mit `--kitchen` |
 | `mockup open`: Knopf meldet „dwg läuft nicht mehr“ | Befehl beendet (nach der Rückgabe oder Strg+C); neu starten oder mit `--stay` laufen lassen |

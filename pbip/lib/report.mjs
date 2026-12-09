@@ -5,7 +5,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { readZip } from "./zip.mjs";
 import { readModel, resolveField, parseRef } from "./tmdl.mjs";
-import { SCHEMA, newName, objects, queryState, fieldExpr, categoricalFilter, visualContainer, pageJson, textbox, slicerVisual, shape, tileFrame } from "./pbir.mjs";
+import { SCHEMA, newName, objects, queryState, fieldExpr, categoricalFilter, visualContainer, pageJson, textbox, slicerVisual, shape, tileFrame, drillthroughPage, backButton } from "./pbir.mjs";
+import { drillFieldsOf } from "../../app/lib/drill.mjs";
 import { resolveDesign, resolveColors } from "../../app/lib/design.mjs";
 import { isNativeVisual } from "../../app/lib/native.mjs";
 import { nativeVisual, varianceObjects, writeResources } from "./native.mjs";
@@ -252,6 +253,14 @@ export function addPages(reportDir, spec, { scale = null, prune = false, specDir
     } else if ((spec.savedFilters ?? []).length || spec.navigation === "tabs" || spec.pages.some(pg => pg.tiles.some(t => t.alternatives?.length))) {
         warnings.push("Gespeicherte Filter, Tab-Leiste und Visual-Wechsel gibt es nur in der App (in Power BI über Lesezeichen von Hand).");
     }
+    // Drill-through: Power BI bietet die Zielseite im Kontextmenü (Rechtsklick) jedes Visuals mit dem Feld an; tiles[].link
+    // braucht der Bericht dafür nicht. ChartKitchen und P&L rufen dazu showContextMenu mit der Auswahl des Datenpunkts auf.
+    const drillPages = spec.pages.filter(pg => pg.drillthrough);
+    if (drillPages.length) {
+        warnings.push(`Drill-through: ${drillPages.map(pg => `„${pageLabel(pg)}“`).join(", ")} als ausgeblendete Drill-through-Seite${drillPages.length > 1 ? "n" : ""} mit Zurück-Knopf. `
+            + "Power BI bietet den Sprung per Rechtsklick auf einen Datenpunkt jedes Visuals an, das die Felder enthält (ChartKitchen: Kategorie und Small Multiples, "
+            + "nicht Datenreihe; P&L: Kontenschlüssel bzw. erste Ebene, nur mit eingeschalteten Interaktionen). In Desktop einmal prüfen.");
+    }
     for (const s of slicers) {
         const c = resolveField(model, s.column, "Grouping");
         const want = s.sortBy ? parseRef(s.sortBy).name : null;
@@ -375,10 +384,25 @@ export function addPages(reportDir, spec, { scale = null, prune = false, specDir
         for (const v of isShellSpec(spec) ? frameVisuals(spec, page, model, (page.tiles.length + 1) * 1000) : []) {
             files.push([path.join("visuals", v.name, "visual.json"), v.json]);
         }
+        // Drill-through-Seite: pageBinding mit den Feldern, Drill-Filter, ausgeblendet, Zurück-Knopf im Kopf (ohne Rahmen oben rechts)
+        let drill = null;
+        if (page.drillthrough) {
+            const cols = drillFieldsOf(page).map(f => resolveField(model, f, "Grouping"));
+            drill = drillthroughPage(cols, { keepFilters: page.drillthrough.keepFilters !== false });
+            const L = isShellSpec(spec) ? layoutOf(spec, page) : null;
+            const k = L?.k ?? 1, w = Math.round(104 * k), h = Math.round(30 * k);
+            const rect = L?.header ? [L.header.x + L.header.w - L.m0 - w, L.header.y + Math.round((L.header.h - h) / 2), w, h] : [(page.width ?? 1920) - w - 16, 8, w, h];
+            const d = resolveDesign(spec.design);
+            const z = (page.tiles.length + 1) * 1000 + 990;
+            const name = newName();
+            files.push([path.join("visuals", name, "visual.json"), backButton({ name, rect, z, tabOrder: z, label: spec.lang === "en" ? "Back" : "Zurück",
+                ...(d ? { colors: { ink: d.header.ink, bg: d.header.bg, line: d.line } } : {}) })]);
+        }
         const pj = pageJson({
             name: pageId, displayName: pageLabel(page), width: page.width ?? 1920, height: page.height ?? 1080,
             // mit design der Seitengrund des Stils wie in der App (die Shell zeigt pages[].background nicht)
-            background: design?.page ?? page.background, filters,
+            background: design?.page ?? page.background, filters: [...filters, ...(drill?.filters ?? [])],
+            ...(drill ? { pageBinding: drill.pageBinding, visibility: "HiddenInViewMode" } : {}),
         });
         pj.annotations = [{ name: PAGE_MARK, value: specMark }];
         files.push(["page.json", pj]);

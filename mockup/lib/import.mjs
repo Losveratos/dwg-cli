@@ -25,7 +25,10 @@
 //
 // Lage: Kacheln werden im Pixelraster übertragen (layout/pixelgrid.mjs). Mit Rastermodus im Mockup (canvas.pixel,
 // visuals[].cell) exakt über die Brüche, sonst über die Lage im Mockup-Inhalt, gerundet auf 1/24.
-// Was dwg nicht abbilden kann (native Visuals, Text, Gantt, Deneb, Drill-through, Slicer-Arten), steht als Hinweis da.
+// Native Tabelle, Text und Bild werden Kacheln table, text, image; andere Arten (Gantt, Deneb, native Karte …) placeholder.
+// Was dwg nicht abbilden kann (Bilddatei, Seitenwechsel per Knopf, Slicer-Arten), steht als Hinweis da.
+// Drill-through (links[] kind drillthrough bzw. visuals[].link): Quellkachel bekommt link { page }, die Zielseite
+// drillthrough.fields mit dem Drill-Feld (links[].drillField, sonst Kategorie bzw. Zeilen der Quellkachel).
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -37,7 +40,7 @@ import { checkSpec, layoutOf, PHONE, LANGS, staticFieldProblems } from "../../ap
 import { isStaticVisual } from "../../app/lib/native.mjs";
 import { VISUAL_DEFAULTS } from "../../notation/lib/apply.mjs";
 import { readModel, resolveField } from "../../pbip/lib/tmdl.mjs";
-import { stateOf, specOf, signature, sameFrac, canon } from "./export.mjs";
+import { stateOf, specOf, signature, sameFrac, canon, mockupKindOf } from "./export.mjs";
 import { DESIGN_COLORS, HEADER_RULES, TILE_STYLES, VARIANCE_PALETTES, NATIVE_PALETTES, KITCHEN_DEFAULTS, SHELL_LIGHT, tileInkOf } from "../../app/lib/design.mjs";
 
 /** ChartKitchen-Formatbereich, den dwg nicht aus dem Mockup übernimmt (App: Hell/Dunkel per Schalter, Schrift skaliert anders) */
@@ -49,6 +52,9 @@ const CK_VERSION = (() => {
 })();
 const newer = (a, b) => { const x = String(a).split(".").map(Number), y = String(b).split(".").map(Number); for (let i = 0; i < 3; i++) { if ((x[i] ?? 0) !== (y[i] ?? 0)) { return (x[i] ?? 0) > (y[i] ?? 0); } } return false; };
 /** Hinweis des Konverters, der für die ChartKitchen-Version in dwg nicht gilt (Rollen „erst ab ChartKitchen **1.47**“) */
+// Konverter (ck_contract_warnings) meldet „Szenario nennt FC, aber weder fcFlag noch forecast gebunden“, prüft aber nur
+// fcFlag: mit gebundener forecast-Kennzahl (Bezug FC im Feldnamen bzw. Szenario) ist der Hinweis falsch
+const fcFalseAlarm = (w, ckRoles) => /weder eine `fcFlag`-Spalte/.test(w) && (ckRoles?.forecast ?? []).length > 0;
 const ckOutdated = w => { const m = /erst ab\s+ChartKitchen\s+\**(\d+\.\d+(?:\.\d+)?)/.exec(w); return Boolean(m && CK_VERSION && !newer(m[1], CK_VERSION)); };
 /**
  * Abweichungsfarben, die der Konverter aus design.varianceColors als Hex-Text schreibt. Der Import lässt sie weg:
@@ -225,7 +231,7 @@ function tileOf(v, found, label, hints, what = "Kachel", custom = new Set()) {
         for (const k of Object.keys(CK_VARIANCE)) { delete flat[k]; }
         const tile = { visual: "chartkitchen", bindings: bindingsOf(s.chartKitchenRoles), objects: nest(flat, CK_DROP) };
         if (v.title && s.titleShown !== false) { tile.title = v.title; }
-        for (const w of s.warnings ?? []) { if (!ckOutdated(w)) { hints.push(`${label}: ${w}`); } }
+        for (const w of s.warnings ?? []) { if (!ckOutdated(w) && !fcFalseAlarm(w, s.chartKitchenRoles)) { hints.push(`${label}: ${w}`); } }
         return tile;
     }
     if (found?.type === "custom" && found.slot.visualName === "pnlByDatenWG") {
@@ -294,6 +300,50 @@ function savedFiltersOf(views, columnInfo, hints) {
         out.push({ name, filters });
     }
     return out;
+}
+
+/**
+ * Verknüpfungen des Mockups (links[], ältere Exporte nur visuals[].link): Drill-through → tiles[].link und
+ * pages[].drillthrough.fields der Zielseite; Seitenwechsel per Knopf gibt es in dwg nicht (Hinweis).
+ */
+export function linksOf(mockup) {
+    if ((mockup.links ?? []).length) { return mockup.links; }
+    const out = [];
+    for (const p of mockup.pages ?? []) {
+        for (const v of p.visuals ?? []) {
+            if (!v.link?.pageName) { continue; }
+            const cat = (v.roles?.category ?? v.roles?.rows ?? [])[0];
+            const button = v.kind === "button";
+            out.push({ fromVisual: v.id, fromPage: p.name, toPage: v.link.pageName, toPageId: v.link.pageId ?? null, kind: button ? "navigation" : "drillthrough",
+                drillField: button ? null : (typeof cat === "string" ? cat : cat?.ref ?? null) });
+        }
+    }
+    return out;
+}
+
+function applyLinks(mockup, spec, hints) {
+    const visualOf = new Map((mockup.pages ?? []).flatMap((p, pi) => (p.visuals ?? []).map(v => [v.id, { v, pi }])));
+    for (const l of linksOf(mockup)) {
+        const src = visualOf.get(l.fromVisual);
+        if (!src) { hints.push(`Verknüpfung ${l.fromPage} → ${l.toPage}: Quellkachel ${l.fromVisual} fehlt im Mockup, weggelassen.`); continue; }
+        const label = `Seite „${l.fromPage}“, ${src.v.title || src.v.label || src.v.kind}`;
+        if (l.kind !== "drillthrough") { hints.push(`${label}: Seitenwechsel per Knopf nach „${l.toPage}“ gibt es in dwg nicht (keine Knopf-Kacheln), weggelassen.`); continue; }
+        const tile = spec.pages[src.pi]?.tiles.find(t => t.id === (src.v.stableId || src.v.id.replace(/^mk_/, "")));
+        const target = spec.pages.find(p => p.name === l.toPage);
+        if (!tile) { hints.push(`${label}: Drill-through nach „${l.toPage}“ ohne Kachel in dwg, weggelassen.`); continue; }
+        if (!target || target === spec.pages[src.pi]) { hints.push(`${label}: Drill-through-Ziel „${l.toPage}“ gibt es nicht, weggelassen.`); continue; }
+        if (!l.drillField) { hints.push(`${label}: Drill-through nach „${l.toPage}“ ohne Drill-Feld (Kachel ohne Kategorie), weggelassen. In MockupKitchen eine Kategorie binden.`); continue; }
+        const field = daxRef(l.drillField);
+        tile.link = { page: target.name };
+        const fields = target.drillthrough?.fields ?? [];
+        if (!fields.includes(field)) { target.drillthrough = { ...target.drillthrough, fields: [...fields, field] }; }
+        target.tab = false;
+    }
+    for (const p of spec.pages) {
+        if (p.drillthrough?.fields.length > 1) {
+            hints.push(`Seite „${p.name}“: Drill-through mit ${p.drillthrough.fields.length} Feldern (${p.drillthrough.fields.join(", ")}); jede Quellkachel muss alle binden (dwg check meldet DRILL_FIELD).`);
+        }
+    }
 }
 
 /** Rollen ohne Measure (gruppierend); alle anderen werden als Measure geprüft */
@@ -482,7 +532,6 @@ export function buildSpec(mockup, slots, { model, width, height, pageSize } = {}
                 }
                 tiles.push(out);
             }
-            if (v.link) { hints.push(`${label}: Sprungziel „${v.link.pageName}“ (Drill-through/Navigation) kennt dwg noch nicht.`); }
         }
         // Sortierspalten aus dem Modell (App: ORDER BY; Power BI: „Nach Spalte sortieren“ muss im Modell stehen)
         for (const t of tiles.flatMap(t => [t, ...(t.alternatives ?? [])])) {
@@ -507,7 +556,7 @@ export function buildSpec(mockup, slots, { model, width, height, pageSize } = {}
         hints.push(`Abweichungsfarben des Mockups (gut ${good}, schlecht ${bad}) nicht übernommen: als Text in der Spec zeichnet ChartKitchen in der App alle Abweichungen schwarz. `
             + `Die Kacheln zeigen die Vorgabe des Visuals (${CK_VARIANCE["colors.goodColor"]}, ${CK_VARIANCE["colors.badColor"]}).`);
     }
-    for (const l of mockup.links ?? []) { if (!(mockup.pages ?? []).some(p => (p.visuals ?? []).some(v => v.id === l.fromVisual))) { hints.push(`Verknüpfung ${l.fromPage} → ${l.toPage}: kennt dwg noch nicht.`); } }
+    applyLinks(mockup, spec, hints);
     for (const i of mockup.issues ?? []) {
         if (i.level !== "info" && !ISSUE_OWN.test(i.code ?? "")) { hints.push(`Mockup${i.page ? ` „${i.page}“` : ""}: ${i.text}`); }
     }
@@ -599,6 +648,13 @@ export function propsOf(v) {
     if (vt?.objects) { for (const [o, props] of Object.entries(vt.objects)) { for (const k of Object.keys(props)) { delete cv[`${o}.${k}`]; } } }
     return { ck: v.chartKitchenProps ?? null, cv: Object.keys(cv).length ? cv : null, tpl };
 }
+/** Ziel einer Kachel in MockupKitchen und im Export der Ausgangs-Spec gleich: gleiche Zielseite unter gleichem Namen */
+function sameLink(mv, bv, mockup, was) {
+    const a = mv.link ?? null, b = bv.link ?? null;
+    if (!a || !b) { return !a && !b; }
+    const nameIn = (s, id) => (s.pages ?? []).find(p => p.id === id)?.name;
+    return a.pageId === b.pageId && nameIn(mockup, a.pageId) === nameIn(was, b.pageId);
+}
 // Schlüssel von displayNames und sortBy: Feldverweis oder [Rolle]
 const refsOf = t => new Set([...Object.values(t.bindings ?? {}).flat(), ...Object.keys(t.bindings ?? {}).map(r => `[${r}]`)]);
 const keepFor = (map, refs) => { const o = Object.fromEntries(Object.entries(map ?? {}).filter(([k]) => refs.has(k))); return Object.keys(o).length ? o : undefined; };
@@ -661,6 +717,14 @@ export function mergeBase(built, mockup, prep) {
                 if (t.visual === old.visual && mv.kind === bv.kind && !isStaticVisual(t.visual)) {
                     setOrDrop(o, "objects", deepMerge(old.objects, t.objects));
                     for (const key of ["formats", "filters", "options", "showItemsWithNoData", "measure"]) { if (o[key] === undefined && old[key] !== undefined) { o[key] = clone(old[key]); } }
+                    // Rollen ohne Platz in MockupKitchen (Karte je Kategorie, P&L-Kontenrollen, Forecast im Stapel …) bleiben,
+                    // solange die Art gleich ist: MockupKitchen konnte sie weder zeigen noch ändern
+                    const back = mockupKindOf(old).lostRoles.filter(role => o.bindings?.[role] === undefined);
+                    if (back.length) {
+                        o.bindings = { ...o.bindings };
+                        for (const role of back) { o.bindings[role] = clone(old.bindings[role]); }
+                        hints.push(`Seite „${bp.name}“, Kachel ${old.id}: Rollen in MockupKitchen geändert; ${back.join(", ")} (dort ohne Platz) aus --base behalten.`);
+                    }
                 }
                 const refs = refsOf(o);
                 setOrDrop(o, "displayNames", { ...keepFor(old.displayNames, refs), ...o.displayNames });
@@ -669,6 +733,8 @@ export function mergeBase(built, mockup, prep) {
                 if (!Object.keys(o.sortBy ?? {}).length) { delete o.sortBy; }
             }
             o.id = old.id;
+            // Drill-through: Ziel in MockupKitchen unverändert (gleiche Seite, Name unverändert) → link der Ausgangs-Spec
+            setOrDrop(o, "link", sameLink(mv, bv, mockup, was) ? old.link : t.link);
             setOrDrop(o, "title", mv.title === bv.title && mv.titleShown === bv.titleShown ? old.title : t.title);
             const posSame = mv.cell && bv.cell ? sameFrac(mv.cell, bv.cell) : same(mv.rect, bv.rect);
             setOrDrop(o, "rect", posSame ? old.rect : t.rect);
@@ -688,6 +754,10 @@ export function mergeBase(built, mockup, prep) {
         setOrDrop(o, "description", (mp.question ?? "") === (wp.question ?? "") ? bp.description : bt.description);
         const navSame = (mp.role ?? "nav") === (wp.role ?? "nav") && same(mp.viewGroup, wp.viewGroup) && same(mp.viewLabel, wp.viewLabel) && same(mp.views, wp.views);
         for (const key of ["tab", "viewGroup", "viewLabel"]) { setOrDrop(o, key, navSame ? bp[key] : bt[key]); }
+        // Drill-through-Seite: gleiche Rolle und gleiche Verknüpfungen auf die Seite → drillthrough der Ausgangs-Spec
+        const into = s => canon(linksOf(s).filter(l => l.kind === "drillthrough" && (l.toPageId ? l.toPageId === mp.id : l.toPage === (s === was ? wp.name : mp.name)))
+            .map(l => ({ from: l.fromVisual, field: l.drillField ?? null })).sort((a, b) => a.from.localeCompare(b.from)));
+        setOrDrop(o, "drillthrough", (mp.role ?? "nav") === (wp.role ?? "nav") && into(mockup) === into(was) ? bp.drillthrough : bt.drillthrough);
         setOrDrop(o, "pixelFree", same(mp.pixelFree, wp.pixelFree) ? bp.pixelFree : bt.pixelFree);
         pages.push(o);
     });

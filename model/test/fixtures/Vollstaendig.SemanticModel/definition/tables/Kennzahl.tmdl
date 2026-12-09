@@ -1,0 +1,44 @@
+table Kennzahl
+	lineageTag: 307d3a99-6c94-4768-a7ff-bd5603af02df
+
+	calculationGroup
+		precedence: 10
+
+		calculationItem Umsatz =
+				SWITCH (
+				    TRUE (),
+				    ISSELECTEDMEASURE ( [Kennzahl AC] ), [Umsatz AC],
+				    ISSELECTEDMEASURE ( [Kennzahl PY] ), [Umsatz PY],
+				    ISSELECTEDMEASURE ( [Kennzahl PL] ), [Umsatz PL],
+				    ISSELECTEDMEASURE ( [Kennzahl FC] ), [Umsatz FC],
+				    ISSELECTEDMEASURE ( [Kennzahl PY bis Ist] ), [Umsatz PY bis Ist],
+				    ISSELECTEDMEASURE ( [Kennzahl PL bis Ist] ), [Umsatz PL bis Ist],
+				    SELECTEDMEASURE ()
+				)
+
+			formatStringDefinition = IF ( ISSELECTEDMEASURE ( [Kennzahl AC], [Kennzahl PY], [Kennzahl PL], [Kennzahl FC], [Kennzahl PY bis Ist], [Kennzahl PL bis Ist] ), "#,##0", SELECTEDMEASUREFORMATSTRING () )
+
+		calculationItem Kosten =
+				SWITCH (
+				    TRUE (),
+				    ISSELECTEDMEASURE ( [Kennzahl AC] ), [Kosten AC],
+				    ISSELECTEDMEASURE ( [Kennzahl PY] ), [Kosten PY],
+				    ISSELECTEDMEASURE ( [Kennzahl PL] ), [Kosten PL],
+				    ISSELECTEDMEASURE ( [Kennzahl FC] ), [Kosten FC],
+				    ISSELECTEDMEASURE ( [Kennzahl PY bis Ist] ), [Kosten PY bis Ist],
+				    ISSELECTEDMEASURE ( [Kennzahl PL bis Ist] ), [Kosten PL bis Ist],
+				    SELECTEDMEASURE ()
+				)
+
+			formatStringDefinition = IF ( ISSELECTEDMEASURE ( [Kennzahl AC], [Kennzahl PY], [Kennzahl PL], [Kennzahl FC], [Kennzahl PY bis Ist], [Kennzahl PL bis Ist] ), "#,##0", SELECTEDMEASUREFORMATSTRING () )
+
+	column Kennzahl
+		dataType: string
+		sourceColumn: Name
+		sortByColumn: Ordinal
+
+	column Ordinal
+		dataType: int64
+		isHidden
+		sourceColumn: Ordinal
+
