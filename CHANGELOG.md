@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- **Round trip app spec ↔ MockupKitchen without losses (09.12.2026).** Found with a management cockpit in `mockup open`
+  and `mockup pull`; synthetic copy as fixture `mockup/test/rundweg/cockpit.app.json`, new test `mockup/test/rundweg.mjs`.
+  - `mockup export` writes the kinds MockupKitchen draws on its own since 0.11: stacked area (`areastack`), indexed
+    series lines (`lineidx`), cumulative line (`cumline`, with `cumulativeKind`), Marimekko, scatter time path
+    (`scatpath`, with play and arrow); small multiples for scatter and bubble share. Before, they arrived as plain
+    columns, lines or bars, and series or multiples were reported as lost. `catbridge` stays `wfint` as the converter
+    maps it.
+  - `import --base`: when roles of a tile are changed in MockupKitchen and its kind stays, roles without a place there
+    (card per category, P&L account roles, forecast in stacks and index lines, series in scatter, multiples in the time
+    path) are kept from the base spec, with a hint. Before, they were dropped.
+  - No more false hint „weder eine `fcFlag`-Spalte … noch eine `forecast`-Kennzahl“ when a forecast measure is bound
+    (the converter only checks `fcFlag`); a scenario with FC and no forecast still reports it.
+  - `MK_VERSION` 0.15.1 (work file version 2 and specVersion 4 unchanged since 0.14).
+
 - **Visuals (09.12.2026):** adapter, `.pbiviz` and example reports on ChartKitchen 1.62.0.0 (from 1.61.0.0) and P&L
   1.12.0.0 (from 1.11.0.0), with `dwg visuals update` from Kitchen main 0f1c3886.
 

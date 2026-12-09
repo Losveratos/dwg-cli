@@ -36,7 +36,7 @@ import { readJsonFile } from "../../templates/lib/readspec.mjs";
 import { checkSpec, layoutOf, PHONE, LANGS } from "../../app/lib/app.mjs";
 import { VISUAL_DEFAULTS } from "../../notation/lib/apply.mjs";
 import { readModel, resolveField } from "../../pbip/lib/tmdl.mjs";
-import { stateOf, specOf, signature, sameFrac, canon } from "./export.mjs";
+import { stateOf, specOf, signature, sameFrac, canon, mockupKindOf } from "./export.mjs";
 import { DESIGN_COLORS, HEADER_RULES, TILE_STYLES } from "../../app/lib/design.mjs";
 
 /** ChartKitchen-Formatbereich, den dwg nicht aus dem Mockup übernimmt (App: Hell/Dunkel per Schalter, Schrift skaliert anders) */
@@ -48,6 +48,9 @@ const CK_VERSION = (() => {
 })();
 const newer = (a, b) => { const x = String(a).split(".").map(Number), y = String(b).split(".").map(Number); for (let i = 0; i < 3; i++) { if ((x[i] ?? 0) !== (y[i] ?? 0)) { return (x[i] ?? 0) > (y[i] ?? 0); } } return false; };
 /** Hinweis des Konverters, der für die ChartKitchen-Version in dwg nicht gilt (Rollen „erst ab ChartKitchen **1.47**“) */
+// Konverter (ck_contract_warnings) meldet „Szenario nennt FC, aber weder fcFlag noch forecast gebunden“, prüft aber nur
+// fcFlag: mit gebundener forecast-Kennzahl (Bezug FC im Feldnamen bzw. Szenario) ist der Hinweis falsch
+const fcFalseAlarm = (w, ckRoles) => /weder eine `fcFlag`-Spalte/.test(w) && (ckRoles?.forecast ?? []).length > 0;
 const ckOutdated = w => { const m = /erst ab\s+ChartKitchen\s+\**(\d+\.\d+(?:\.\d+)?)/.exec(w); return Boolean(m && CK_VERSION && !newer(m[1], CK_VERSION)); };
 /**
  * Abweichungsfarben, die der Konverter aus design.varianceColors als Hex-Text schreibt. Der Import lässt sie weg:
@@ -224,7 +227,7 @@ function tileOf(v, found, label, hints, what = "Kachel", custom = new Set()) {
         for (const k of Object.keys(CK_VARIANCE)) { delete flat[k]; }
         const tile = { visual: "chartkitchen", bindings: bindingsOf(s.chartKitchenRoles), objects: nest(flat, CK_DROP) };
         if (v.title && s.titleShown !== false) { tile.title = v.title; }
-        for (const w of s.warnings ?? []) { if (!ckOutdated(w)) { hints.push(`${label}: ${w}`); } }
+        for (const w of s.warnings ?? []) { if (!ckOutdated(w) && !fcFalseAlarm(w, s.chartKitchenRoles)) { hints.push(`${label}: ${w}`); } }
         return tile;
     }
     if (found?.type === "custom" && found.slot.visualName === "pnlByDatenWG") {
@@ -592,6 +595,14 @@ export function mergeBase(built, mockup, prep) {
                 if (t.visual === old.visual && mv.kind === bv.kind) {
                     setOrDrop(o, "objects", deepMerge(old.objects, t.objects));
                     for (const key of ["formats", "filters", "options", "showItemsWithNoData", "measure"]) { if (o[key] === undefined && old[key] !== undefined) { o[key] = clone(old[key]); } }
+                    // Rollen ohne Platz in MockupKitchen (Karte je Kategorie, P&L-Kontenrollen, Forecast im Stapel …) bleiben,
+                    // solange die Art gleich ist: MockupKitchen konnte sie weder zeigen noch ändern
+                    const back = mockupKindOf(old).lostRoles.filter(role => o.bindings?.[role] === undefined);
+                    if (back.length) {
+                        o.bindings = { ...o.bindings };
+                        for (const role of back) { o.bindings[role] = clone(old.bindings[role]); }
+                        hints.push(`Seite „${bp.name}“, Kachel ${old.id}: Rollen in MockupKitchen geändert; ${back.join(", ")} (dort ohne Platz) aus --base behalten.`);
+                    }
                 }
                 const refs = refsOf(o);
                 setOrDrop(o, "displayNames", { ...keepFor(old.displayNames, refs), ...o.displayNames });
