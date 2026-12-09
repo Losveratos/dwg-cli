@@ -110,7 +110,25 @@ Für Apps mit vielen Seiten (z. B. `specs/showcase.json`). Die App bindet dann `
 | `pages[].description` | Erklärtext im Kopf der Seite | Kopf-Textfeld |
 | `pages[].viewGroup`, `viewLabel` | Ansichten: Seiten mit gleicher `viewGroup` sind eine Seite, die erste steht in Navigation und Tabs, im Kopf ein Umschalter mit den `viewLabel`s; Filter bleiben | eigene Seiten |
 | `pages[].tab` | `false`: nicht in der Tab-Leiste, nur im Menü | nicht genutzt |
+| `pages[].drillthrough` | Drill-through-Ziel: `{ "fields": ["'Sales Demo'[Country]"], "keepFilters": false }`. Nicht in Menü und Tabs, Sprung nur aus einer Kachel mit `link`. Kopf mit „‹ Zurück“ und Chip „Feld: Wert“; die Drill-Filter wirken als TREATAS in allen Kacheln, Slicer bleiben (`keepFilters: false`: nur die Drill-Filter) | ausgeblendete Drill-through-Seite (`pageBinding` Typ Drillthrough mit den Feldern, Drill-Filter im Filterbereich, `keepFilters: false` = „Alle Filter beibehalten“ aus), Zurück-Knopf oben rechts im Kopf |
+| `tiles[].link` | `{ "page": "<Name, id oder template>" }`: Rechtsklick auf einen Datenpunkt öffnet ein Menü „Drill-through: <Seite>“, nach einem Klick (Auswahl) steht neben dem Auswahl-Chip ein Knopf mit dem Seitennamen. Werte kommen aus der Auswahl des Visuals (Selection-ID) | nicht nötig: Power BI bietet die Zielseite im Kontextmenü jedes Visuals mit dem Feld an |
 | `tiles[].alternatives`, `switchLabel`, `switchIndex` | Visual-Wechsel: weitere Fassungen derselben Kachel `[{ "label", "visual", "bindings", "objects", "sortBy", … }]` am selben Platz, Schalter oben rechts (`switchLabel` = Name der Kachel selbst, `switchIndex` = ihr Platz im Schalter, Standard 0; die übrigen Plätze in der Reihenfolge von `alternatives`). Beim Laden ist die Kachel selbst gewählt; jede Fassung fragt beim Wechsel neu ab, Formate aus dem Modell wie bei der Kachel | nur die Kachel selbst |
+
+**Drill-through (`pages[].drillthrough`, `tiles[].link`):** Die Zielseite nennt ihre Felder, die Quellkachel das Ziel.
+```json
+{ "pages": [
+  { "name": "Übersicht", "tiles": [{ "id": "land", "visual": "chartkitchen", "link": { "page": "Landdetail" },
+      "bindings": { "category": "'Sales Demo'[Country]", "actual": "'Sales Demo'[AC]" }, "…": "…" }] },
+  { "name": "Landdetail", "id": "landdetail", "drillthrough": { "fields": ["'Sales Demo'[Country]"] }, "tiles": ["…"] }
+] }
+```
+Die Werte kommen aus der Selection-ID des Datenpunkts: ChartKitchen trägt Kategorie und Small Multiples (nicht die
+Datenreihe), P&L den Kontenschlüssel (`account`), sonst die erste Ebene. Ein Drill-Feld, das nur in tieferen P&L-Ebenen
+oder in der Datenreihe steht, ist in der App nicht anklickbar. `dwg check` meldet: `DRILL_FIELD` (Fehler, die Kachel
+bindet ein Drill-Feld nicht), `DRILL_SELECTION` (Warnung, gebunden, aber nicht in der Auswahl), `DRILL_NO_SOURCE`
+(Hinweis, keine Kachel verweist auf die Seite), dazu Aufbaufehler (Ziel fehlt, Ziel ohne `drillthrough`, `link` in
+`alternatives`, Drill-Seite mit `tab: true` oder `viewGroup`). Mit `--model` prüft `check` die Felder im Modell.
+Eine direkt aufgerufene Drill-Seite (Link `#landdetail`) zeigt alle Daten ohne Chip.
 
 **Layout-Vertrag (Pixelraster wie MockupKitchen, `layout/pixelgrid.mjs`):** gilt, sobald die Spec `slicers` oder
 `resolution` hat. k = clamp(Breite/1280; 0,6; 3,2), Zwischenraum g = R(12·k), Rand m0 = R(18·k), 12er-Raster
@@ -314,6 +332,7 @@ Seitengrund. `dwg check` prüft Schlüssel, Werte und Farben. Eine Stil-Vorlage 
 | P&L | pnl, pnlmega (Periode oder Template), pnlbs (T05A/B), pnltree, pnlsankey | gleich |
 | Rollen | Rollen der Art; Bezüge über Feldnamen bzw. Szenario | ohne P&L-Kontenrollen, Karten-`category`, Forecast bei stackcol |
 | `alternatives`, `switchIndex`, `switchLabel` | Visual-Wechsel | gleich |
+| `tiles[].link`, `pages[].drillthrough` | Verknüpfung Drill-through (`links[]`, `visual.link`, Seitenrolle drill, Drill-Feld = erste Kategorie bzw. Zeile der Kachel) | Ziel ohne Tab, `drillthrough.fields` aus den Drill-Feldern; Knopf-Verknüpfungen (Seitenwechsel) als Hinweis; mit `--base` bleiben Felder und `keepFilters`, solange Ziel und Felder gleich sind |
 | `slicers` | Filterbereich links (Handy Burger), Art Liste/Dropdown, Vorgabe, Alias | gleich |
 | `navigation`, `resolution` | Kopf-Navigation, Tab-Leiste, Burger; Querformat oder Handy 1080 × 1920 @ 400 | gleich |
 | `savedFilters`, `chipRow` | Ansichten (Chip-Zeile), Chip-Zeile aus | gleich |

@@ -124,7 +124,10 @@ Was die Shell außerdem kann (Felder in [`references/app-spec.md`](references/ap
 **gespeicherte Filter** (`savedFilters`, Chip-Zeile unter dem Seitenkopf: Klick setzt die Slicer, erneuter Klick hebt
 auf), **Tab-Leiste** (`navigation: "tabs"`, bis zu fünf Seiten unten, `pages[].tab: false` nimmt eine Seite heraus),
 **Ansichten** (Seiten mit gleicher `viewGroup` sind eine Seite mit Umschalter, die Filter bleiben), **Visual-Wechsel**
-je Kachel (`alternatives`, Schalter oben rechts, jede Fassung fragt neu ab) und `crossFilter: false`.
+je Kachel (`alternatives`, Schalter oben rechts, jede Fassung fragt neu ab), `crossFilter: false` und **Drill-through**
+(`tiles[].link: { page }` auf der Quellkachel, `pages[].drillthrough: { fields }` auf der Zielseite: Rechtsklick auf
+einen Datenpunkt oder Knopf neben dem Auswahl-Chip öffnet die Zielseite mit Filter, Chip und „Zurück“; die Zielseite
+hat keinen Tab und steht nicht im Menü). `dwg check` meldet `DRILL_FIELD`, `DRILL_SELECTION`, `DRILL_NO_SOURCE`.
 
 ## Ablauf E · Mockup aus MockupKitchen, auch fürs Handy
 
@@ -140,7 +143,8 @@ je Kachel (`alternatives`, Schalter oben rechts, jede Fassung fragt neu ab) und 
    keine Zeile über den Kacheln, die Filter stehen im Burger bzw. im Filter-Panel.
    Ein englisches Mockup (`meta.lang: "en"`) ergibt `lang: "en"` in der Spec. Slicer-Etikett ist der Alias des Felds
    aus der MockupKitchen, sonst der Spaltenname aus dem Modell (dann `slicers[].label` von Hand setzen).
-   Die Hinweise am Ende lesen: was dwg nicht bauen kann (native Visuals, Text, Sprungziele), steht dort. Warnungen
+   Die Hinweise am Ende lesen: was dwg nicht bauen kann (native Visuals, Text, Seitenwechsel per Knopf), steht dort. Drill-through-Verknüpfungen
+   werden `tiles[].link` und `pages[].drillthrough` (Drill-Feld = erste Kategorie der Kachel). Warnungen
    `SAVED_FILTER_*` und `BOOKMARKS_*` aus dem Mockup meldet dwg nicht doppelt, es sagt selbst, was es weglässt.
    Ein Oberflächen-Stil (MockupKitchen ab 0.15, `design.surface`) wird `design` in der Spec: Kopfband mit Kante bzw.
    Schatten, Filterbereich, Navigation, Fuß und Kacheln bekommen in App und PBIP die Töne des Stils
@@ -269,6 +273,9 @@ node dwg.mjs validate "<Name>.Report"
   selbst aus dieser Spec angelegt hat (Annotation `dwg.spec` in `page.json`); von Hand gebaute Seiten und Seiten aus
   älteren Läufen ohne Kennung bleiben immer. Vor `--prune` dem Nutzer die Liste zeigen:
   `node dwg.mjs pbip pages --report "<Name>.Report" --spec <spec> --prune`
+- Drill-through-Seiten (`pages[].drillthrough`) werden ausgeblendete Drill-through-Seiten mit `pageBinding` und
+  Zurück-Knopf; den Sprung bietet Power BI per Rechtsklick in jedem Visual mit dem Feld an (ChartKitchen: Kategorie und
+  Small Multiples, P&L: Kontenschlüssel bzw. erste Ebene, nur mit Interaktionen). In Desktop einmal prüfen.
 - In den Service: Fabric-Git-Integration oder `fab import`, das macht ein Mensch.
 
 ## Ablauf F · Notation und Skala

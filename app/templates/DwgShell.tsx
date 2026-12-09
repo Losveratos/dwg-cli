@@ -25,6 +25,9 @@
 // (Seiten mit gleicher viewGroup) sind eine Seite mit Umschalter, die Filter bleiben beim Wechsel.
 // Sprache der Bedienelemente aus `app.lang` (Standard de, en möglich), Gebietsschema der Visuals aus `app.locale`
 // (Standard aus lang: de-DE bzw. en-US), an ChartKitchen und P&L durchgereicht.
+// Drill-through: Seiten mit `drillthrough` stehen nicht in Menü und Tabs. Eine Kachel mit `link` springt per
+// Kontextmenü oder Knopf am Auswahl-Chip dorthin; die Werte wirken als TREATAS in allen Kacheln der Zielseite, im Kopf
+// stehen „‹ Zurück“ und ein Chip. Seitenwechsel weg von der Zielseite hebt den Drill auf.
 // Layout und Farben als Inline-Styles (ohne Tailwind lauffähig).
 // Von `dwg app page` geschrieben, wird bei jedem Lauf ersetzt.
 
@@ -33,6 +36,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 import { useSemanticModelQuery } from '@/hooks/use-semantic-model-query';
 
 import type { DaxFilter, DaxValue } from '../vendor/dwg-visuals/dwg-visuals.js';
+import type { DwgTileSpec } from './dwg-page';
 import {
   FILTER_BAR_H,
   PHONE_FACTOR,
@@ -40,6 +44,7 @@ import {
   RESOLUTION_WIDTH,
   applySavedFilter,
   columnType,
+  drillLabel,
   findPage,
   fitHeight,
   formatSlicerValue,
@@ -1147,6 +1152,36 @@ interface ShellProps {
   footer?: ReactNode;
 }
 
+/** Drill-through, solange die Zielseite offen ist: Ausgangsseite (pageId) und die Filter der Drill-Felder */
+interface DwgDrill {
+  target: string;
+  from: string;
+  fromName: string;
+  filters: DaxFilter[];
+  label: string;
+}
+
+/** Zurück-Knopf und Chip der Drill-Filter im Seitenkopf einer Drill-through-Seite */
+function DrillBar({ drill, c, k, t, style }: { drill: DwgDrill; c: Palette; k: number; t: DwgUiText; style?: CSSProperties }) {
+  return (
+    <span data-dwg-drillbar="" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 * k, flexWrap: 'wrap', ...style }}>
+      <a
+        href={`#${drill.from}`}
+        data-dwg-drill-back=""
+        aria-label={t.drillBackTo(drill.fromName)}
+        title={t.drillBackTo(drill.fromName)}
+        style={{ ...pill(c, false, k), display: 'inline-flex', alignItems: 'center', gap: 4 * k, textDecoration: 'none' }}
+      >
+        <Icon d={ICON_PREV} size={14 * k} />
+        {t.drillBack}
+      </a>
+      <span data-dwg-drill-filter="" title={t.drillChipTitle} style={{ ...pill(c, true, k), cursor: 'default' }}>
+        {drill.label}
+      </span>
+    </span>
+  );
+}
+
 export function DwgShell({ app, connection, isDark, title, subtitle, actions, footer }: ShellProps) {
   const c = palette(isDark);
   const zp = zonePalettes(c, isDark ? undefined : app.design);
@@ -1166,11 +1201,27 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
     return v ? v === 'on' : Boolean(app.visualHeaders);
   });
 
+  // Drill-through: gilt, solange die Zielseite offen ist; jeder andere Seitenwechsel (Zurück, Menü, Link) hebt ihn auf
+  const [drill, setDrill] = useState<DwgDrill | null>(null);
   useEffect(() => {
-    const onHash = () => setPage(findPage(app, window.location.hash));
+    const onHash = () => {
+      const next = findPage(app, window.location.hash);
+      setPage(next);
+      setDrill((d) => (d && d.target === pageId(next) ? d : null));
+    };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, [app]);
+  const onDrill = useCallback(
+    (target: DwgPageSpec, drillFilters: DaxFilter[], _tile: DwgTileSpec) => {
+      const from = viewRoot(app.pages, page);
+      setDrill({ target: pageId(target), from: pageId(page), fromName: pageLabel(from), filters: drillFilters, label: drillLabel(drillFilters, lang, app.locale) });
+      setPage(target);
+      if (typeof window !== 'undefined') window.location.hash = `#${pageId(target)}`;
+    },
+    [app.pages, app.locale, page, lang]
+  );
+  const activeDrill = drill && drill.target === pageId(page) ? drill : null;
 
   const defaults = useMemo(() => slicerDefaults(app.slicers, app.columnTypes), [app.slicers, app.columnTypes]);
   // gespeicherte Filter: setzen die Slicer (übrige auf Vorgabe) und ggf. weitere Filter; sie gelten, solange die
@@ -1194,9 +1245,15 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
   const changedCount = app.slicers.filter((s) => !sameValues(state[s.column] ?? [], defaults[s.column] ?? [])).length;
   const resetFilters = useCallback(() => setState(() => defaults), [defaults]);
   // eine Referenz je Auswahl: Theme, Fenstergröße, Auflösung und Kopfzeilen lösen keine neuen Abfragen aus
-  const filters = useMemo(
+  const shellFilters = useMemo(
     () => [...slicerFilters(app.slicers, state, app.columnTypes), ...(extra ?? [])],
     [app.slicers, state, app.columnTypes, extra]
+  );
+  // auf einer Drill-through-Seite: Drill-Filter dazu (keepFilters false: nur sie)
+  const keep = page.drillthrough?.keepFilters !== false;
+  const filters = useMemo(
+    () => (activeDrill ? [...(keep ? shellFilters : []), ...activeDrill.filters] : shellFilters),
+    [activeDrill, keep, shellFilters]
   );
   const groups = navGroups(app.pages, lang);
   // Ansichten: Navigation zeigt die Hauptseite, der Schalter im Kopf die Ansichten
@@ -1517,6 +1574,7 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
                     </h2>
                   </div>
                   {views.length > 0 && <ViewSwitch views={views} page={page} c={zp.head} k={kp * 0.85} t={t} style={{ flex: 'none' }} />}
+                  {activeDrill && <DrillBar drill={activeDrill} c={zp.head} k={kp * 0.85} t={t} style={{ flex: 'none' }} />}
                   {actions && <div style={{ flex: 'none' }}>{actions}</div>}
                 </header>
               )}
@@ -1563,6 +1621,8 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
                   colors={zp.tiles}
                   uiScale={kp * 0.85}
                   crossFilter={app.crossFilter !== false}
+                  pages={app.pages}
+                  onDrill={onDrill}
                   phone
                   fitVisuals
                   onResetFilters={changedCount ? resetFilters : undefined}
@@ -1670,9 +1730,11 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
                 {root.template && <b style={{ fontWeight: 700 }}>{root.template} </b>}
                 {pageName(root)}
               </span>
-              <span aria-hidden style={{ flex: 'none', color: cn.muted, font: `400 11px/16px ${FONT}` }}>
-                {at + 1}/{nav.length}
-              </span>
+              {at >= 0 && (
+                <span aria-hidden style={{ flex: 'none', color: cn.muted, font: `400 11px/16px ${FONT}` }}>
+                  {at + 1}/{nav.length}
+                </span>
+              )}
             </button>
             {step(next, 'next')}
           </div>
@@ -1742,7 +1804,13 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
               c={hc}
               k={scaled ? k : 1.25}
               loc={loc}
-              views={views.length ? <ViewSwitch views={views} page={page} c={hc} k={scaled ? k * 0.9 : 1} t={t} /> : undefined}
+              views={
+                views.length ? (
+                  <ViewSwitch views={views} page={page} c={hc} k={scaled ? k * 0.9 : 1} t={t} />
+                ) : activeDrill ? (
+                  <DrillBar drill={activeDrill} c={hc} k={scaled ? k * 0.9 : 1} t={t} />
+                ) : undefined
+              }
               saved={
                 savedOff && !hasPanel ? (
                   <SavedFilterChips app={app} active={activeSaved} onApply={applySaved} c={hc} k={scaled ? k * 0.9 : 1} t={t} />
@@ -1838,6 +1906,8 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
                 colors={zp.tiles}
                 uiScale={scaled ? k * 0.85 : 1}
                 crossFilter={app.crossFilter !== false}
+                pages={app.pages}
+                onDrill={onDrill}
                 fitVisuals
                 onResetFilters={changedCount ? resetFilters : undefined}
                 onTileNeed={scaled ? onTileNeed : undefined}
