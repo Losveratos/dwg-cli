@@ -142,9 +142,10 @@ brings the skill `dwg` and the MCP server `dwg` (tools `kitchen_open` … `dwg_d
 `claude plugin marketplace add Losveratos/dwg-cli` and `claude plugin install dwg@dwg-cli` (`--scope project` writes
 it into `.claude/settings.json` of the project, for the whole team).
 
-- **Windows, once before:** `git config --global core.longpaths true`. The repo has paths up to 186 characters
-  (custom visuals inside the example reports); behind `C:\Users\<name>\.claude\plugins\…` Git's default limit of
-  260 stops the clone and the marketplace is reported as not found. macOS and Linux need nothing.
+- **Windows:** works for user names up to 33 characters. The longest path in the repo has 168 characters (custom
+  visuals inside the example reports), Claude Code clones into `C:\Users\<name>\.claude\plugins\marketplaces\temp_…\`,
+  and Git stops at 259 characters unless long paths are on. If the marketplace is reported as not found, run
+  `git config --global core.longpaths true` once and add it again. macOS and Linux need nothing.
 - **Needs:** Node 20 or newer on the `PATH`. No `npm install`: the MCP server, `mockup open`, `check`, `app page` and
   `pbip pages` run without packages. `dwg validate` (also inside `dwg deploy` with a report) needs them once:
   `npm ci --no-audit --no-fund` in the plugin folder; `node dwg.mjs doctor` there tells you.
@@ -174,7 +175,7 @@ node dwg.mjs check --spec quickstart/app-spec.json --model "$M"   # structure, r
 
 # 3 · the same pages as a Power BI project
 node dwg.mjs pbip new --out quickstart/Quickstart.Report --name Quickstart --model "$M" \
-  --template "examples/showcase/ZlatyLev Showcase.Report"
+  --template "examples/Showcase.Report"
 node dwg.mjs pbip register --report quickstart/Quickstart.Report \
   --pbiviz visuals/pbiviz/chartKitchenByDatenWG.1.62.0.0.pbiviz --pbiviz visuals/pbiviz/pnlByDatenWG.1.12.0.0.pbiviz
 node dwg.mjs pbip pages --report quickstart/Quickstart.Report --spec quickstart/app-spec.json
@@ -199,7 +200,7 @@ node dwg.mjs lint --spec quickstart/app-spec.json
 
 # 3 · the same pages as a Power BI project
 node dwg.mjs pbip new --out quickstart/Quickstart.Report --name Quickstart --model $M `
-  --template "examples/showcase/ZlatyLev Showcase.Report"
+  --template "examples/Showcase.Report"
 node dwg.mjs pbip register --report quickstart/Quickstart.Report `
   --pbiviz visuals/pbiviz/chartKitchenByDatenWG.1.62.0.0.pbiviz --pbiviz visuals/pbiviz/pnlByDatenWG.1.12.0.0.pbiviz
 node dwg.mjs pbip pages --report quickstart/Quickstart.Report --spec quickstart/app-spec.json

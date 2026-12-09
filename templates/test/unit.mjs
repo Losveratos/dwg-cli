@@ -458,7 +458,7 @@ ok("pbip: fehlender Bericht, Vorlagenbericht und Modellordner mit klarer Meldung
     let r = run("pbip", "pages", "--report", path.join(tmp, "Nix.Report"), "--spec", spec);
     assert.equal(r.status, 1);
     assert.match(r.stderr, /Bericht .*Nix\.Report nicht gefunden \(definition\.pbir fehlt\)/);
-    const tpl = path.join(ROOT, "examples", "showcase", "ZlatyLev Showcase.Report");
+    const tpl = path.join(ROOT, "examples", "Showcase.Report");
     r = run("pbip", "new", "--out", path.join(tmp, "N.Report"), "--name", "N", "--model", path.join(tmp, "KeinModell"), "--template", tpl);
     assert.equal(r.status, 1);
     assert.match(r.stderr, /Modellordner .*KeinModell nicht gefunden/);

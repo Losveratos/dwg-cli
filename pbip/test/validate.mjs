@@ -134,7 +134,7 @@ async function checkReport(reportDir) {
 }
 
 const targets = process.argv.slice(2).length ? process.argv.slice(2)
-    : ["DWG GuV.Report", "showcase/ZlatyLev Showcase.Report"].map(r => path.join(ROOT, "examples", r));
+    : ["DWG GuV.Report", "Showcase.Report"].map(r => path.join(ROOT, "examples", r));
 let failed = 0;
 for (const t of targets) {
     const r = await checkReport(path.resolve(t));

@@ -69,15 +69,16 @@ const readme = fs.readFileSync(path.join(ROOT, "README.md"), "utf8");
 check("README nennt beide Installationszeilen", INSTALL_LINES.every(l => readme.includes(l)));
 
 {
-    // Windows: Claude Code klont nach C:\Users\<Name>\.claude\plugins\marketplaces\temp_<13 Ziffern>\ (59 Zeichen + Name).
-    // Ohne core.longpaths stoppt Git bei 260 Zeichen. Längere Pfade als heute (186, Showcase-Bericht) nicht zulassen.
+    // Windows: Claude Code klont nach C:\Users\<Name>\.claude\plugins\marketplaces\temp_<13 Ziffern>\ (58 Zeichen + Name).
+    // Ohne core.longpaths stoppt Git bei 259 Zeichen (gemessen). Mit 168 reicht es bis 33 Zeichen Benutzername; die
+    // Custom Visuals der Beispielberichte allein haben 143 Zeichen (CustomVisuals/<guid>/resources/<guid>.pbiviz.json).
     const ls = spawnSync("git", ["ls-files", "-z"], { cwd: ROOT, encoding: "utf8" });
     if (ls.status !== 0) { skip("Pfadlänge für Windows", "kein git"); }
     else {
         const files = ls.stdout.split("\0").filter(Boolean);
         const longest = files.reduce((a, f) => (f.length > a.length ? f : a), "");
-        check("Pfadlänge für Windows: kein Repo-Pfad über 186 Zeichen, README nennt core.longpaths",
-            longest.length <= 186 && readme.includes("git config --global core.longpaths true"), `${longest.length} ${longest}`);
+        check("Pfadlänge für Windows: kein Repo-Pfad über 168 Zeichen, README nennt core.longpaths als Ausweg",
+            longest.length <= 168 && readme.includes("git config --global core.longpaths true"), `${longest.length} ${longest}`);
     }
 }
 

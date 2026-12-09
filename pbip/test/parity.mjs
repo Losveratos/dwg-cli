@@ -29,7 +29,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DWG = path.resolve(HERE, "../..");
 const ROOT = DWG;
 const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; };
-const REPORT = path.resolve(arg("report", path.join(ROOT, "examples", "showcase", "ZlatyLev Showcase.Report")));
+const REPORT = path.resolve(arg("report", path.join(ROOT, "examples", "Showcase.Report")));
 const SPEC = path.resolve(arg("spec", path.join(DWG, "specs", "showcase.json")));
 const ONLY = arg("only") ? new Set(arg("only").split(",")) : null;
 const APP_MODE = process.argv.includes("--app");

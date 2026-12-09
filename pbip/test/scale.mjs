@@ -21,7 +21,7 @@ import { createEngine } from "../../app/test/minidax.mjs";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "../..");
 const MODEL_DIR = path.join(ROOT, "examples", "showcase", "ZlatyLev Showcase.SemanticModel");
-const TEMPLATE = path.join(ROOT, "examples", "showcase", "ZlatyLev Showcase.Report");
+const TEMPLATE = path.join(ROOT, "examples", "Showcase.Report");
 const PBIVIZ = path.join(ROOT, "visuals", "pbiviz");
 const readJson = f => JSON.parse(fs.readFileSync(f, "utf8"));
 const model = readModel(MODEL_DIR);

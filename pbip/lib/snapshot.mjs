@@ -29,7 +29,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DWG = path.resolve(HERE, "../..");
 export const DEFAULTS = {
     model: path.join(DWG, "examples", "showcase", "ZlatyLev Showcase.SemanticModel"),
-    template: path.join(DWG, "examples", "showcase", "ZlatyLev Showcase.Report"),
+    template: path.join(DWG, "examples", "Showcase.Report"),
     data: path.join(DWG, "app", "test", "datasets", "showcase.mjs"),
     pbiviz: path.join(DWG, "visuals", "pbiviz"),
 };
