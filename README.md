@@ -145,7 +145,7 @@ node dwg.mjs check --spec quickstart/app-spec.json --model "$M"   # structure, r
 node dwg.mjs pbip new --out quickstart/Quickstart.Report --name Quickstart --model "$M" \
   --template "examples/showcase/ZlatyLev Showcase.Report"
 node dwg.mjs pbip register --report quickstart/Quickstart.Report \
-  --pbiviz visuals/pbiviz/chartKitchenByDatenWG.1.61.0.0.pbiviz --pbiviz visuals/pbiviz/pnlByDatenWG.1.11.0.0.pbiviz
+  --pbiviz visuals/pbiviz/chartKitchenByDatenWG.1.62.0.0.pbiviz --pbiviz visuals/pbiviz/pnlByDatenWG.1.12.0.0.pbiviz
 node dwg.mjs pbip pages --report quickstart/Quickstart.Report --spec quickstart/app-spec.json
 node dwg.mjs validate quickstart/Quickstart.Report
 
@@ -170,7 +170,7 @@ node dwg.mjs lint --spec quickstart/app-spec.json
 node dwg.mjs pbip new --out quickstart/Quickstart.Report --name Quickstart --model $M `
   --template "examples/showcase/ZlatyLev Showcase.Report"
 node dwg.mjs pbip register --report quickstart/Quickstart.Report `
-  --pbiviz visuals/pbiviz/chartKitchenByDatenWG.1.61.0.0.pbiviz --pbiviz visuals/pbiviz/pnlByDatenWG.1.11.0.0.pbiviz
+  --pbiviz visuals/pbiviz/chartKitchenByDatenWG.1.62.0.0.pbiviz --pbiviz visuals/pbiviz/pnlByDatenWG.1.12.0.0.pbiviz
 node dwg.mjs pbip pages --report quickstart/Quickstart.Report --spec quickstart/app-spec.json
 node dwg.mjs validate quickstart/Quickstart.Report
 
@@ -201,6 +201,7 @@ clear (several measure families, a structure axis), it stops and lists candidate
 | `mockup pull [--out <spec>] [--port <n> \| --spec <spec>] [--json]`, `mockup push --in <spec> [--port <n> \| --spec <spec>] [--if-rev <n>]` | live with an open `mockup open`: `pull` gives the current state of the page as app spec at any time (stdout without `--out`), `push` puts an app spec into the open page, which applies it at once (undo works). `--if-rev` only if nobody changed the state since that rev (else 409) |
 | `mockup export --in <spec> --out <name.mockup.json \| mockup-spec.json \| name.zip> [--model …]` | a spec as MockupKitchen draft: `.mockup.json` opens in MockupKitchen 0.14 (File › Open), `mockup-spec.json` is the export spec (specVersion 4), `.zip` both. Pages, grid, tiles with roles, frame (header, navigation, filter, footer, tab bar, burger), format and design (with `design` the surface style of MockupKitchen 0.15 and all zone colors); anything else as a hint |
 | `deploy --spec … --workspace <ws> [--model <model in the workspace>] [--app <Rayfin app>] [--pbip <project \| X.Report>] [--no-app] [--no-pbip] [--no-validate] [--refresh] [--plan \| --yes]` | the last step in one command: app and report into a workspace, onto a model that is already there. Without `--yes` only the plan, nothing changes (see [Deploy](#deploy)) |
+| `mockup export --in <spec> --out <name.mockup.json \| mockup-spec.json \| name.zip> [--model …]` | a spec as MockupKitchen draft: `.mockup.json` opens in MockupKitchen 0.14 and later (File › Open; written for 0.15.1), `mockup-spec.json` is the export spec (specVersion 4), `.zip` both. Pages, grid, tiles with roles, frame (header, navigation, filter, footer, tab bar, burger), format and design (with `design` the surface style of MockupKitchen 0.15 and all zone colors); anything else as a hint |
 
 Run `node dwg.mjs` for the full help.
 

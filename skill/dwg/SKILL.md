@@ -137,21 +137,22 @@ je Kachel (`alternatives`, Schalter oben rechts, jede Fassung fragt neu ab) und 
 ## Ablauf G · Vorhandene Spec in MockupKitchen weiterskizzieren
 
 1. **Export:** `node dwg.mjs mockup export --in <spec> --out <name>.mockup.json [--model <X>.SemanticModel]`.
-   Die Arbeitsdatei öffnet MockupKitchen 0.14 über Datei › Öffnen. `--out mockup-spec.json` schreibt die Export-Spec
+   Die Arbeitsdatei öffnet MockupKitchen ab 0.14 über Datei › Öffnen (dwg schreibt für 0.15.1). `--out mockup-spec.json` schreibt die Export-Spec
    (specVersion 4, die öffnet MockupKitchen nicht, nur `mockup import` liest sie), `--out <name>.zip` beides.
    Übertragen werden Seiten, Lage (Raster mit den Brüchen des dwg-Rasters, pixelgleich zurück), Kacheln mit Art und
-   Rollen (ChartKitchen-Modus → Art, P&L-Template und Ansicht, KPI, Visual-Wechsel), Ansichten, Rahmen (Kopf, Seitenmenü
+   Rollen (ChartKitchen-Modus → Art, auch Fläche, Serienlinien mit Index, Kumuliert, Marimekko, Zeitpfad; Small
+   Multiples bei Scatter und Anteil; P&L-Template und Ansicht, KPI, Visual-Wechsel), Ansichten, Rahmen (Kopf, Seitenmenü
    oder Tab-Leiste, Filter links bzw. Burger, Fuß mit Text, gespeicherte Filter, Chip-Zeile), Format (Querformat,
    Handy 1080 × 1920 @ 400) und Gestaltung (Shell-Farben von dwg, Seitenhintergrund; mit `design` der Oberflächen-Stil
    mit allen Zonentönen, MockupKitchen ab 0.15).
-2. **Hinweise lesen:** Rollen ohne Platz in MockupKitchen (P&L-Kontenrollen, Karten-Kategorie, Forecast bei gestapelten
-   Säulen), doppelte Kachel-IDs (in MockupKitchen mit Präfix `p<Seite>_`), überdeckte Kacheln, Kacheln außerhalb des
+2. **Hinweise lesen:** Rollen ohne Platz in MockupKitchen (P&L-Kontenrollen, Karte je Kategorie, Forecast bei Stapel
+   und Index, Serie im Scatter, Small Multiples im Zeitpfad), doppelte Kachel-IDs (in MockupKitchen mit Präfix `p<Seite>_`), überdeckte Kacheln, Kacheln außerhalb des
    Inhaltsbereichs, verschiedene Seitengrößen, `crossFilter: false`. Mit `--model` kennt MockupKitchen die Felder.
 3. **In MockupKitchen ändern, exportieren** (mockup-spec.json oder ZIP).
 4. **Zurück:** `node dwg.mjs mockup import --in <Export> --out <spec> --base <Ausgangs-Spec>`. Ohne Änderung kommt die
    Ausgangs-Spec unverändert zurück. Je Kachel gilt: Art, Rollen und Optionen gleich → Kachel aus `--base` (Formatbereich,
    `sortBy`, `displayNames`, Filter, Formate, IDs); Lage gleich → Rechteck aus `--base`; sonst gilt MockupKitchen,
-   Formatbereich und Anzeigenamen gleicher Felder bleiben. Seiten und Spec behalten, was MockupKitchen nicht kennt
+   Formatbereich und Anzeigenamen gleicher Felder bleiben, bei gleicher Art auch die Rollen ohne Platz in MockupKitchen. Seiten und Spec behalten, was MockupKitchen nicht kennt
    (`group`, `template`, `filters`, `notation`, `footer`, `visualHeaders`, Seitengrößen). Ohne `--base` fehlt all das.
 
 ## Ablauf H · Rundlauf: Vorschlag, MockupKitchen, zurück, Deploy
@@ -217,7 +218,8 @@ hängt `kitchen_attach(port?, spec?)` den Agenten an diese Seite; danach wirken 
 5. `dwg_check`, dann Michael fragen und `dwg_build_app` bzw. `dwg_build_pbip` (oder die Befehle direkt). In den
    Workspace: `dwg_deploy` ohne `confirm` liefert den Plan; nach Michaels Freigabe dieselben Argumente mit `confirm: true`.
 
-Grenzen: Was MockupKitchen nicht trägt, kommt über `--base` zurück, solange Art und Rollen der Kachel gleich bleiben.
+Grenzen: Was MockupKitchen nicht trägt, kommt über `--base` zurück, solange die Art der Kachel gleich bleibt (nach
+geänderten Rollen bleiben Formatbereich, Filter und die Rollen ohne Platz in MockupKitchen).
 Ein Stand des Agenten ersetzt die Skizze der Seite: Michaels Änderung der letzten 1 bis 2 Sekunden kann dabei verloren
 gehen. Eine Sitzung je Server; `kitchen_open` ersetzt die vorige nur ohne ungesicherte Änderungen (sonst
 `replace=true`). Der letzte Entwurf liegt im Temp-Ordner (`dwg-mcp-entwurf`), `kitchen_open` mit `resume=true` holt ihn.

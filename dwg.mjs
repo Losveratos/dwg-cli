@@ -96,7 +96,7 @@ const HELP = `dwg · eine App-Spec für Fabric App und Power BI
                                          --base: Ausgangs-Spec eines mockup export; was MockupKitchen nicht trägt
                                          (Formatbereich, sortBy, Filter, Fußtext, IDs, Seitengrößen), kommt von dort
   mockup export --in <app-spec.json> --out <name.mockup.json | mockup-spec.json | name.zip> [--model <Y.SemanticModel>]
-                                         App-Spec als MockupKitchen-Stand: .mockup.json öffnet MockupKitchen 0.14
+                                         App-Spec als MockupKitchen-Stand: .mockup.json öffnet MockupKitchen ab 0.14
                                          (Datei › Öffnen), mockup-spec.json ist die Export-Spec (specVersion 4), .zip beides.
                                          Seiten, Raster, Kacheln mit Rollen, Rahmen, Format und Gestaltung; Rest als Hinweis
   mockup open --spec <app-spec.json> [--out <app-spec.json>] [--model <Y.SemanticModel>] [--kitchen <Klon> | --live]
