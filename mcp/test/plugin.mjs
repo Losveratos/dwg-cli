@@ -67,6 +67,14 @@ check("MCP-Server dwg: node ${CLAUDE_PLUGIN_ROOT}/dwg.mjs mcp --live",
 check("keine .mcp.json im Repo-Root", !fs.existsSync(path.join(ROOT, ".mcp.json")));
 const readme = fs.readFileSync(path.join(ROOT, "README.md"), "utf8");
 check("README nennt beide Installationszeilen", INSTALL_LINES.every(l => readme.includes(l)));
+{
+    // Doku-Seite: Installationszeilen, und jeder Link auf eine Datei im Repo führt irgendwohin
+    const page = fs.readFileSync(path.join(ROOT, "docs", "plugin-installieren.md"), "utf8");
+    const dead = [...page.matchAll(/\]\((?!https?:)([^)#]+)(#[^)]*)?\)/g)].map(m => m[1]).filter(l => !fs.existsSync(path.join(ROOT, "docs", l)));
+    check("docs/plugin-installieren.md: beide Installationszeilen, Klon-Weg, core.longpaths, keine toten Links, in README und Handbuch verlinkt",
+        INSTALL_LINES.every(l => page.includes(l)) && page.includes("node install.mjs") && page.includes("git config --global core.longpaths true") && dead.length === 0
+        && readme.includes("docs/plugin-installieren.md") && fs.readFileSync(path.join(ROOT, "docs", "handbuch.md"), "utf8").includes("plugin-installieren.md"), dead.join(", "));
+}
 
 {
     // Windows: Claude Code klont nach C:\Users\<Name>\.claude\plugins\marketplaces\temp_<13 Ziffern>\ (58 Zeichen + Name).

@@ -136,6 +136,9 @@ dwg is also a Claude Code plugin. In any Claude Code session (terminal, desktop 
 /plugin install dwg@dwg-cli
 ```
 
+Step by step with the output you should see, checks, first use, troubleshooting and links (German):
+[`docs/plugin-installieren.md`](docs/plugin-installieren.md).
+
 Then start a new session (or `/reload-plugins`) and say: *„Open specs/showcase.json in MockupKitchen.“* The plugin
 brings the skill `dwg` and the MCP server `dwg` (tools `kitchen_open` … `dwg_deploy`, shown as
 `mcp__plugin_dwg_dwg__…`). MockupKitchen comes from the live page, so no Kitchen clone is needed. From a shell:

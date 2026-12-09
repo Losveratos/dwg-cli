@@ -19,6 +19,8 @@
     A literal NUL character in `pbip/lib/report.mjs` became `\u0000` (the file counted as binary). Test
     `mcp/test/directory.mjs` (29 checks from the submission checklist, server started from the folder). Guide:
     `docs/plugin-einreichen.md`. The folder is published as `Losveratos/dwg-claude-plugin`.
+  - Page `docs/plugin-installieren.md`: both ways to install (plugin, clone), the output to expect, checks, first use,
+    troubleshooting, links.
   - `dwg mcp` started by the plugin resolves relative paths from the project (`CLAUDE_PROJECT_DIR`), then the dwg folder.
   - `dwg doctor`: new step for the plugin (installed scopes and versions from `installed_plugins.json`, running as
     plugin, skill twice); without packages as plugin a hint, not an error; `dwg install` from a plugin folder does not

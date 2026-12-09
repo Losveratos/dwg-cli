@@ -35,6 +35,8 @@ Einen fremden Skill gleichen Namens ersetzt er nur mit `--force`. Für Claude De
 
 ## In einem anderen Claude nutzen
 
+Schritt für Schritt mit Ausgaben, Prüfung, erstem Einsatz, Abhilfen und Links: [`plugin-installieren.md`](plugin-installieren.md).
+
 dwg ist auch ein Plugin für Claude Code. In einer beliebigen Sitzung (Terminal, Desktop-App, IDE) zwei Zeilen:
 
 ```
