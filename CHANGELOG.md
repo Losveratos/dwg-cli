@@ -25,6 +25,24 @@
     the chain with stand-ins for `fab`, `te`, `pbir` and `rayfin` (`deploy/test/fake-runner.mjs`, `DWG_DEPLOY_RUNNER`
     for tests only) while the dwg steps run for real on copies, aborts (check, import with full message, rayfin,
     connector on another model), switches, CLI and the MCP tool. No Fabric access in tests.
+- **`dwg model check` and `dwg model scaffold`: get the semantic model ready for P&L (09.12.2026).** New folder
+  `model/` with its own TMDL reader (follows the tab indentation: tables, columns, measures, calculation groups,
+  partitions, relationships, storage mode).
+  - `model check --model <X.SemanticModel> [--spec <spec>] [--json] [--strict]`: traffic light, plain text and fix per
+    point: date table (marked, month name sorted, period, actual flag or last actual date), scenario measures per KPI
+    (AC, PY, PL, FC, „bis Ist“, PL FY, FC FY, ΔPY, ΔPL, in a table: have, scaffold can add, missing base), sort
+    columns, P&L account dimension (L1..Ln, ID, SortOrder, RowType, FormulaDef, SignConvention, DisplayInvert,
+    VarianceInvert), KPI dimension or calculation group for cards, the 47 templates with their required fields, and
+    with `--spec` per tile which fields are missing. Exit 0 without red, 1 otherwise, 2 on call or read errors.
+  - `model scaffold --model … [--plan | --apply] [--accounts <csv>] [--measure …] [--kpi …|--no-kpi] [--deltas]`:
+    plan by default, `--apply` writes with `te script` and runs `te validate --errors-only`. Scenarios by swapping the
+    scenario in the AC expression, PY else by time intelligence, PL and FC never invented; „bis Ist“, full year, sort
+    columns, date table marked (or created with `CALENDARAUTO`), calculation group `Kennzahl` for ChartKitchen cards,
+    account table from a CSV chart of accounts (levels from ParentID, sort per level, M `#table` partition). Direct
+    Lake: no calculated objects, the chart of accounts is written as CSV for `fab table load`.
+  - Fixtures `model/test/fixtures/` (Unvollstaendig, Vollstaendig, kontenplan.csv, spec.json), tests
+    `model/test/unit.mjs` (24 checks, in `npm test`) and `model/test/apply.mjs` (needs te, skipped without).
+    `templates/lib/suggest.mjs` exports `COLUMN_RULES` and `LEVEL_RX`.
 - **Drill-through in App, Power BI and MockupKitchen (09.12.2026).** New spec fields `pages[].drillthrough
   { fields, keepFilters? }` (target) and `tiles[].link { page }` (source), shared logic in `app/lib/drill.mjs`.
   - App (`DwgPage`, `DwgShell`): right click on a data point opens a menu „Drill-through: <page>“ (from the visual's

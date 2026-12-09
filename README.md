@@ -196,6 +196,7 @@ clear (several measure families, a structure axis), it stops and lists candidate
 | `validate [<X.Report>]` | validate a report against the PBIR schemas |
 | `lint --spec … [--strict] [--json]` | pixel grid and accessibility |
 | `check --spec … [--model …] [--report …] [--app …] [--notation] [--data …] [--json] [--strict] [--fix] [--only CODE,…]` | check a spec without an app or a report: structure (`SPEC`), roles and bindings per tile, with `--model` also the fields (`FIELD`); warnings for fixed year, month or date filters (`TIME_FILTER`, a slicer with a default is usually better) and, with `--app`, fonts loaded from third-party servers (`FONT`). `--notation` adds the notation rules (specs with `specVersion` 2 or a `notation` block; `--report`/`--app` for rules on the report and the app code, also without `--spec`), `--fix` applies their patches and writes the spec once. Findings with `code`, `page`, `tile`, `patch`; exit 0 without errors (`--strict`: without warnings), 1 on findings, 2 on call or read errors |
+| `model check --model … [--spec …] [--json] [--strict]`, `model scaffold --model … [--plan \| --apply] [--accounts <chart.csv>] [--measure …] [--deltas]` | is the semantic model ready for P&L and ChartKitchen, and create what is missing (see [Preparing the model](#preparing-the-model)) |
 | `mockup build`, `mockup import --in … --out … [--base <spec>]` | MockupKitchen building blocks and import; `--base` takes back what MockupKitchen cannot hold (format pane, sort, display names, filters, footer, ids, page sizes) from the spec a `mockup export` started from |
 | `mockup open --spec <spec> [--out <spec>] [--model …] [--kitchen <clone> \| --live] [--port <n>] [--no-browser] [--stay] [--keep]` | the round trip without files by hand: a small server on 127.0.0.1 with a random token serves MockupKitchen (Kitchen clone, else the live page through the same server) and the draft; „Back to dwg“ posts the export, dwg runs `mockup import --base` and writes the spec (in place without `--out`), then exits (`--stay` keeps it running). Moved tiles keep their id and format. Ctrl+C cancels. `--no-browser` only prints the address (for a browser inside the agent) |
 | `mockup pull [--out <spec>] [--port <n> \| --spec <spec>] [--json]`, `mockup push --in <spec> [--port <n> \| --spec <spec>] [--if-rev <n>]` | live with an open `mockup open`: `pull` gives the current state of the page as app spec at any time (stdout without `--out`), `push` puts an app spec into the open page, which applies it at once (undo works). `--if-rev` only if nobody changed the state since that rev (else 409) |
@@ -337,6 +338,29 @@ PATH (`DWG_FAB`, `DWG_TE`, `DWG_PBIR` point to other programs).
 
 In `dwg mcp` the same is the tool `dwg_deploy`: it always returns the plan first; `confirm: true` runs it, and only
 with exactly the arguments of a clean plan before (one run per plan). The agent asks you before it confirms.
+## Preparing the model
+
+Good pages need a model that speaks the scenario notation. `dwg model check` says per point, with traffic light, plain
+text and a fix, whether a model is there: date table (marked, month name with sort column, period, actual flag or
+last actual date), scenario measures per KPI (AC, PY, PL, FC, „bis Ist“, full year, variances; names as in
+`tile add`), sort columns for categories, an account dimension for P&L (L1..Ln, AccountID, SortOrder, RowType,
+FormulaDef, SignConvention, DisplayInvert, VarianceInvert), a KPI dimension or calculation group for KPI cards, and
+which of the 47 templates find their required fields. With `--spec` it lists per tile what is missing.
+
+```bash
+node dwg.mjs model check --model examples/showcase/"ZlatyLev Showcase.SemanticModel" --spec specs/showcase.json
+node dwg.mjs model scaffold --model <X>.SemanticModel --accounts chart-of-accounts.csv      # the plan, nothing written
+node dwg.mjs model scaffold --model <X>.SemanticModel --accounts chart-of-accounts.csv --apply
+```
+
+`scaffold` derives what it can: PY by swapping the scenario in the AC expression (`[GuV ± AC]` → `[GuV ± PY]`,
+`'Fakten'[AC]` → `'Fakten'[PY]`), else by time intelligence; PL and FC only by swapping (no data, no measure);
+„bis Ist“ over the actual flag or a helper „Letzter Ist-Tag“; full year; sort columns; marks the date table; a
+calculation group `Kennzahl` with placeholder measures for ChartKitchen cards; an account table from a CSV chart of
+accounts (levels from `ParentID` or `L1..Ln`, defaults with a note). `--apply` writes through the Tabular Editor CLI
+(`te script`, about a minute per phase) and then runs `te validate --errors-only`. Direct Lake models get no
+calculated columns or tables: dwg writes the chart of accounts as CSV for `fab table load` and names the steps.
+Exit codes of `check`: 0 without red (`--strict`: without yellow), 1 otherwise, 2 on call or read errors.
 
 ## The spec
 
@@ -400,6 +424,7 @@ npm test               # adapter, generators, templates, Mini-DAX, app pages and
                        # mockup/test/open-browser.mjs needs a Kitchen clone with dwg-bridge.js (DWG_KITCHEN), else skipped
                        # mcp/test/mcp.mjs: MCP client over stdio and the view in a sandboxed iframe (needs a Kitchen clone)
                        # deploy/test/deploy.mjs: plan and command chain of dwg deploy with stand-ins, no Fabric access
+                       # model/test/unit.mjs: model check and scaffold on fixtures; model/test/apply.mjs: --apply (needs te, else skipped)
 npm run test:showcase  # renders all 47 showcase pages, screenshots in app/test/out/showcase/
 npm run test:all       # also rebuilds the adapter from the Kitchen repo
 ```

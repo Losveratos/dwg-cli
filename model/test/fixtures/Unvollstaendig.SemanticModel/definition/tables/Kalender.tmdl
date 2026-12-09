@@ -1,0 +1,37 @@
+table Kalender
+
+	column Datum
+		dataType: dateTime
+		formatString: dd.MM.yyyy
+		summarizeBy: none
+		sourceColumn: Datum
+
+	column Jahr
+		dataType: int64
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: Jahr
+
+	column Monat
+		dataType: int64
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: Monat
+
+	column Monatsname
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Monatsname
+
+	partition Kalender = m
+		mode: import
+		source =
+				let
+				    Tage = List.Dates(#date(2025, 1, 1), 730, #duration(1, 0, 0, 0)),
+				    Tabelle = Table.FromList(Tage, Splitter.SplitByNothing(), type table [Datum = date]),
+				    Jahr = Table.AddColumn(Tabelle, "Jahr", each Date.Year([Datum]), Int64.Type),
+				    Monat = Table.AddColumn(Jahr, "Monat", each Date.Month([Datum]), Int64.Type),
+				    Monatsname = Table.AddColumn(Monat, "Monatsname", each Date.ToText([Datum], "MMM", "de-DE"), type text)
+				in
+				    Monatsname
+

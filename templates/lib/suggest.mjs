@@ -119,7 +119,7 @@ function measureCandidates(fields, roleName, anchor, toActual = false) {
     return out.sort((a, b) => b.score - a.score || a.field.name.localeCompare(b.field.name));
 }
 
-const COLUMN_RULES = {
+export const COLUMN_RULES = {
     // P&L-Logik: Name der Spalte, bevorzugt in der Tabelle der Ebenen
     account: /^(konto|account)[\s_]*(id|nr|key)$|^(konto|account)id$/i,
     parent: /^parent|eltern|parent[\s_]*(account)?[\s_]*id$/i,
@@ -132,7 +132,7 @@ const COLUMN_RULES = {
     varianceInvert: /^variance[\s_]*invert$/i,
     comment: /^(kommentar|comment|bemerkung)$/i,
 };
-const LEVEL_RX = /^(?:l|ebene|level)[\s_]*(\d+)$/i;
+export const LEVEL_RX = /^(?:l|ebene|level)[\s_]*(\d+)$/i;
 
 /** Ebenen-Spalten je Tabelle (L1..Ln, Ebene 1..n), aufsteigend */
 export function levelSets(fields) {
