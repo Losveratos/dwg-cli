@@ -247,6 +247,9 @@ node dwg.mjs validate "<Name>.Report"
   selbst aus dieser Spec angelegt hat (Annotation `dwg.spec` in `page.json`); von Hand gebaute Seiten und Seiten aus
   älteren Läufen ohne Kennung bleiben immer. Vor `--prune` dem Nutzer die Liste zeigen:
   `node dwg.mjs pbip pages --report "<Name>.Report" --spec <spec> --prune`
+- Drill-through-Seiten (`pages[].drillthrough`) werden ausgeblendete Drill-through-Seiten mit `pageBinding` und
+  Zurück-Knopf; den Sprung bietet Power BI per Rechtsklick in jedem Visual mit dem Feld an (ChartKitchen: Kategorie und
+  Small Multiples, P&L: Kontenschlüssel bzw. erste Ebene, nur mit Interaktionen). In Desktop einmal prüfen.
 - In den Service: `dwg deploy` (Ablauf J) oder Fabric-Git-Integration.
 
 ## Ablauf J · Deploy in einen Workspace (`dwg deploy`)
@@ -276,10 +279,6 @@ Rebind und Refresh. Das Semantikmodell liegt schon im Workspace; der Bericht exi
 Voraussetzungen für den Lauf: `fab auth login`, `rayfin login` (im App-Ordner `npx rayfin login`), `te` und `pbir` im
 PATH, `npx -y npm@11 install` in der App. Tests ohne Fabric: `node deploy/test/deploy.mjs` (Attrappen für fab, te,
 pbir, rayfin; `DWG_DEPLOY_RUNNER` nur für Tests).
-- Drill-through-Seiten (`pages[].drillthrough`) werden ausgeblendete Drill-through-Seiten mit `pageBinding` und
-  Zurück-Knopf; den Sprung bietet Power BI per Rechtsklick in jedem Visual mit dem Feld an (ChartKitchen: Kategorie und
-  Small Multiples, P&L: Kontenschlüssel bzw. erste Ebene, nur mit Interaktionen). In Desktop einmal prüfen.
-- In den Service: Fabric-Git-Integration oder `fab import`, das macht ein Mensch.
 
 ## Ablauf F · Notation und Skala
 
