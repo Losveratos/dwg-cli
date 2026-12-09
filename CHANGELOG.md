@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Visuals (09.12.2026):** adapter, `.pbiviz` and example reports on ChartKitchen 1.62.0.0 (from 1.61.0.0) and P&L
+  1.12.0.0 (from 1.11.0.0), with `dwg visuals update` from Kitchen main 0f1c3886.
+
 - **`dwg mcp` and `dwg mockup open` share one session (08.12.2026).** The live state now lives only in `createLive()`
   (`mockup/lib/open.mjs`, no HTTP, `request()` answers the `/__dwg/` API) and `serveLive()` (HTTP, session file).
   `mockup open` is built from the two; `dwg mcp` uses them too instead of its own state, view server and sync.
