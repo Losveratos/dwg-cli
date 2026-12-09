@@ -7,7 +7,8 @@ Statement): Datenrollen, Formatbereich-Objekte, Position. Aus derselben Datei en
   über den Adapter `@visuals`, Daten per DAX aus dem Semantikmodell, Querfilter per Klick.
 - ein **Power-BI-Bericht** (PBIP/PBIR): `dwg pbip` schreibt Report, Seiten und `visual.json` und trägt die Custom
   Visuals direkt aus der `.pbiviz` ein, ohne Zwischenschritt in Desktop.
-- im **Service**: Bericht per Fabric-Git-Integration oder `fab import`, App per `rayfin up`.
+- im **Service**: beides in einem Befehl mit `dwg deploy` (erst der Plan, mit `--yes` App per `rayfin up`, Bericht per
+  `fab import` und Rebind auf das Modell), sonst Bericht per Fabric-Git-Integration oder `fab import`, App per `rayfin up`.
 
 ![dwg Spike als Fabric App, Querfilter auf März](../app/docs/app-filter.png)
 
