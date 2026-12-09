@@ -147,14 +147,21 @@ it into `.claude/settings.json` of the project, for the whole team).
   and Git stops at 259 characters unless long paths are on. If the marketplace is reported as not found, run
   `git config --global core.longpaths true` once and add it again. macOS and Linux need nothing.
 - **Needs:** Node 20 or newer on the `PATH`. No `npm install`: the MCP server, `mockup open`, `check`, `app page` and
-  `pbip pages` run without packages. `dwg validate` (also inside `dwg deploy` with a report) needs them once:
-  `npm ci --no-audit --no-fund` in the plugin folder; `node dwg.mjs doctor` there tells you.
+  `pbip pages` and `dwg deploy` run without packages (the report is then checked by `pbir validate`). Only
+  `dwg validate` on its own needs them: `npm ci --no-audit --no-fund` in the plugin folder; `node dwg.mjs doctor`
+  there tells you.
 - **To deploy:** the Rayfin CLI and an app for the Fabric App, the Fabric CLI `fab` for the report, `te` and `pbir`
   for the checks (see [Deploy](#deploy)). `mockup import` needs Python 3.
 - **Updates:** `/plugin marketplace update dwg-cli`; the plugin follows `main` (no pinned version).
 - **Claude Desktop (chat):** `node mcp/mcpb.mjs` builds `out/dwg-<version>.mcpb` (MCP bundle, not checked in), install it
   with a double click or Settings › Extensions › Advanced settings › Install Extension; MockupKitchen then shows
   inline in the chat. The skill for Desktop is `skill/dwg.zip`.
+
+**Plugin directory of Anthropic:** `node mcp/directory.mjs --out <folder>` writes the slim plugin folder that is
+submitted as a plugin bundle (about 125 files instead of 1300: server, generators, rules, adapter, skill, a README
+that discloses what runs and what is fetched; no installer, tests, examples). It lives in
+[Losveratos/dwg-claude-plugin](https://github.com/Losveratos/dwg-claude-plugin), generated from this repo;
+`mcp/test/directory.mjs` checks it against the submission checklist. Steps: [`docs/plugin-einreichen.md`](docs/plugin-einreichen.md).
 
 Working on dwg itself or on the visuals? Clone the repo and use the installer below instead; `dwg doctor` says when
 both a plugin and the copied skill are installed.

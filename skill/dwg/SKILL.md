@@ -23,8 +23,9 @@ liegt dann in `${CLAUDE_PLUGIN_ROOT}`. Steht hier ein echter Pfad, rufe jedes `n
 `node "${CLAUDE_PLUGIN_ROOT}/dwg.mjs" …` auf, und zwar im Projekt des Nutzers (dorthin schreibt dwg, nicht in den
 Plugin-Ordner); Beispiel-Specs liegen unter `${CLAUDE_PLUGIN_ROOT}/specs/`. Der MCP-Server `dwg` (Werkzeuge
 `kitchen_open` … `dwg_deploy`) läuft schon mit, MockupKitchen kommt von der Live-Seite. Ohne npm-Pakete gehen MCP,
-`mockup open`, `check`, `app page` und `pbip pages`; für `dwg validate` (auch in `dwg deploy` mit Bericht) einmal
-`npm ci --no-audit --no-fund` in `${CLAUDE_PLUGIN_ROOT}`. `node "${CLAUDE_PLUGIN_ROOT}/dwg.mjs" doctor` prüft das.
+`mockup open`, `check`, `app page`, `pbip pages` und `dwg deploy` (den Bericht prüft dann `pbir validate`); nur für
+`dwg validate` allein einmal `npm ci --no-audit --no-fund` in `${CLAUDE_PLUGIN_ROOT}`.
+`node "${CLAUDE_PLUGIN_ROOT}/dwg.mjs" doctor` prüft das.
 Steht in diesen Aufrufen statt eines Pfads noch der Platzhalter mit CLAUDE_PLUGIN_ROOT, ist dwg nicht als Plugin
 installiert: dann gilt der Repo-Pfad.
 

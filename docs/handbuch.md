@@ -54,8 +54,8 @@ mit `--live` (MockupKitchen von der Live-Seite, kein Kitchen-Klon nötig). Claud
   gefunden: einmal `git config --global core.longpaths true`, dann erneut hinzufügen. macOS und Linux brauchen nichts.
   `mcp/test/plugin.mjs` lässt keine längeren Pfade als 168 Zeichen zu.
 - Voraussetzung: Node ab 20 im `PATH`. Ohne `npm install` laufen MCP-Server, `mockup open`, `check`, `app page` und
-  `pbip pages`. `dwg validate` (auch in `dwg deploy` mit Bericht) braucht einmal `npm ci --no-audit --no-fund` im
-  Plugin-Ordner; `dwg deploy` stoppt sonst schon im Plan mit diesem Hinweis.
+  `pbip pages` und `dwg deploy` (den Bericht prüft dann `pbir validate`, der Plan sagt es). Nur `dwg validate` allein
+  braucht einmal `npm ci --no-audit --no-fund` im Plugin-Ordner.
 - Für Deploy: Rayfin-CLI und App, `fab`, `te`, `pbir`. Für `mockup import`: Python 3.
 - `node dwg.mjs doctor` meldet die Plugin-Installation (Scope, Stand) und doppelte Skills (Plugin und
   `~/.claude/skills/dwg` zugleich).
@@ -64,6 +64,10 @@ mit `--live` (MockupKitchen von der Live-Seite, kein Kitchen-Klon nötig). Claud
   installieren. `--validate` prüft das Manifest mit dem offiziellen Werkzeug (`npx @anthropic-ai/mcpb`).
 - Geprüft von `mcp/test/plugin.mjs`: Manifeste, Skill nur einmal, Server wie aus dem Plugin gestartet, `.mcpb` gebaut,
   ausgepackt und gestartet, `claude plugin validate`, wenn die CLI da ist.
+- Plugin-Verzeichnis von Anthropic: `node mcp/directory.mjs --out <Ordner>` schreibt die schlanke Fassung (rund 125
+  Dateien, Skill unter `skills/dwg`, README mit Offenlegung aus `mcp/directory/README.md`), `--check` vergleicht einen
+  vorhandenen Ordner. Sie liegt im Repo `Losveratos/dwg-claude-plugin`; Ablauf und Antworten für das Portal stehen in
+  [`plugin-einreichen.md`](plugin-einreichen.md), Prüfung in `mcp/test/directory.mjs`.
 
 ## Aufbau
 

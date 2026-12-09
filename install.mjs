@@ -83,7 +83,7 @@ const missing = Object.keys(pkg.devDependencies).filter(d => !fs.existsSync(path
 if (CHECK) {
     if (!missing.length) { ok("alle Pakete installiert"); }
     else if (AS_PLUGIN) {
-        warn(`als Plugin ohne npm-Pakete: MCP-Server, mockup open, check, app page, pbip pages laufen so. dwg validate (auch in dwg deploy mit Bericht), Browser-Tests und visuals build brauchen sie: npm ci --no-audit --no-fund in ${ROOT}`);
+        warn(`als Plugin ohne npm-Pakete: MCP-Server, mockup open, check, app page, pbip pages und deploy laufen so. dwg validate, Browser-Tests und visuals build brauchen sie: npm ci --no-audit --no-fund in ${ROOT}`);
     } else { fail(`fehlen: ${missing.join(", ")} (node install.mjs)`); }
 } else {
     const r = run("npm", ["ci", "--no-audit", "--no-fund"], { cwd: HERE });

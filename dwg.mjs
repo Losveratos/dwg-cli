@@ -254,6 +254,10 @@ async function check(argv) {
 }
 
 function node(script, rest) {
+    if (!fs.existsSync(path.join(HERE, script))) {
+        console.error(`${script} gehört nicht zu dieser Installation (Plugin aus dem Verzeichnis: ohne Installer, Tests und Build-Werkzeuge). Dafür das Repo klonen: https://github.com/Losveratos/dwg-cli`);
+        process.exit(2);
+    }
     const r = spawnSync(process.execPath, [path.join(HERE, script), ...rest], { stdio: "inherit" });
     process.exit(r.status ?? 1);
 }
