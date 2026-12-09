@@ -1,0 +1,51 @@
+table Kalender
+	dataCategory: Time
+
+	column Datum
+		dataType: dateTime
+		isKey
+		formatString: dd.MM.yyyy
+		summarizeBy: none
+		sourceColumn: Datum
+
+	column Jahr
+		dataType: int64
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: Jahr
+
+	column Monat
+		dataType: int64
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: Monat
+
+	column Monatsname
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Monatsname
+		sortByColumn: Monat
+
+	/// WAHR bis zum letzten Ist-Monat (Februar 2026).
+	column Ist
+		dataType: boolean
+		summarizeBy: none
+		sourceColumn: Ist
+
+	column Periode = FORMAT ( 'Kalender'[Datum], "YYYY-MM" )
+		lineageTag: 51765d49-1cb3-4a8e-b7f8-dba98f7a49db
+		summarizeBy: none
+
+	partition Kalender = m
+		mode: import
+		source =
+				let
+				    Tage = List.Dates(#date(2025, 1, 1), 730, #duration(1, 0, 0, 0)),
+				    Tabelle = Table.FromList(Tage, Splitter.SplitByNothing(), type table [Datum = date]),
+				    Jahr = Table.AddColumn(Tabelle, "Jahr", each Date.Year([Datum]), Int64.Type),
+				    Monat = Table.AddColumn(Jahr, "Monat", each Date.Month([Datum]), Int64.Type),
+				    Monatsname = Table.AddColumn(Monat, "Monatsname", each Date.ToText([Datum], "MMM", "de-DE"), type text),
+				    Ist = Table.AddColumn(Monatsname, "Ist", each [Datum] <= #date(2026, 2, 28), type logical)
+				in
+				    Ist
+

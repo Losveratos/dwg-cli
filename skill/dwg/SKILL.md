@@ -29,6 +29,7 @@ zu öffnen oder das Repo zu klonen. Ohne Repo kannst du Specs entwerfen und erkl
 | App-Generator | `app/` | `dwg app page` schreibt Adapter, `DwgPage`/`DwgShell` und die Seiten in eine Rayfin-App |
 | PBIP-Generator | `pbip/` | `dwg pbip new` · `register` · `pages`, `dwg validate` gegen die offiziellen PBIR-Schemas |
 | MockupKitchen-Bausteine | `mockup/`, `layout/` | `dwg lint --spec` (Pixelraster, Barrierefreiheit), `dwg mockup import` (mockup-spec.json oder Export-ZIP aus MockupKitchen, specVersion 3 und 4 → App-Spec, auch Handy-Format), `dwg mockup export` (App-Spec → MockupKitchen-Stand, zurück mit `import --base`), `dwg mockup open` (Rundlauf im Browser ohne Dateien von Hand), `dwg mcp` (MCP-Server: MockupKitchen im Chat mit dem Agenten, Ablauf I), `dwg mockup build` (aus dem Kitchen-Repo holen; nicht von Hand ändern, `--check` läuft in der CI) |
+| Modell | `model/` | `dwg model check` (Reifeprüfung des Semantikmodells für P&L und ChartKitchen, Ampel und Fix je Punkt), `dwg model scaffold` (Fehlendes anlegen über `te`, Ablauf J) |
 | Beispiele | `specs/`, `examples/` | `spike.json`, `guv.json`, `showcase.json` (jedes Template eine Seite) mit Modellen und Berichten |
 
 ## Voraussetzungen
@@ -40,9 +41,35 @@ zu öffnen oder das Repo zu klonen. Ohne Repo kannst du Specs entwerfen und erkl
   diesem Repo oder `DWG_KITCHEN=<pfad>`. Sonst reicht das committete `visuals/dist`.
 - `dwg mockup import` braucht Python 3. Browser-Tests brauchen Playwright mit Chromium.
 
+## Ablauf J · Modell prüfen und vorbereiten (`dwg model`)
+
+Vor der ersten Kachel, und immer wenn ein Modell neu ist oder Felder fehlen. Gute P&L- und ChartKitchen-Seiten
+brauchen AC, PY, PL und FC je Kennzahl, eine Datumstabelle mit Ist-Grenze und eine Kontendimension.
+
+1. **Prüfen:** `node dwg.mjs model check --model <X>.SemanticModel [--spec <spec>]`. Ampel je Punkt mit Klartext und
+   Fix: Datumstabelle (markiert, Monatsname mit Sortierspalte, Periode, Ist-Flag oder letzter Ist-Tag),
+   Szenario-Measures je Kennzahl (Tabelle mit ✓ vorhanden, + legt scaffold an, · fehlt Basis), Sortierspalten,
+   Kontendimension (L1..Ln, KontoID, SortOrder, RowType, FormulaDef, SignConvention, DisplayInvert, VarianceInvert),
+   Kennzahl-Dimension für KPI-Karten, Templates mit Pflichtfeldern. Mit `--spec`: je Kachel, welche Felder fehlen.
+   Exit 0 ohne Rot (`--strict`: auch ohne Gelb), 1 sonst, 2 bei Aufruf- oder Lesefehlern; `--json` für Daten.
+2. **Plan ansehen:** `node dwg.mjs model scaffold --model <X>.SemanticModel [--accounts <kontenplan.csv>] [--deltas]`
+   zeigt, was dwg anlegen würde, und schreibt nichts. PY per Szenario-Tausch im AC-Ausdruck, sonst per
+   `SAMEPERIODLASTYEAR`; PL und FC nur per Tausch (ohne Plan- oder Forecastdaten kein Measure, das steht unter
+   „nicht angelegt“). Dazu „bis Ist“, Gesamtjahr (FY), Sortierspalten, Datumstabelle markieren, Calculation Group
+   `Kennzahl` für Karten, Kontentabelle aus dem Kontenplan (Spalten wie KontoID, ParentID oder L1..Ln, Konto, RowType,
+   FormulaDef, SignConvention; Fehlendes mit Vorgabe und Hinweis). Auswahl: `--measure <Stamm>`, `--kpi <Stamm,…>`,
+   `--no-kpi`, `--account-key "'Fakten'[KontoID]"`.
+3. **Dem Nutzer den Plan zeigen**, Vorgaben nennen (Vorzeichen, Invertierung, Precedence) und erst dann
+   `--apply`. Das schreibt über `te script` (rund eine Minute je Phase) und prüft mit `te validate --errors-only`.
+   Power BI Desktop vorher schließen oder das Banner „Apply external changes“ nutzen (siehe CLAUDE.md).
+4. **Direct Lake:** keine berechneten Spalten oder Tabellen. dwg schreibt den Kontenplan als CSV neben das Modell
+   und nennt den Weg (`fab table load`, Tabelle im Modell, Beziehung). Measures legt es trotzdem an.
+5. **Danach** `model check` erneut, dann Ablauf A (`tile add` findet die neuen Felder über die Namen).
+
 ## Ablauf A · Seite aus einem Template
 
 1. **Modell klären:** Welches Semantikmodell liegt als PBIP/TMDL vor (`*.SemanticModel/definition/tables/*.tmdl`)?
+   Neues oder fremdes Modell: zuerst Ablauf J (`dwg model check`).
 2. **Slicer und Filter zuerst:** Soll die App einen wählbaren Zeitraum oder andere Slicer haben, stehen `slicers` (mit
    `default`) und feste `filters` in der Spec, **bevor** die erste Kachel entsteht. Slicer öffnen das Filter-Panel links
    und schieben den Inhaltsbereich (1920 × 1080: x 327 statt 27); `tile add` legt nur dann richtig ab. Neue Spec mit
@@ -293,6 +320,8 @@ Kacheln, dann die Notation einschalten. Je Schritt ein Befehl:
   (SUMMARIZECOLUMNS, TREATAS, CALCULATE mit `=`-Filtern, SUM, ORDER BY, ADDMISSINGITEMS, CALCULATETABLE mit TREATAS,
   mehrere Faktentabellen: je Abfrage die der Measures). Neuer Datensatz:
   `app/test/datasets/<name>.mjs` mit `model` und `CONTROL`, Test wie `app/test/guv.mjs`, Fall in `CASES` in `e2e.mjs`.
+- Modell: `node model/test/unit.mjs` (check und scaffold an Fixtures, ohne te), `node model/test/apply.mjs` (`--apply`
+  mit te an einer Kopie, ohne te übersprungen, rund 3 Minuten).
 - Browser-Tests erzeugen die Seiten selbst in eine Minimal-App (`app/test/minimal-app.mjs`); Screenshots unter
   `app/test/out/` ansehen, nicht nur die Prüfungen.
 

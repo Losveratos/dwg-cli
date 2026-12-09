@@ -1,0 +1,190 @@
+{
+  "name": "Modellprobe",
+  "pages": [
+    {
+      "id": "guv",
+      "name": "GuV",
+      "width": 1920,
+      "height": 1080,
+      "tiles": [
+        {
+          "id": "t04b",
+          "visual": "pnl",
+          "rect": [
+            0,
+            0,
+            1920,
+            1080
+          ],
+          "bindings": {
+            "levels": [
+              "'Konto'[L1]",
+              "'Konto'[L2]"
+            ],
+            "ac": "'Fakten'[GuV AC]",
+            "pl": "'Fakten'[GuV PL bis Ist]",
+            "account": "'Konto'[KontoID]",
+            "accountName": "'Konto'[Konto]",
+            "sortOrder": "'Konto'[SortOrder]",
+            "rowType": "'Konto'[RowType]",
+            "formulaDef": "'Konto'[FormulaDef]",
+            "signConvention": "'Konto'[SignConvention]",
+            "displayInvert": "'Konto'[DisplayInvert]",
+            "varianceInvert": "'Konto'[VarianceInvert]"
+          },
+          "showItemsWithNoData": true,
+          "objects": {
+            "columns": {
+              "template": "T04B",
+              "templateApplied": "T04B",
+              "minuend": "ac",
+              "showPY": false,
+              "showPL": true,
+              "showMinuend": true,
+              "valueCascade": false,
+              "dPyAbs": false,
+              "dPyBar": false,
+              "dPyWaterfall": false,
+              "dPyPct": false,
+              "dPyPin": false,
+              "dPlAbs": false,
+              "dPlBar": false,
+              "dPlWaterfall": true,
+              "dPlPct": false,
+              "dPlPin": true,
+              "secondBlock": false,
+              "structureSubtotals": true,
+              "structureTotal": false,
+              "showPctRows": true,
+              "thresholds": false,
+              "scenarioMarks": true,
+              "chartLabels": true,
+              "capBars": false,
+              "sort": "cat",
+              "sortBlock": "ytd",
+              "keepBlockOrder": false,
+              "blockKind": "ytd",
+              "leftBlockKind": "month",
+              "reportMonth": "ac"
+            },
+            "numbers": {
+              "decimals": 2,
+              "pctDecimals": 1,
+              "roundedZero": "plain"
+            },
+            "titleBlock": {
+              "show": true,
+              "measureLine": "GuV mit Δ-Wasserfall"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "umsatz",
+      "name": "Umsatz",
+      "width": 1920,
+      "height": 1080,
+      "tiles": [
+        {
+          "id": "c03",
+          "visual": "chartkitchen",
+          "rect": [
+            0,
+            0,
+            1920,
+            1080
+          ],
+          "bindings": {
+            "category": "'Kalender'[Monatsname]",
+            "actual": "'Fakten'[Umsatz AC]",
+            "previousYear": "'Fakten'[Umsatz PY]",
+            "forecast": "'Fakten'[Umsatz FC]"
+          },
+          "sortBy": {
+            "'Kalender'[Monatsname]": "'Kalender'[Monat]"
+          },
+          "displayNames": {
+            "[actual]": "Umsatz AC",
+            "[previousYear]": "Umsatz PY",
+            "[forecast]": "Umsatz FC"
+          },
+          "objects": {
+            "chart": {
+              "template": "C03",
+              "templateApplied": "C03",
+              "orientation": "columns",
+              "comparisonMode": "py",
+              "showAbsoluteVariance": true,
+              "showRelativeVariance": true,
+              "dualVariance": false,
+              "waterfallStyle": false
+            },
+            "labels": {
+              "roundedZero": "plain"
+            },
+            "scale": {
+              "capOutliers": "pins"
+            },
+            "ibcsTitle": {
+              "show": true,
+              "kpi": "Säulen mit Vorjahres-Abweichung"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "karten",
+      "name": "Karten",
+      "width": 1920,
+      "height": 1080,
+      "tiles": [
+        {
+          "id": "karten",
+          "visual": "chartkitchen",
+          "rect": [
+            0,
+            0,
+            1920,
+            1080
+          ],
+          "bindings": {
+            "category": "'Kennzahl'[Kennzahl]",
+            "actual": "'Fakten'[Kennzahl AC]",
+            "plan": "'Fakten'[Kennzahl PL bis Ist]"
+          },
+          "sortBy": {
+            "'Kennzahl'[Kennzahl]": "'Kennzahl'[Ordinal]"
+          },
+          "displayNames": {
+            "[actual]": "Kennzahl AC",
+            "[plan]": "Kennzahl PL bis Ist"
+          },
+          "objects": {
+            "chart": {
+              "template": "C04",
+              "templateApplied": "C04",
+              "orientation": "cards",
+              "comparisonMode": "plan",
+              "showAbsoluteVariance": true,
+              "showRelativeVariance": true,
+              "dualVariance": false,
+              "waterfallStyle": false
+            },
+            "labels": {
+              "roundedZero": "plain"
+            },
+            "scale": {
+              "capOutliers": "pins"
+            },
+            "ibcsTitle": {
+              "show": true,
+              "kpi": "Balken mit Plan-Abweichung"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

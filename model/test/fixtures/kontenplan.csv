@@ -1,0 +1,9 @@
+KontoID;ParentID;Konto;RowType;SortOrder;FormulaDef;SignConvention;Kommentar
+N-UMS;;Umsatz;Subtotal;10;;1;
+4000;N-UMS;Erlöse Produkte;Account;11;;1;
+4100;N-UMS;Erlösminderungen;Account;12;;-1;Boni und Rabatte
+N-KOST;;Kosten;Subtotal;20;;-1;
+5000;N-KOST;Material;Account;21;;-1;
+5100;N-KOST;Personal;Account;22;;-1;
+F-DB;;Deckungsbeitrag;Formula;30;[Umsatz] + [Kosten];1;
+K-DB;;DB-Marge %;KPI;31;[Deckungsbeitrag] / [Umsatz];1;

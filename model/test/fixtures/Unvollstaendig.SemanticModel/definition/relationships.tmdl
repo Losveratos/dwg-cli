@@ -1,0 +1,8 @@
+relationship 6f1d6a0e-0b7e-4c51-9d0a-1f2a3b4c5d01
+	fromColumn: Fakten.Datum
+	toColumn: Kalender.Datum
+
+relationship 6f1d6a0e-0b7e-4c51-9d0a-1f2a3b4c5d02
+	fromColumn: Fakten.Sparte
+	toColumn: Sparte.Sparte
+

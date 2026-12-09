@@ -1,0 +1,22 @@
+table Sparte
+
+	column Sparte
+		dataType: string
+		isKey
+		summarizeBy: none
+		sourceColumn: Sparte
+
+	column 'Sparte Sort'
+		dataType: int64
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: Sparte Sort
+
+	partition Sparte = m
+		mode: import
+		source =
+				let
+				    Quelle = #table(type table [Sparte = text, #"Sparte Sort" = Int64.Type], {{"Snacks", 2}, {"Getränke", 1}})
+				in
+				    Quelle
+
