@@ -1,0 +1,34 @@
+{
+  "name": "dwg",
+  "description": "App-Spec mit dem Menschen in MockupKitchen skizzieren, prüfen und daraus eine Fabric App (Rayfin) und denselben Bericht als PBIP bauen, mit ChartKitchen und P&L Statement byDatenWG. Skill dwg und MCP-Server dwg.",
+  "author": {
+    "name": "Daten-WG",
+    "url": "https://datenwgknowledgekitchen.com"
+  },
+  "homepage": "https://github.com/Losveratos/dwg-cli",
+  "repository": "https://github.com/Losveratos/dwg-cli",
+  "license": "MIT",
+  "keywords": [
+    "power-bi",
+    "fabric",
+    "rayfin",
+    "pbip",
+    "pbir",
+    "mockupkitchen",
+    "chartkitchen",
+    "ibcs"
+  ],
+  "skills": [
+    "./skill/"
+  ],
+  "mcpServers": {
+    "dwg": {
+      "command": "node",
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/dwg.mjs",
+        "mcp",
+        "--live"
+      ]
+    }
+  }
+}

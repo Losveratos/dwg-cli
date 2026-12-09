@@ -25,6 +25,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { consistency, installedVersions, latestVersions, versionReport } from "./visuals/lib/release.mjs";
+import { INSTALL_LINES, PLUGIN_ID, pluginInstalls, runsAsPlugin } from "./mcp/lib/plugin.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = HERE;
@@ -36,6 +37,7 @@ const has = f => argv.includes(f);
 const val = f => { const i = argv.indexOf(f); return i >= 0 ? argv[i + 1] : undefined; };
 const CHECK = has("--check");
 const UPDATE = has("--update");
+const AS_PLUGIN = runsAsPlugin(ROOT);
 
 const results = [];
 const step = title => console.log(`\n▸ ${title}`);
@@ -79,7 +81,10 @@ step("Abhängigkeiten");
 const pkg = JSON.parse(fs.readFileSync(path.join(HERE, "package.json"), "utf8"));
 const missing = Object.keys(pkg.devDependencies).filter(d => !fs.existsSync(path.join(HERE, "node_modules", d, "package.json")));
 if (CHECK) {
-    if (missing.length) { fail(`fehlen: ${missing.join(", ")} (node install.mjs)`); } else { ok("alle Pakete installiert"); }
+    if (!missing.length) { ok("alle Pakete installiert"); }
+    else if (AS_PLUGIN) {
+        warn(`als Plugin ohne npm-Pakete: MCP-Server, mockup open, check, app page, pbip pages laufen so. dwg validate (auch in dwg deploy mit Bericht), Browser-Tests und visuals build brauchen sie: npm ci --no-audit --no-fund in ${ROOT}`);
+    } else { fail(`fehlen: ${missing.join(", ")} (node install.mjs)`); }
 } else {
     const r = run("npm", ["ci", "--no-audit", "--no-fund"], { cwd: HERE });
     if (r.code === 0) { ok("npm ci"); } else { fail("npm ci fehlgeschlagen (Ausgabe oben)"); finish(); }
@@ -147,7 +152,10 @@ const localSection = () => [
     "",
 ].join("\n");
 const srcSkill = fs.readFileSync(path.join(skillSrc, "SKILL.md"), "utf8");
-if (CHECK) {
+if (AS_PLUGIN && !has("--force")) {
+    if (fs.existsSync(path.join(skillDst, "SKILL.md"))) { warn(`kommt aus dem Plugin ${PLUGIN_ID}; zusätzlich liegt eine Kopie in ${skillDst}. Eine davon entfernen, sonst gibt es den Skill zweimal.`); }
+    else { ok(`kommt aus dem Plugin ${PLUGIN_ID}`); }
+} else if (CHECK) {
     if (!fs.existsSync(path.join(skillDst, "SKILL.md"))) { warn(`nicht installiert in ${skillRoot} (node install.mjs)`); }
     else if (!fs.readFileSync(path.join(skillDst, "SKILL.md"), "utf8").startsWith(srcSkill)) { warn("installiert, aber älter als im Repo (node install.mjs)"); }
     else { ok(`aktuell in ${skillDst}`); }
@@ -162,6 +170,21 @@ if (CHECK) {
     fs.writeFileSync(path.join(skillDst, MARKER), JSON.stringify({ repo: SKILL_REPO, kitchen: kitchen ?? null, installed: new Date().toISOString() }, null, 2) + "\n");
     ok(`kopiert nach ${skillDst}${SKILL_REPO !== ROOT ? ` (nennt ${SKILL_REPO})` : ""}`);
     console.log(`  Für Claude Desktop (Chat): ${path.join(SKILL_REPO, "skill", "dwg.zip")} unter Einstellungen → Fähigkeiten → Skills hochladen.`);
+}
+
+// ---------------------------------------------------------------- 6b · Plugin für Claude Code
+step(`Plugin ${PLUGIN_ID} für Claude Code`);
+{
+    const installs = pluginInstalls();
+    const where = e => `${e.scope}${e.projectPath ? ` (${e.projectPath})` : ""}, ${e.version ?? "?"}`;
+    if (AS_PLUGIN) { ok(`dieses dwg läuft als Plugin: ${ROOT}`); }
+    for (const e of installs) { (e.exists ? ok : warn)(`installiert: ${where(e)}${e.exists ? "" : `, Ordner fehlt (${e.installPath})`}`); }
+    if (!installs.length && !AS_PLUGIN) {
+        console.log(`  nicht installiert (nicht nötig, wenn du aus diesem Repo arbeitest). In einem anderen Claude Code: ${INSTALL_LINES.join(" , dann ")}`);
+    }
+    if (installs.length && !AS_PLUGIN && fs.existsSync(path.join(skillDst, "SKILL.md"))) {
+        warn(`Plugin und ${skillDst} zugleich: den Skill gibt es zweimal. Für dieses Repo reicht eins von beiden.`);
+    }
 }
 
 // ---------------------------------------------------------------- 7 · Selbsttest

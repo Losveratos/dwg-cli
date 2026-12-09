@@ -127,6 +127,34 @@ The installer checks Node, git and npm, runs `npm ci`, fetches Chromium, copies 
 `~/.claude/skills/dwg` and runs a quick self test (`--full-test` runs everything, `--no-skill`, `--no-browser` skip
 steps). Optionally `npm link` gives you a global `dwg` command; the examples below use `node dwg.mjs`.
 
+## Use it in another Claude
+
+dwg is also a Claude Code plugin. In any Claude Code session (terminal, desktop app, IDE), two lines:
+
+```
+/plugin marketplace add Losveratos/dwg-cli
+/plugin install dwg@dwg-cli
+```
+
+Then start a new session (or `/reload-plugins`) and say: *„Open specs/showcase.json in MockupKitchen.“* The plugin
+brings the skill `dwg` and the MCP server `dwg` (tools `kitchen_open` … `dwg_deploy`, shown as
+`mcp__plugin_dwg_dwg__…`). MockupKitchen comes from the live page, so no Kitchen clone is needed. From a shell:
+`claude plugin marketplace add Losveratos/dwg-cli` and `claude plugin install dwg@dwg-cli` (`--scope project` writes
+it into `.claude/settings.json` of the project, for the whole team).
+
+- **Needs:** Node 20 or newer on the `PATH`. No `npm install`: the MCP server, `mockup open`, `check`, `app page` and
+  `pbip pages` run without packages. `dwg validate` (also inside `dwg deploy` with a report) needs them once:
+  `npm ci --no-audit --no-fund` in the plugin folder; `node dwg.mjs doctor` there tells you.
+- **To deploy:** the Rayfin CLI and an app for the Fabric App, the Fabric CLI `fab` for the report, `te` and `pbir`
+  for the checks (see [Deploy](#deploy)). `mockup import` needs Python 3.
+- **Updates:** `/plugin marketplace update dwg-cli`; the plugin follows `main` (no pinned version).
+- **Claude Desktop (chat):** `node mcp/mcpb.mjs` builds `out/dwg-<version>.mcpb` (MCP bundle, not checked in), install it
+  with a double click or Settings › Extensions › Advanced settings › Install Extension; MockupKitchen then shows
+  inline in the chat. The skill for Desktop is `skill/dwg.zip`.
+
+Working on dwg itself or on the visuals? Clone the repo and use the installer below instead; `dwg doctor` says when
+both a plugin and the copied skill are installed.
+
 ## Quickstart (10 minutes, no Fabric needed)
 
 ```bash

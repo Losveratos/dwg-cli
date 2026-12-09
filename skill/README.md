@@ -3,6 +3,9 @@
 `dwg/` is the Claude skill for this CLI (German instructions). `node install.mjs` copies it to
 `~/.claude/skills/dwg`, so every Claude Code session knows dwg and where this repo lives.
 
+As a Claude Code plugin the skill comes straight from `skill/dwg` (`.claude-plugin/plugin.json`, `"skills": ["./skill/"]`),
+no copy: `/plugin marketplace add Losveratos/dwg-cli`, then `/plugin install dwg@dwg-cli`.
+
 `dwg.zip` is the same skill packaged for Claude Desktop or claude.ai (Settings → Capabilities → Skills → Upload
 skill).
 

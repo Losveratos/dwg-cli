@@ -21,6 +21,8 @@ import { runCheck } from "../../rules/lib/engine.mjs";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT = path.resolve(HERE, "../..");
 const DWG = path.join(ROOT, "dwg.mjs");
+/** Pakete für `dwg validate` (PBIR-Schemas) vorhanden? Fehlen sie (Plugin ohne npm ci), stoppt der Plan vor dem Lauf. */
+export const schemaPackages = (root = ROOT) => ["ajv", "ajv-formats"].every(p => fs.existsSync(path.join(root, "node_modules", p, "package.json")));
 const GUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 
 /** Zeichen, die im Namen eines Fabric-App-Items scheitern (`&` bricht rayfin up ab) */
@@ -143,6 +145,7 @@ export async function planDeploy(o) {
             const pages = fs.existsSync(path.join(dir, "definition", "pages")) ? fs.readdirSync(path.join(dir, "definition", "pages")).filter(n => n !== "pages.json").length : 0;
             plan.pbip = { dir, name, byPath, pagesBefore: pages, fabItem: `${ws}/${name}.Report` };
             if (!model) { problems.push("Bericht: --model fehlt (Semantikmodell im Workspace, auf das der Bericht zeigt)."); }
+            if (!schemaPackages()) { problems.push(`Bericht: dwg validate braucht die npm-Pakete von dwg (ajv), etwa nach einer Installation als Plugin. Einmal \`npm ci --no-audit --no-fund\` in ${ROOT} ausführen.`); }
             if (!byPath && !o.localModel) { notes.push("Bericht zeigt nicht per byPath auf ein Modell: te validate entfällt, check ohne Felder (oder --local-model)."); }
         } catch (e) { problems.push(`Bericht: ${e.message}`); }
     }

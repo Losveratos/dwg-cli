@@ -33,6 +33,33 @@ Einen fremden Skill gleichen Namens ersetzt er nur mit `--force`. Für Claude De
 | `npm test` | alle Tests ohne Kitchen-Repo (nutzt das committete `visuals/dist`) |
 | `npm run test:all` | zusätzlich Adapter neu bauen und Adapter-Demo testen (braucht Kitchen-Repo; ändert `visuals/dist`) |
 
+## In einem anderen Claude nutzen
+
+dwg ist auch ein Plugin für Claude Code. In einer beliebigen Sitzung (Terminal, Desktop-App, IDE) zwei Zeilen:
+
+```
+/plugin marketplace add Losveratos/dwg-cli
+/plugin install dwg@dwg-cli
+```
+
+Danach eine neue Sitzung starten (oder `/reload-plugins`). Das Plugin bringt den Skill `dwg` und den MCP-Server `dwg`
+mit `--live` (MockupKitchen von der Live-Seite, kein Kitchen-Klon nötig). Claude Code kopiert das Repo nach
+`~/.claude/plugins/cache/dwg-cli/dwg/<Commit>/` und startet den Server von dort; relative Pfade zählen vom Projekt
+(`CLAUDE_PROJECT_DIR`). Aus der Shell: `claude plugin marketplace add Losveratos/dwg-cli`, dann
+`claude plugin install dwg@dwg-cli` (`--scope project` trägt es in `.claude/settings.json` des Projekts ein).
+
+- Voraussetzung: Node ab 20 im `PATH`. Ohne `npm install` laufen MCP-Server, `mockup open`, `check`, `app page` und
+  `pbip pages`. `dwg validate` (auch in `dwg deploy` mit Bericht) braucht einmal `npm ci --no-audit --no-fund` im
+  Plugin-Ordner; `dwg deploy` stoppt sonst schon im Plan mit diesem Hinweis.
+- Für Deploy: Rayfin-CLI und App, `fab`, `te`, `pbir`. Für `mockup import`: Python 3.
+- `node dwg.mjs doctor` meldet die Plugin-Installation (Scope, Stand) und doppelte Skills (Plugin und
+  `~/.claude/skills/dwg` zugleich).
+- Claude Desktop (Chat): `node mcp/mcpb.mjs [--validate]` baut `out/dwg-<Version>.mcpb` (MCP-Bundle, Release-Artefakt,
+  nicht eingecheckt); Doppelklick oder Einstellungen › Erweiterungen › Erweiterte Einstellungen › Erweiterung
+  installieren. `--validate` prüft das Manifest mit dem offiziellen Werkzeug (`npx @anthropic-ai/mcpb`).
+- Geprüft von `mcp/test/plugin.mjs`: Manifeste, Skill nur einmal, Server wie aus dem Plugin gestartet, `.mcpb` gebaut,
+  ausgepackt und gestartet, `claude plugin validate`, wenn die CLI da ist.
+
 ## Aufbau
 
 | Ordner | Inhalt |

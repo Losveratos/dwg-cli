@@ -17,8 +17,19 @@ Alles liegt im Repo **dwg-cli** (GitHub `Losveratos/dwg-cli`), Einstieg `node dw
 Spec-Format mit allen Rollen steht in [`references/app-spec.md`](references/app-spec.md), das deutsche Handbuch in
 `docs/handbuch.md`, der Überblick in `README.md`.
 
-Ohne Zugriff auf das Repo (z. B. ein Chat ohne geöffneten Ordner): zuerst den Nutzer bitten, den Ordner `dwg-cli`
-zu öffnen oder das Repo zu klonen. Ohne Repo kannst du Specs entwerfen und erklären, aber nichts erzeugen oder testen.
+**Als Plugin installiert** (`/plugin marketplace add Losveratos/dwg-cli`, dann `/plugin install dwg@dwg-cli`): Das Repo
+liegt dann in `${CLAUDE_PLUGIN_ROOT}`. Steht hier ein echter Pfad, rufe jedes `node dwg.mjs …` dieses Skills als
+`node "${CLAUDE_PLUGIN_ROOT}/dwg.mjs" …` auf, und zwar im Projekt des Nutzers (dorthin schreibt dwg, nicht in den
+Plugin-Ordner); Beispiel-Specs liegen unter `${CLAUDE_PLUGIN_ROOT}/specs/`. Der MCP-Server `dwg` (Werkzeuge
+`kitchen_open` … `dwg_deploy`) läuft schon mit, MockupKitchen kommt von der Live-Seite. Ohne npm-Pakete gehen MCP,
+`mockup open`, `check`, `app page` und `pbip pages`; für `dwg validate` (auch in `dwg deploy` mit Bericht) einmal
+`npm ci --no-audit --no-fund` in `${CLAUDE_PLUGIN_ROOT}`. `node "${CLAUDE_PLUGIN_ROOT}/dwg.mjs" doctor` prüft das.
+Steht in diesen Aufrufen statt eines Pfads noch der Platzhalter mit CLAUDE_PLUGIN_ROOT, ist dwg nicht als Plugin
+installiert: dann gilt der Repo-Pfad.
+
+Ohne Zugriff auf das Repo (z. B. ein Chat ohne geöffneten Ordner und ohne Plugin): zuerst den Nutzer bitten, das
+Plugin zu installieren (zwei Zeilen oben), den Ordner `dwg-cli` zu öffnen oder das Repo zu klonen. Ohne Repo kannst
+du Specs entwerfen und erklären, aber nichts erzeugen oder testen.
 
 ## Was es gibt
 
