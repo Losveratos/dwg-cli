@@ -33,6 +33,44 @@ Einen fremden Skill gleichen Namens ersetzt er nur mit `--force`. Für Claude De
 | `npm test` | alle Tests ohne Kitchen-Repo (nutzt das committete `visuals/dist`) |
 | `npm run test:all` | zusätzlich Adapter neu bauen und Adapter-Demo testen (braucht Kitchen-Repo; ändert `visuals/dist`) |
 
+## In einem anderen Claude nutzen
+
+Schritt für Schritt mit Ausgaben, Prüfung, erstem Einsatz, Abhilfen und Links: [`plugin-installieren.md`](plugin-installieren.md).
+
+dwg ist auch ein Plugin für Claude Code. In einer beliebigen Sitzung (Terminal, Desktop-App, IDE) zwei Zeilen:
+
+```
+/plugin marketplace add Losveratos/dwg-cli
+/plugin install dwg@dwg-cli
+```
+
+Danach eine neue Sitzung starten (oder `/reload-plugins`). Das Plugin bringt den Skill `dwg` und den MCP-Server `dwg`
+mit `--live` (MockupKitchen von der Live-Seite, kein Kitchen-Klon nötig). Claude Code kopiert das Repo nach
+`~/.claude/plugins/cache/dwg-cli/dwg/<Commit>/` und startet den Server von dort; relative Pfade zählen vom Projekt
+(`CLAUDE_PROJECT_DIR`). Aus der Shell: `claude plugin marketplace add Losveratos/dwg-cli`, dann
+`claude plugin install dwg@dwg-cli` (`--scope project` trägt es in `.claude/settings.json` des Projekts ein).
+
+- Windows: geht bis 33 Zeichen Benutzername. Der längste Pfad im Repo hat 168 Zeichen (Custom Visuals in den
+  Beispielberichten), Claude Code klont nach `C:\Users\<Name>\.claude\plugins\marketplaces\temp_<13 Ziffern>\`
+  (58 Zeichen plus Name), Git stoppt ohne lange Pfade bei 259 Zeichen. Meldet Claude Code den Marketplace als nicht
+  gefunden: einmal `git config --global core.longpaths true`, dann erneut hinzufügen. macOS und Linux brauchen nichts.
+  `mcp/test/plugin.mjs` lässt keine längeren Pfade als 168 Zeichen zu.
+- Voraussetzung: Node ab 20 im `PATH`. Ohne `npm install` laufen MCP-Server, `mockup open`, `check`, `app page` und
+  `pbip pages` und `dwg deploy` (den Bericht prüft dann `pbir validate`, der Plan sagt es). Nur `dwg validate` allein
+  braucht einmal `npm ci --no-audit --no-fund` im Plugin-Ordner.
+- Für Deploy: Rayfin-CLI und App, `fab`, `te`, `pbir`. Für `mockup import`: Python 3.
+- `node dwg.mjs doctor` meldet die Plugin-Installation (Scope, Stand) und doppelte Skills (Plugin und
+  `~/.claude/skills/dwg` zugleich).
+- Claude Desktop (Chat): `node mcp/mcpb.mjs [--validate]` baut `out/dwg-<Version>.mcpb` (MCP-Bundle, Release-Artefakt,
+  nicht eingecheckt); Doppelklick oder Einstellungen › Erweiterungen › Erweiterte Einstellungen › Erweiterung
+  installieren. `--validate` prüft das Manifest mit dem offiziellen Werkzeug (`npx @anthropic-ai/mcpb`).
+- Geprüft von `mcp/test/plugin.mjs`: Manifeste, Skill nur einmal, Server wie aus dem Plugin gestartet, `.mcpb` gebaut,
+  ausgepackt und gestartet, `claude plugin validate`, wenn die CLI da ist.
+- Plugin-Verzeichnis von Anthropic: `node mcp/directory.mjs --out <Ordner>` schreibt die schlanke Fassung (rund 125
+  Dateien, Skill unter `skills/dwg`, README mit Offenlegung aus `mcp/directory/README.md`), `--check` vergleicht einen
+  vorhandenen Ordner. Sie liegt im Repo `Losveratos/dwg-claude-plugin`; Ablauf und Antworten für das Portal stehen in
+  [`plugin-einreichen.md`](plugin-einreichen.md), Prüfung in `mcp/test/directory.mjs`.
+
 ## Aufbau
 
 | Ordner | Inhalt |

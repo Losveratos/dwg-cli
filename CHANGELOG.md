@@ -2,6 +2,39 @@
 
 ## Unreleased
 
+- **dwg as a Claude Code plugin (09.12.2026).** Another Claude Code gets dwg with two lines:
+  `/plugin marketplace add Losveratos/dwg-cli`, then `/plugin install dwg@dwg-cli`.
+  - `.claude-plugin/marketplace.json` (marketplace `dwg-cli`, plugin from the repo root) and `plugin.json`: skill from
+    `skill/` (the one source `skill/dwg`, no copy), MCP server `dwg` as `node ${CLAUDE_PLUGIN_ROOT}/dwg.mjs mcp --live`.
+    No pinned version, so every commit on `main` is an update. No `.mcp.json` in the root (it would act as a project
+    server when the repo itself is opened).
+  - No `npm install` needed for the MCP server, `mockup open`, `check`, `app page`, `pbip pages`. `dwg validate` loads
+    ajv with a clear message when packages are missing; `dwg deploy` with a report then skips `dwg validate`, says so
+    in the plan and relies on `pbir validate` (with `--no-validate` on top it stops in the plan).
+  - **Plugin directory of Anthropic:** `node mcp/directory.mjs --out <folder> [--name] [--check]` writes the slim
+    plugin folder for a submission as plugin bundle (claude.ai/directory/manage): 123 files instead of 1344, skill
+    under `skills/dwg`, `plugin.json` with version, `package.json` without dependencies, no lockfile, no installer,
+    tests, examples or build tools, README in English that discloses what the plugin runs, fetches and writes
+    (`mcp/directory/README.md`). `dwg doctor`, `dwg validate` and the visuals tools say that they need the full repo.
+    A literal NUL character in `pbip/lib/report.mjs` became `\u0000` (the file counted as binary). Test
+    `mcp/test/directory.mjs` (29 checks from the submission checklist, server started from the folder). Guide:
+    `docs/plugin-einreichen.md`. The folder is published as `Losveratos/dwg-claude-plugin`.
+  - Page `docs/plugin-installieren.md`: both ways to install (plugin, clone), the output to expect, checks, first use,
+    troubleshooting, links.
+  - `dwg mcp` started by the plugin resolves relative paths from the project (`CLAUDE_PROJECT_DIR`), then the dwg folder.
+  - `dwg doctor`: new step for the plugin (installed scopes and versions from `installed_plugins.json`, running as
+    plugin, skill twice); without packages as plugin a hint, not an error; `dwg install` from a plugin folder does not
+    copy the skill to `~/.claude/skills`.
+  - `node mcp/mcpb.mjs [--out <file>] [--validate]` (`npm run mcpb`): MCP bundle for Claude Desktop, manifest 0.3, Node
+    server with `--live`, without tests, docs and examples (2 MB); release artifact, not checked in.
+  - Windows: Claude Code clones the marketplace with Git, which stops at 259 characters without long paths. The
+    showcase report moved from `examples/showcase/ZlatyLev Showcase.Report` to `examples/Showcase.Report` (byPath
+    `../showcase/ZlatyLev Showcase.SemanticModel`, the model stays): the longest path drops from 186 to 168 characters,
+    so the install works for user names up to 33 characters instead of 15. `mcp/test/plugin.mjs` keeps it at 168;
+    `git config --global core.longpaths true` is the documented fallback.
+  - Skill: section on the plugin install (`${CLAUDE_PLUGIN_ROOT}`). README „Use it in another Claude“, handbook
+    „In einem anderen Claude nutzen“. Test `mcp/test/plugin.mjs` in `npm test`.
+
 - **Tiles without a custom visual and colors from MockupKitchen (09.12.2026).** Native table, text, image and every
   other kind MockupKitchen sketches no longer vanish on the way back.
   - New `tiles[].visual` values: `table` (App: own query via `tableQuery` in `app/lib/native.mjs`, header in the

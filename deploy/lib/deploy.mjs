@@ -21,6 +21,12 @@ import { runCheck } from "../../rules/lib/engine.mjs";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT = path.resolve(HERE, "../..");
 const DWG = path.join(ROOT, "dwg.mjs");
+/**
+ * `dwg validate` (PBIR-Schemas) möglich? Braucht die npm-Pakete ajv und ajv-formats und das Prüfskript; beides fehlt
+ * im Plugin ohne npm ci bzw. in der Verzeichnis-Variante. Dann prüft nur pbir validate den Bericht.
+ */
+export const schemaPackages = (root = ROOT) => ["ajv", "ajv-formats"].every(p => fs.existsSync(path.join(root, "node_modules", p, "package.json")))
+    && fs.existsSync(path.join(root, "pbip", "test", "validate.mjs"));
 const GUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 
 /** Zeichen, die im Namen eines Fabric-App-Items scheitern (`&` bricht rayfin up ab) */
@@ -143,6 +149,9 @@ export async function planDeploy(o) {
             const pages = fs.existsSync(path.join(dir, "definition", "pages")) ? fs.readdirSync(path.join(dir, "definition", "pages")).filter(n => n !== "pages.json").length : 0;
             plan.pbip = { dir, name, byPath, pagesBefore: pages, fabItem: `${ws}/${name}.Report` };
             if (!model) { problems.push("Bericht: --model fehlt (Semantikmodell im Workspace, auf das der Bericht zeigt)."); }
+            plan.schema = schemaPackages();
+            if (!plan.schema && o.noValidate) { problems.push(`Bericht: ohne die npm-Pakete von dwg (ajv, als Plugin installiert) entfällt dwg validate; dann muss pbir validate prüfen, also ohne --no-validate (oder im Repo-Klon \`npm ci\`).`); }
+            else if (!plan.schema) { notes.push("dwg validate entfällt (npm-Pakete von dwg fehlen, als Plugin installiert): den Bericht prüft pbir validate."); }
             if (!byPath && !o.localModel) { notes.push("Bericht zeigt nicht per byPath auf ein Modell: te validate entfällt, check ohne Felder (oder --local-model)."); }
         } catch (e) { problems.push(`Bericht: ${e.message}`); }
     }
@@ -214,7 +223,7 @@ function steps(plan) {
     if (plan.pbip) {
         const p = plan.pbip;
         s.push({ id: "pages", title: "Bericht erzeugen", show: shell("node dwg.mjs", ["pbip", "pages", "--report", rel(p.dir), ...specArgs]) });
-        s.push({ id: "schema", title: "PBIR-Schemas", show: shell("node dwg.mjs", ["validate", rel(p.dir)]) });
+        if (plan.schema) { s.push({ id: "schema", title: "PBIR-Schemas", show: shell("node dwg.mjs", ["validate", rel(p.dir)]) }); }
         if (plan.validate && plan.localModel) { s.push({ id: "te", title: "Modell prüfen", show: shell("te", ["validate", "-m", rel(plan.localModel), "--errors-only"]) }); }
         if (plan.validate) { s.push({ id: "pbir", title: "Bericht prüfen", show: shell("pbir", ["validate", rel(p.dir)]) }); }
         s.push({ id: "import", title: "Bericht importieren", show: `Kopie im Temp-Ordner, definition.pbir byConnection semanticmodelid=<Modell-ID>, dann${NL}${shell("fab", ["import", p.fabItem, "-i", "<Kopie>", "-f"])}` });
@@ -252,7 +261,7 @@ export function formatPlan(plan, { yes = false } = {}) {
         L.push(`Power-BI-Bericht: ${rel(p.dir)} (${p.pagesBefore} Seiten bisher; pbip pages ersetzt gleichnamige)`);
         L.push(`  Ziel-Item: ${p.fabItem} (fab import -f überschreibt ein vorhandenes)`);
         L.push(`  Rebind: auf „${plan.model ?? "?"}“`);
-        L.push(`  Prüfung: dwg validate${plan.validate ? `${plan.localModel ? ", te validate" : ""}, pbir validate` : " (--no-validate: ohne te und pbir)"}`);
+        L.push(`  Prüfung: ${[plan.schema ? "dwg validate" : null, ...(plan.validate ? [plan.localModel ? "te validate" : null, "pbir validate"] : [])].filter(Boolean).join(", ")}${plan.validate ? "" : " (--no-validate: ohne te und pbir)"}`);
     } else { L.push("Power-BI-Bericht: aus"); }
     L.push(`Refresh des Modells: ${plan.refresh ? (plan.model ? "ja" : "ja, aber ohne --model nicht möglich") : "nein (--refresh schaltet ein)"}`);
     L.push("", "Schritte:");
@@ -395,9 +404,11 @@ export async function runDeploy(plan, { runner = defaultRunner, log = console.lo
             const pg = await must("dwg", ["pbip", "pages", "--report", p.dir, "--spec", plan.specFile], "dwg pbip pages");
             log(indent(pg.stdout));
             done.push("pages");
-            step("PBIR-Schemas (dwg validate)");
-            await must("dwg", ["validate", p.dir], "dwg validate");
-            done.push("schema");
+            if (plan.schema) {
+                step("PBIR-Schemas (dwg validate)");
+                await must("dwg", ["validate", p.dir], "dwg validate");
+                done.push("schema");
+            }
             if (plan.validate && plan.localModel) {
                 step("Modell prüfen (te validate)");
                 await must("te", ["validate", "-m", plan.localModel, "--errors-only"], "te validate");

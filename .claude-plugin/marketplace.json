@@ -1,0 +1,25 @@
+{
+  "name": "dwg-cli",
+  "owner": {
+    "name": "Daten-WG",
+    "url": "https://datenwgknowledgekitchen.com"
+  },
+  "plugins": [
+    {
+      "name": "dwg",
+      "source": "./",
+      "description": "Skill dwg und MCP-Server dwg (MockupKitchen im Chat, Prüfen, Bauen, Deploy) für Fabric App und Power-BI-Bericht.",
+      "category": "development",
+      "tags": [
+        "power-bi",
+        "fabric",
+        "pbip",
+        "mockup",
+        "ibcs"
+      ]
+    }
+  ],
+  "metadata": {
+    "description": "dwg von Daten-WG: App-Spec in MockupKitchen skizzieren, daraus Fabric App und Power-BI-Bericht mit ChartKitchen und P&L Statement byDatenWG."
+  }
+}

@@ -243,7 +243,7 @@ export function addPages(reportDir, spec, { scale = null, prune = false, specDir
     if (scale && !isNotationSpec(spec)) {
         warnings.push("Skala: Spec ohne Notation (specVersion 2 oder notation-Block), Begleitdatei nicht verwendet.");
     } else if (scale) {
-        const drillOf = visual => visuals[Object.keys(visuals).find(g => g.startsWith(VISUAL_KINDS[visual] ?? " "))]?.drill ?? [];
+        const drillOf = visual => visuals[Object.keys(visuals).find(g => g.startsWith(VISUAL_KINDS[visual] ?? "\u0000"))]?.drill ?? [];
         scaled = scaleBindings(spec, model, scale, { labelOf: pageLabel, kinds: capsOf, drill: drillOf });
         warnings.push(...scaled.warnings);
     }

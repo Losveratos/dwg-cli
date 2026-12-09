@@ -4,13 +4,19 @@
 // 1.0.0 unter pbip/schemas) gegen Modell und Bindungen.
 //
 //   node pbip/test/validate.mjs ["dwg Spike.Report" …]   (Standard: dwg Spike, DWG GuV + Demo-Report als Gegenprobe)
-import Ajv from "ajv";
-import addFormats from "ajv-formats";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { readModel, resolveField } from "../lib/tmdl.mjs";
 import { modelDirOf } from "../lib/report.mjs";
+
+// ajv kommt aus den npm-Paketen von dwg; fehlen sie (z. B. als Plugin installiert), mit klarer Meldung abbrechen
+const pkgs = await Promise.all([import("ajv"), import("ajv-formats")]).catch(() => null);
+if (!pkgs) {
+    console.error(`dwg validate braucht die npm-Pakete von dwg (ajv, ajv-formats). Einmal im dwg-Ordner ausführen: npm ci --no-audit --no-fund (${path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")})`);
+    process.exit(2);
+}
+const [{ default: Ajv }, { default: addFormats }] = pkgs;
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "../..");
@@ -128,7 +134,7 @@ async function checkReport(reportDir) {
 }
 
 const targets = process.argv.slice(2).length ? process.argv.slice(2)
-    : ["DWG GuV.Report", "showcase/ZlatyLev Showcase.Report"].map(r => path.join(ROOT, "examples", r));
+    : ["DWG GuV.Report", "Showcase.Report"].map(r => path.join(ROOT, "examples", r));
 let failed = 0;
 for (const t of targets) {
     const r = await checkReport(path.resolve(t));

@@ -46,7 +46,7 @@ English: sketch an app spec together with the user in MockupKitchen: open, read,
 
 const str = (description, extra = {}) => ({ type: "string", description, ...extra });
 const PATHS = "Pfade absolut oder relativ zum Arbeitsordner des Servers, ersatzweise zum dwg-Ordner / absolute or relative paths";
-const TOOLS = [
+export const TOOLS = [
     {
         name: "kitchen_open",
         title: "MockupKitchen öffnen",
@@ -225,6 +225,14 @@ Erster Satz an den Agenten: „Öffne specs/showcase.json in MockupKitchen.“`;
 }
 
 /**
+ * Arbeitsordner für relative Pfade: als Claude-Code-Plugin gestartet (CLAUDE_PLUGIN_ROOT gesetzt) das Projekt
+ * (CLAUDE_PROJECT_DIR), sonst der Ordner, in dem der Client den Server startet.
+ */
+export function workDir(env = process.env, fallback = process.cwd()) {
+    return env.CLAUDE_PLUGIN_ROOT && env.CLAUDE_PROJECT_DIR && fs.existsSync(env.CLAUDE_PROJECT_DIR) ? env.CLAUDE_PROJECT_DIR : fallback;
+}
+
+/**
  * Startet den Server.
  * @param {object} [o]
  * @param {NodeJS.ReadableStream} [o.input]
@@ -233,7 +241,7 @@ Erster Satz an den Agenten: „Öffne specs/showcase.json in MockupKitchen.“`;
  * @param {boolean} [o.live]
  * @param {(m: string) => void} [o.log] Meldungen (stderr)
  */
-export function runServer({ input = process.stdin, output = process.stdout, kitchen, live = false, log = m => process.stderr.write(`dwg mcp: ${m}\n`), env = process.env, cwd = process.cwd() } = {}) {
+export function runServer({ input = process.stdin, output = process.stdout, kitchen, live = false, log = m => process.stderr.write(`dwg mcp: ${m}\n`), env = process.env, cwd = workDir(env) } = {}) {
     let session = null, client = { ui: false, name: "", version: "" };
     const planned = new Set();   // dwg_deploy: Argumente, zu denen es einen Plan ohne Probleme gab
     /** relativ: erst zum Arbeitsordner (Claude Code: das Projekt), dann zum dwg-Ordner (Claude Desktop startet woanders) */
