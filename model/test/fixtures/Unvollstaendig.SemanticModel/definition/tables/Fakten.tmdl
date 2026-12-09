@@ -1,0 +1,61 @@
+table Fakten
+
+	/// Umsatz Ist, Synthetik für dwg model check.
+	measure 'Umsatz AC' = SUM ( 'Fakten'[AC] )
+		formatString: #,##0
+		displayFolder: Kennzahlen
+
+	measure 'Umsatz PL' = SUM ( 'Fakten'[PL] )
+		formatString: #,##0
+		displayFolder: Kennzahlen
+
+	measure 'Kosten AC' = CALCULATE ( SUM ( 'Fakten'[AC] ), 'Fakten'[KontoID] = "5000" )
+		formatString: #,##0
+		displayFolder: Kennzahlen
+
+	measure 'Kosten PL' = CALCULATE ( SUM ( 'Fakten'[PL] ), 'Fakten'[KontoID] = "5000" )
+		formatString: #,##0
+		displayFolder: Kennzahlen
+
+	column Datum
+		dataType: dateTime
+		formatString: dd.MM.yyyy
+		summarizeBy: none
+		sourceColumn: Datum
+
+	column KontoID
+		dataType: string
+		summarizeBy: none
+		sourceColumn: KontoID
+
+	column Sparte
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Sparte
+
+	column AC
+		dataType: double
+		summarizeBy: sum
+		sourceColumn: AC
+
+	column PL
+		dataType: double
+		summarizeBy: sum
+		sourceColumn: PL
+
+	partition Fakten = m
+		mode: import
+		source =
+				let
+				    Quelle = #table(
+				        type table [Datum = date, KontoID = text, Sparte = text, AC = number, PL = number],
+				        {
+				            {#date(2025, 1, 1), "4000", "Getränke", 100, 95},
+				            {#date(2025, 1, 1), "5000", "Getränke", 60, 58},
+				            {#date(2026, 1, 1), "4000", "Getränke", 110, 105},
+				            {#date(2026, 1, 1), "5000", "Snacks", 64, 61},
+				            {#date(2026, 2, 1), "4000", "Snacks", 90, 100}
+				        })
+				in
+				    Quelle
+

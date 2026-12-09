@@ -1,0 +1,250 @@
+table Fakten
+
+	/// Umsatz Ist, Synthetik für dwg model check.
+	measure 'Umsatz AC' = SUM ( 'Fakten'[AC] )
+		formatString: #,##0
+		displayFolder: Kennzahlen
+
+	measure 'Umsatz PL' = SUM ( 'Fakten'[PL] )
+		formatString: #,##0
+		displayFolder: Kennzahlen
+
+	measure 'Umsatz FC' = SUM ( 'Fakten'[FC] )
+		formatString: #,##0
+		displayFolder: Kennzahlen
+
+	measure 'Kosten AC' = CALCULATE ( SUM ( 'Fakten'[AC] ), 'Fakten'[KontoID] = "5000" )
+		formatString: #,##0
+		displayFolder: Kennzahlen
+
+	measure 'Kosten PL' = CALCULATE ( SUM ( 'Fakten'[PL] ), 'Fakten'[KontoID] = "5000" )
+		formatString: #,##0
+		displayFolder: Kennzahlen
+
+	/// Ist je Konto, positiv wie gebucht; Vorzeichen über Konto[SignConvention] im P&L-Visual. Angelegt von dwg model scaffold.
+	measure 'GuV AC' = SUM ( 'Fakten'[AC] )
+		formatString: #,##0
+		displayFolder: GuV
+		lineageTag: caaaf9de-3907-47bd-a33d-ce1de6dd7c2d
+
+	/// Forecast wie Kosten AC, Szenario getauscht. Angelegt von dwg model scaffold.
+	measure 'Kosten FC' = CALCULATE ( SUM ( 'Fakten'[FC] ), 'Fakten'[KontoID] = "5000" )
+		formatString: #,##0
+		displayFolder: Kennzahlen
+		lineageTag: c97b0407-45af-4354-9157-c301cb9eced0
+
+	/// Plan wie GuV AC, Szenario getauscht. Angelegt von dwg model scaffold.
+	measure 'GuV PL' = SUM ( 'Fakten'[PL] )
+		formatString: #,##0
+		displayFolder: GuV
+		lineageTag: af567aae-48bf-4a0c-949c-364dbf560ab3
+
+	/// Forecast wie GuV AC, Szenario getauscht. Angelegt von dwg model scaffold.
+	measure 'GuV FC' = SUM ( 'Fakten'[FC] )
+		formatString: #,##0
+		displayFolder: GuV
+		lineageTag: e7ef9706-50a0-4b1f-8c85-2c2700ddcf9e
+
+	/// Vorjahr per Zeitintelligenz aus Umsatz AC. Angelegt von dwg model scaffold.
+	measure 'Umsatz PY' = CALCULATE ( [Umsatz AC], SAMEPERIODLASTYEAR ( 'Kalender'[Datum] ) )
+		formatString: #,##0
+		displayFolder: Kennzahlen
+		lineageTag: 835f0c80-33bc-4947-aba8-2f49bf269753
+
+	/// Vorjahr nur über die Monate mit Ist. Angelegt von dwg model scaffold.
+	measure 'Umsatz PY bis Ist' = CALCULATE ( [Umsatz PY], 'Kalender'[Ist] = TRUE () )
+		formatString: #,##0
+		displayFolder: Kennzahlen
+		lineageTag: f63d4b6c-2feb-4a37-ae42-dfb9e1a337f5
+
+	/// Plan nur über die Monate mit Ist. Angelegt von dwg model scaffold.
+	measure 'Umsatz PL bis Ist' = CALCULATE ( [Umsatz PL], 'Kalender'[Ist] = TRUE () )
+		formatString: #,##0
+		displayFolder: Kennzahlen
+		lineageTag: 1055be09-6ee5-4e2a-b3dd-26158b9fc460
+
+	/// Plan Gesamtjahr der gewählten Jahre, in jedem Monat gleich. Angelegt von dwg model scaffold.
+	measure 'Umsatz PL FY' = CALCULATE ( [Umsatz PL], REMOVEFILTERS ( 'Kalender' ), VALUES ( 'Kalender'[Jahr] ) )
+		formatString: #,##0
+		displayFolder: Kennzahlen
+		lineageTag: e3cad4b1-cd4b-4b01-b3cc-299a57020fca
+
+	/// Forecast Gesamtjahr der gewählten Jahre, in jedem Monat gleich. Angelegt von dwg model scaffold.
+	measure 'Umsatz FC FY' = CALCULATE ( [Umsatz FC], REMOVEFILTERS ( 'Kalender' ), VALUES ( 'Kalender'[Jahr] ) )
+		formatString: #,##0
+		displayFolder: Kennzahlen
+		lineageTag: fb44d949-758c-42f4-a594-2e608ce2c74b
+
+	/// Abweichung Umsatz AC gegen Umsatz PY bis Ist in Prozent. Angelegt von dwg model scaffold.
+	measure 'Umsatz ΔPY %' = DIVIDE ( [Umsatz AC] - [Umsatz PY bis Ist], ABS ( [Umsatz PY bis Ist] ) )
+		formatString: +0.0 %;-0.0 %;0.0 %
+		displayFolder: Kennzahlen
+		lineageTag: b7b21a9a-a8d8-4b33-9ae2-a9cfae9d190e
+
+	/// Abweichung Umsatz AC gegen Umsatz PL bis Ist in Prozent. Angelegt von dwg model scaffold.
+	measure 'Umsatz ΔPL %' = DIVIDE ( [Umsatz AC] - [Umsatz PL bis Ist], ABS ( [Umsatz PL bis Ist] ) )
+		formatString: +0.0 %;-0.0 %;0.0 %
+		displayFolder: Kennzahlen
+		lineageTag: e80e26f3-d0be-4840-b778-5fb3680757e0
+
+	/// Vorjahr per Zeitintelligenz aus Kosten AC. Angelegt von dwg model scaffold.
+	measure 'Kosten PY' = CALCULATE ( [Kosten AC], SAMEPERIODLASTYEAR ( 'Kalender'[Datum] ) )
+		formatString: #,##0
+		displayFolder: Kennzahlen
+		lineageTag: cacd5024-178d-4e9b-8989-c1acca274065
+
+	/// Vorjahr nur über die Monate mit Ist. Angelegt von dwg model scaffold.
+	measure 'Kosten PY bis Ist' = CALCULATE ( [Kosten PY], 'Kalender'[Ist] = TRUE () )
+		formatString: #,##0
+		displayFolder: Kennzahlen
+		lineageTag: e878557d-49b1-4ed7-9d4b-ceca36b467c3
+
+	/// Plan nur über die Monate mit Ist. Angelegt von dwg model scaffold.
+	measure 'Kosten PL bis Ist' = CALCULATE ( [Kosten PL], 'Kalender'[Ist] = TRUE () )
+		formatString: #,##0
+		displayFolder: Kennzahlen
+		lineageTag: c0036f97-d2ff-46db-aa84-5534e0f003e9
+
+	/// Plan Gesamtjahr der gewählten Jahre, in jedem Monat gleich. Angelegt von dwg model scaffold.
+	measure 'Kosten PL FY' = CALCULATE ( [Kosten PL], REMOVEFILTERS ( 'Kalender' ), VALUES ( 'Kalender'[Jahr] ) )
+		formatString: #,##0
+		displayFolder: Kennzahlen
+		lineageTag: fcaee369-4367-4194-a8d2-789b8f97e1da
+
+	/// Forecast Gesamtjahr der gewählten Jahre, in jedem Monat gleich. Angelegt von dwg model scaffold.
+	measure 'Kosten FC FY' = CALCULATE ( [Kosten FC], REMOVEFILTERS ( 'Kalender' ), VALUES ( 'Kalender'[Jahr] ) )
+		formatString: #,##0
+		displayFolder: Kennzahlen
+		lineageTag: 0f31bb6a-d3a7-4dca-a1c7-e5399aa2294a
+
+	/// Abweichung Kosten AC gegen Kosten PY bis Ist in Prozent. Angelegt von dwg model scaffold.
+	measure 'Kosten ΔPY %' = DIVIDE ( [Kosten AC] - [Kosten PY bis Ist], ABS ( [Kosten PY bis Ist] ) )
+		formatString: +0.0 %;-0.0 %;0.0 %
+		displayFolder: Kennzahlen
+		lineageTag: 03a0b48f-8143-403f-b3aa-fadcf6635d77
+
+	/// Abweichung Kosten AC gegen Kosten PL bis Ist in Prozent. Angelegt von dwg model scaffold.
+	measure 'Kosten ΔPL %' = DIVIDE ( [Kosten AC] - [Kosten PL bis Ist], ABS ( [Kosten PL bis Ist] ) )
+		formatString: +0.0 %;-0.0 %;0.0 %
+		displayFolder: Kennzahlen
+		lineageTag: 85a4ee71-d01a-4a7c-8b47-99941d0f7765
+
+	/// Vorjahr per Zeitintelligenz aus GuV AC. Angelegt von dwg model scaffold.
+	measure 'GuV PY' = CALCULATE ( [GuV AC], SAMEPERIODLASTYEAR ( 'Kalender'[Datum] ) )
+		formatString: #,##0
+		displayFolder: GuV
+		lineageTag: 3fa1e426-5e57-4609-a877-9c3e276c823b
+
+	/// Vorjahr nur über die Monate mit Ist. Angelegt von dwg model scaffold.
+	measure 'GuV PY bis Ist' = CALCULATE ( [GuV PY], 'Kalender'[Ist] = TRUE () )
+		formatString: #,##0
+		displayFolder: GuV
+		lineageTag: 985dd0c8-45fa-4d0a-a68e-632db36891a3
+
+	/// Plan nur über die Monate mit Ist. Angelegt von dwg model scaffold.
+	measure 'GuV PL bis Ist' = CALCULATE ( [GuV PL], 'Kalender'[Ist] = TRUE () )
+		formatString: #,##0
+		displayFolder: GuV
+		lineageTag: 47972f7d-38fd-4046-b110-b1bb4deeb7e6
+
+	/// Plan Gesamtjahr der gewählten Jahre, in jedem Monat gleich. Angelegt von dwg model scaffold.
+	measure 'GuV PL FY' = CALCULATE ( [GuV PL], REMOVEFILTERS ( 'Kalender' ), VALUES ( 'Kalender'[Jahr] ) )
+		formatString: #,##0
+		displayFolder: GuV
+		lineageTag: 52aacb7c-a9d7-454a-a557-85ebfe92e554
+
+	/// Forecast Gesamtjahr der gewählten Jahre, in jedem Monat gleich. Angelegt von dwg model scaffold.
+	measure 'GuV FC FY' = CALCULATE ( [GuV FC], REMOVEFILTERS ( 'Kalender' ), VALUES ( 'Kalender'[Jahr] ) )
+		formatString: #,##0
+		displayFolder: GuV
+		lineageTag: 9ef32cec-b64f-4e42-b269-39cd6e0de0c6
+
+	/// Abweichung GuV AC gegen GuV PY bis Ist in Prozent. Angelegt von dwg model scaffold.
+	measure 'GuV ΔPY %' = DIVIDE ( [GuV AC] - [GuV PY bis Ist], ABS ( [GuV PY bis Ist] ) )
+		formatString: +0.0 %;-0.0 %;0.0 %
+		displayFolder: GuV
+		lineageTag: 3d29631e-6371-4a78-9220-4a88595bf0a8
+
+	/// Abweichung GuV AC gegen GuV PL bis Ist in Prozent. Angelegt von dwg model scaffold.
+	measure 'GuV ΔPL %' = DIVIDE ( [GuV AC] - [GuV PL bis Ist], ABS ( [GuV PL bis Ist] ) )
+		formatString: +0.0 %;-0.0 %;0.0 %
+		displayFolder: GuV
+		lineageTag: ce271a0f-a547-4158-916d-ebc7a511e16d
+
+	/// Platzhalter: liefert mit der Calculation Group Kennzahl das Szenario AC der gewählten Kennzahl. Angelegt von dwg model scaffold.
+	measure 'Kennzahl AC' = BLANK ()
+		displayFolder: Kennzahl
+		lineageTag: ea453752-feb7-410b-a9db-4b835c0c1408
+
+	/// Platzhalter: liefert mit der Calculation Group Kennzahl das Szenario PY der gewählten Kennzahl. Angelegt von dwg model scaffold.
+	measure 'Kennzahl PY' = BLANK ()
+		displayFolder: Kennzahl
+		lineageTag: b2c4f1f7-431a-4392-8fd8-7d079a33c116
+
+	/// Platzhalter: liefert mit der Calculation Group Kennzahl das Szenario PL der gewählten Kennzahl. Angelegt von dwg model scaffold.
+	measure 'Kennzahl PL' = BLANK ()
+		displayFolder: Kennzahl
+		lineageTag: 7a912b77-9aa6-427e-ab05-6054cbc63898
+
+	/// Platzhalter: liefert mit der Calculation Group Kennzahl das Szenario FC der gewählten Kennzahl. Angelegt von dwg model scaffold.
+	measure 'Kennzahl FC' = BLANK ()
+		displayFolder: Kennzahl
+		lineageTag: 8c5c6957-e62b-4bf1-b093-b115dad79f9c
+
+	/// Platzhalter: liefert mit der Calculation Group Kennzahl das Szenario PY bis Ist der gewählten Kennzahl. Angelegt von dwg model scaffold.
+	measure 'Kennzahl PY bis Ist' = BLANK ()
+		displayFolder: Kennzahl
+		lineageTag: 09fc3def-aafe-4d49-82fc-c2a7776246de
+
+	/// Platzhalter: liefert mit der Calculation Group Kennzahl das Szenario PL bis Ist der gewählten Kennzahl. Angelegt von dwg model scaffold.
+	measure 'Kennzahl PL bis Ist' = BLANK ()
+		displayFolder: Kennzahl
+		lineageTag: 6e301c17-ee8b-4bdb-9242-5e50e3844022
+
+	column Datum
+		dataType: dateTime
+		formatString: dd.MM.yyyy
+		summarizeBy: none
+		sourceColumn: Datum
+
+	column KontoID
+		dataType: string
+		summarizeBy: none
+		sourceColumn: KontoID
+
+	column Sparte
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Sparte
+
+	column AC
+		dataType: double
+		summarizeBy: sum
+		sourceColumn: AC
+
+	column PL
+		dataType: double
+		summarizeBy: sum
+		sourceColumn: PL
+
+	column FC
+		dataType: double
+		summarizeBy: sum
+		sourceColumn: FC
+
+	partition Fakten = m
+		mode: import
+		source =
+				let
+				    Quelle = #table(
+				        type table [Datum = date, KontoID = text, Sparte = text, AC = number, PL = number, FC = number],
+				        {
+				            {#date(2025, 1, 1), "4000", "Getränke", 100, 95, 98},
+				            {#date(2025, 1, 1), "5000", "Getränke", 60, 58, 59},
+				            {#date(2026, 1, 1), "4000", "Getränke", 110, 105, 108},
+				            {#date(2026, 1, 1), "5000", "Snacks", 64, 61, 63},
+				            {#date(2026, 2, 1), "4000", "Snacks", 90, 100, 95}
+				        })
+				in
+				    Quelle
+

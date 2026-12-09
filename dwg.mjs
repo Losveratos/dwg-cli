@@ -22,6 +22,8 @@
 //   node dwg.mjs mcp [--kitchen <Klon> | --live]                   MCP-Server (stdio): MockupKitchen im Chat mit dem Agenten
 //   node dwg.mjs templates [<ID>] [--visual chartkitchen|pnl] [--lang en] [--json]  Template-Katalog
 //   node dwg.mjs tile add --spec <datei> --page <Seite> --template <ID> [--model <Y.SemanticModel>] …  Kachel anlegen
+//   node dwg.mjs model check --model <X.SemanticModel> [--spec <app-spec.json>] [--json] [--strict]   Modell für P&L prüfen
+//   node dwg.mjs model scaffold --model <X.SemanticModel> [--plan | --apply] …                       Fehlendes anlegen (te)
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -125,6 +127,16 @@ const HELP = `dwg · eine App-Spec für Fabric App und Power BI
                                          vor (Stamm „Umsatz“ → Umsatz AC/PY/PL/FC, Monatsname, L1..Ln, GuV-Logik).
                                          --title ist die Titelzeile im Visual (ibcsTitle bzw. titleBlock), --description
                                          der Erklärtext der Seite
+  model check --model <X.SemanticModel> [--spec <datei>] [--json] [--strict]
+                                         Reifeprüfung für P&L und ChartKitchen mit Ampel und Fix je Punkt: Datumstabelle,
+                                         Monatsname, Periode, Ist-Grenze, AC/PY/PL/FC je Kennzahl mit „bis Ist“ und
+                                         Gesamtjahr, Sortierspalten, Kontendimension, Kennzahl-Dimension, Templates;
+                                         mit --spec welche Kacheln gehen. Exit 1 bei Rot (--strict: auch Gelb)
+  model scaffold --model <X.SemanticModel> [--plan | --apply] [--measure <Stamm> …] [--accounts <kontenplan.csv>]
+                 [--accounts-table <Name>] [--account-key "'Fakten'[KontoID]"] [--kpi <Stamm,…> | --no-kpi] [--deltas] [--json]
+                                         Fehlendes anlegen: Szenario-Measures, „bis Ist“, Gesamtjahr, Sortierspalten,
+                                         Calculation Group Kennzahl, Kontendimension aus CSV. Standard --plan (zeigen),
+                                         --apply schreibt über te script, danach te validate --errors-only
 `;
 
 /** Optionen von mockup open */
@@ -360,6 +372,9 @@ try {
         });
         if (a.json) { console.log(JSON.stringify(r, null, 2)); }
         if (a.strict && r.findings.length) { process.exit(1); }
+    } else if (cmd === "model") {
+        const { main } = await import("./model/cli.mjs");
+        process.exit(await main([sub, ...rest].filter(Boolean)));
     } else if (cmd === "validate") {
         node("pbip/test/validate.mjs", [sub, ...rest].filter(Boolean));
     } else {

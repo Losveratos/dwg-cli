@@ -1,0 +1,14 @@
+model Model
+	culture: de-DE
+	defaultPowerBIDataSourceVersion: powerBI_V3
+	discourageImplicitMeasures
+	sourceQueryCulture: de-DE
+
+annotation __TEdtr = 1
+
+ref table Fakten
+ref table Kalender
+ref table Sparte
+ref table Konto
+ref table Kennzahl
+
