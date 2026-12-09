@@ -25,6 +25,7 @@ import { readJsonFile } from "../../templates/lib/readspec.mjs";
 import { layoutOf, isPhone, navigationOf, PHONE, checkSpec } from "../../app/lib/app.mjs";
 import { readModel } from "../../pbip/lib/tmdl.mjs";
 import { shellPalette } from "./lint.mjs";
+import { linkTarget, drillFieldsOf, normRef } from "../../app/lib/drill.mjs";
 import { resolveDesign, mkZoneColors, mkSurfaceOut, mkTypo, mkTileScale, pageBgOf, tileInkOf, isDarkHex } from "../../app/lib/design.mjs";
 
 const TOOL = "MockupKitchen byDatenWG";
@@ -418,6 +419,8 @@ export function stateOf(spec, { model, modelName } = {}) {
         while (usedPageIds.has(id)) { id += "_"; }
         usedPageIds.add(id); pageIds.set(i, id);
     });
+    // Drill-through: Kachel → MockupKitchen-ID der Zielseite (visual.link), Zielseite mit Rolle drill
+    const drillHints = new Set();
     const pages = pages0.map((p, pi) => {
         const to = layoutOf(spec, p);
         const where = t => `Seite „${p.name}“, Kachel ${t.id}`;
@@ -426,6 +429,16 @@ export function stateOf(spec, { model, modelName } = {}) {
             const id = ids.get(`${pi}:${ti}`);
             if (id !== t.id) { renamed.push([t.id, id]); }
             const visual = visualOf(t, model, hints, where(t), lostBy);
+            const target = t.link ? linkTarget(spec, t.link) : undefined;
+            if (target?.drillthrough) {
+                visual.link = pageIds.get(pages0.indexOf(target));
+                // MockupKitchen trägt je Verknüpfung ein Drill-Feld, die Kategorie der Kachel (export.js drillField)
+                const cat = (visual.roles.category ?? visual.roles.rows ?? [])[0];
+                const fields = drillFieldsOf(target);
+                if (fields.length !== 1 || !cat || normRef(`'${cat.table.replace(/'/g, "''")}'[${cat.name}]`) !== fields[0]) {
+                    drillHints.add(`Seite „${target.name}“: Drill-Felder ${fields.join(", ")}; MockupKitchen zeigt je Verknüpfung nur die Kategorie der Kachel als Drill-Feld. Mit --base bleiben die Felder.`);
+                }
+            }
             const frac = tileFractions(t.rect, to);
             if (frac.clamped) { hints.push(`${where(t)}: lag außerhalb des Inhaltsbereichs, in MockupKitchen hineingeschoben; mit --base bleibt die Lage.`); }
             const node = { id, type: "leaf", visual, ...(t.pixelFree ? { pixelFree: true } : {}) };
@@ -440,9 +453,11 @@ export function stateOf(spec, { model, modelName } = {}) {
             const root = groupRoot.get(p.viewGroup);
             if (root !== pi) { out.viewOf = pageIds.get(root); out.role = "detail"; }
             out.viewLabel = p.viewLabel ?? p.name;
-        } else if (p.tab === false) { out.role = "detail"; }
+        } else if (p.drillthrough) { out.role = "drill"; }
+        else if (p.tab === false) { out.role = "detail"; }
         return out;
     });
+    hints.push(...drillHints);
 
     // Rahmen wie die dwg-Shell: Kopf 64 (Handy 56), Filter links (Handy Burger), Fuß 24 (Tab-Leiste 56)
     const nav = navigationOf(spec);
@@ -588,6 +603,8 @@ export function specOf(state, { exportedAt = "2026-01-01T00:00:00.000Z" } = {}) 
     const lat = { ...zfull };
     const issues = [];
     const pagesById = new Map(S.pages.map(p => [p.id, p]));
+    // Verknüpfungen wie MockupKitchen buildSpec (export.js): je Kachel mit Ziel ein Eintrag, Drill-Feld = Kategorie bzw. Zeilen
+    const links = [];
     const altOut = v => {
         const alts = v.alts ?? []; if (!alts.length) { return {}; }
         const lab = a => a.altLabel || LABELS[a.kind] || a.kind;
@@ -604,6 +621,9 @@ export function specOf(state, { exportedAt = "2026-01-01T00:00:00.000Z" } = {}) 
             for (const rd of rolesFor(v.kind, v)) { const li = v.roles?.[rd.key] ?? []; if (li.length) { roles[rd.key] = li.map(fieldOut); } }
             const titleShown = !!v.title, title = v.title || LABELS[v.kind] || v.kind;
             const ckProps = ckPropsOf(v), cvProps = cvPropsOf(v);
+            const target = v.link ? pagesById.get(v.link) : null;
+            const cat = (v.roles?.category ?? v.roles?.rows ?? [])[0] ?? null;
+            if (target) { links.push({ fromVisual: id, fromPage: p.name, toPage: target.name, toPageId: target.id, kind: "drillthrough", drillField: cat ? fieldRef(cat) : null }); }
             return {
                 id, stableId: l.node.id, slug: slugOf(title), page: p.name, kind: v.kind, label: LABELS[v.kind] || v.kind, engine: v.engine,
                 chartKitchenType: v.engine === "ck" ? v.kind : null, chartKitchenMode: v.engine === "ck" ? def.ckMode : null,
@@ -614,8 +634,8 @@ export function specOf(state, { exportedAt = "2026-01-01T00:00:00.000Z" } = {}) 
                 scenario: def.roles.some(x => x.key === "ref") ? v.scenario : null,
                 analysis: analysisOf(v, def), display: null,
                 workshop: { priority: null, status: "open", openQuestion: false }, typography: tileTypo(l.rect), samples: null,
-                interaction: { drillDown: false, crossFilter: true, drillThrough: null },
-                rect: l.rect, cell: l.cell, ...(l.node.pixelFree ? { pixelFree: true } : {}), roles, ...altOut(v), notes: v.notes || "", link: null, warnings: [],
+                interaction: { drillDown: false, crossFilter: true, drillThrough: target ? { pageId: target.id, pageName: target.name, field: cat ? fieldRef(cat) : null } : null },
+                rect: l.rect, cell: l.cell, ...(l.node.pixelFree ? { pixelFree: true } : {}), roles, ...altOut(v), notes: v.notes || "", link: target ? { pageId: target.id, pageName: target.name } : null, warnings: [],
             };
         });
         const role = ["nav", "detail", "drill"].includes(p.role) ? p.role : "nav";
@@ -671,7 +691,7 @@ export function specOf(state, { exportedAt = "2026-01-01T00:00:00.000Z" } = {}) 
                 headerBackground: d.header === "custom" ? d.headerBg : d.header === "dark" ? "#0F1E2E" : d.header === "accent" ? d.accent : "#FFFFFF",
                 headerInk: d.header === "custom" ? d.headerInk : d.header === "light" ? "#0F1E2E" : "#FFFFFF", ...mkZoneColors(d) },
             ...mkSurfaceOut(d), darkMode: isDarkHex(d.tileBg), fontScale: +k.toFixed(3), typography: { basis: "1280px", ...mkTypo(d, k) } },
-        zones: zonesOut, pages, links: [], app,
+        zones: zonesOut, pages, links, app,
         model: { source: S.model.source || null, tables: (S.model.tables ?? []).map(t => t.name), usedFields: fields },
         fields, newFields: [], issues, warnings: [],
     };
@@ -679,7 +699,7 @@ export function specOf(state, { exportedAt = "2026-01-01T00:00:00.000Z" } = {}) 
         pages: spec.pages.map(p => Object.assign(p.role && p.role !== "nav" ? { role: p.role } : {}, { name: p.name, question: p.question, viewGroup: p.viewGroup, viewLabel: p.viewLabel, views: p.views,
             visuals: p.visuals.map(v => ({ id: v.id, kind: v.kind, engine: v.engine, title: v.title, content: v.content, rect: v.rect, roles: v.roles, analysis: v.analysis, link: v.link,
                 chartKitchenProps: v.chartKitchenProps, customVisualProps: v.customVisualProps, visualTemplate: v.visualTemplate, switchLabel: v.switchLabel, switchIndex: v.switchIndex, alternatives: v.alternatives })) })),
-        fields: spec.fields.map(f => { const o = { ...f }; HASH_DOC_KEYS.forEach(key => delete o[key]); return o; }), newFields: [], links: [] }));
+        fields: spec.fields.map(f => { const o = { ...f }; HASH_DOC_KEYS.forEach(key => delete o[key]); return o; }), newFields: [], links: spec.links }));
     spec.meta.specHash = fnv(canon(core));
     return spec;
 }

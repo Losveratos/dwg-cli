@@ -320,6 +320,13 @@ the position on a 1920 × 1080 page. On top: `slicers` (filter panel), `resoluti
 `description`. Full reference (German): [`skill/dwg/references/app-spec.md`](skill/dwg/references/app-spec.md).
 Measures must be model measures for Power BI; free DAX expressions work in the app only.
 
+**Drill-through:** a target page declares `"drillthrough": { "fields": ["'Sales Demo'[Country]"] }`, a source tile
+`"link": { "page": "Landdetail" }`. In the app a right click on a data point (or the button next to the selection
+chip) opens the target page filtered (TREATAS), with a chip and „Zurück“; the target has no tab. In Power BI the page
+becomes a hidden drill-through page (`pageBinding`) with a back button, reached from the context menu of any visual
+holding the field. `dwg check` reports `DRILL_FIELD`, `DRILL_SELECTION`, `DRILL_NO_SOURCE`; MockupKitchen links of kind
+drill-through round-trip through `mockup import`/`export`.
+
 ## Repository
 
 | Folder | |
@@ -371,7 +378,9 @@ npm run test:all       # also rebuilds the adapter from the Kitchen repo
 - Field suggestions read names from the TMDL: scenarios AC/PY/PL/FC/BM by name, calendar and account columns by name.
   Format strings (percent vs. amount), RLS/OLS roles and scenario semantics beyond names are not read yet.
 - The app does not use the model's format strings yet; Power BI does.
-- Cross filtering in the app: one selection at a time, per column (TREATAS). No drill-through, no bookmarks.
+- Cross filtering in the app: one selection at a time, per column (TREATAS). No bookmarks.
+- Drill-through takes its values from the visual's selection: ChartKitchen category and small multiples (not the
+  series), P&L account key or first level. Deeper P&L levels cannot be drilled in the app yet.
 - CLI output is German, the documentation is English.
 - The browser tests run against a mini DAX engine on exported data. The response shape of the Fabric connector is
   assumed, not checked against a live workspace.

@@ -10,9 +10,12 @@
 // Visuals `locale` (Standard aus lang). Kacheln mit Skalengruppe (Notation, Feld `scale`) bekommen einen gemeinsamen
 // Maßstab je Einheit (dwg-scale.ts, docs/notation.md 4.4). Liefert eine Abfrage null Zeilen, zeichnet die Kachel das
 // Visual nicht (dessen Startseite richtet sich an Berichtsautoren), sondern einen Satz für Leser und „Filter zurücksetzen“.
+// Drill-through (`tile.link`, mit `onDrill`): Rechtsklick auf einen Datenpunkt öffnet ein Menü mit der Zielseite, der
+// Filter-Chip einer Auswahl in dieser Kachel bekommt daneben einen Knopf; beide rufen onDrill mit den Werten der Drill-Felder.
 // Von `dwg app page` geschrieben, wird bei jedem Lauf ersetzt.
 
 import { useEffect, useMemo, useReducer, useRef, useState, type CSSProperties } from 'react';
+import { createPortal } from 'react-dom';
 
 import { useSemanticModelQuery } from '@/hooks/use-semantic-model-query';
 
@@ -20,6 +23,9 @@ import { daxQuery, readScale, tileAxes, type DaxFilter, type SelectionKey, type 
 import {
   applyOptions,
   defaultChoices,
+  drillFieldNames,
+  drillFilters,
+  drillTarget,
   fixedChipText,
   fixedFilterChips,
   fitToTile,
@@ -236,6 +242,8 @@ interface TileProps {
   phone: boolean;
   /** Leerzustand: Filter zurücksetzen (Slicer der Shell auf die Vorgabe, Querfilter weg); ohne: kein Knopf */
   onReset?: () => void;
+  /** Kontextmenü des Visuals (Rechtsklick auf einen Datenpunkt), nur bei Kacheln mit Drill-through */
+  onContextMenu?: (keys: SelectionKey[], pos: { x: number; y: number }) => void;
 }
 
 /** Zustand der Skala als Text am DOM (Tests, Fehlersuche): Phase, Messungen, Runde, Befunde */
@@ -257,7 +265,7 @@ function withScale(objects: VisualObjects | undefined, patch: VisualObjects): Vi
   return out;
 }
 
-function DwgTile({ tile, page, connection, selection, extraFilters, clearToken, isDark, hideHeaders, fit, onSelect, onNeed, c, k, t, locale, scale, phone, onReset }: TileProps) {
+function DwgTile({ tile, page, connection, selection, extraFilters, clearToken, isDark, hideHeaders, fit, onSelect, onNeed, c, k, t, locale, scale, phone, onReset, onContextMenu }: TileProps) {
   const wrap = useRef<HTMLDivElement>(null);
   // Skala: Runde der Injektion, mit der das Visual gerade rendert, und die Skalen-Objekte (als Text verglichen, damit
   // ein Neuzeichnen der Seite ohne neue Werte das Visual nicht neu rendert)
@@ -401,6 +409,7 @@ function DwgTile({ tile, page, connection, selection, extraFilters, clearToken, 
             locale={locale}
             clearToken={clearToken}
             onSelect={(keys) => onSelect(tile.id, keys)}
+            onContextMenu={onContextMenu}
             onPersist={onPersist}
             forget={choices.forget}
             onRendered={onRendered}
@@ -577,6 +586,12 @@ interface PageProps {
    * im Leerzustand ruft es auf und hebt dazu den Querfilter der Seite auf.
    */
   onResetFilters?: () => void;
+  /**
+   * Drill-through (Kacheln mit `link`): alle Seiten der App, um die Zielseite zu finden, und der Sprung dorthin mit den
+   * Filtern der Drill-Felder. Ohne onDrill kein Menü.
+   */
+  pages?: DwgPageSpec[];
+  onDrill?: (target: DwgPageSpec, filters: DaxFilter[], tile: DwgTileSpec) => void;
 }
 
 interface SwitchProps {
@@ -633,6 +648,77 @@ function VariantSwitch({ tile, labels, index, onChange, c, k, t }: SwitchProps) 
   );
 }
 
+interface DrillMenuState {
+  tile: DwgTileSpec;
+  target: DwgPageSpec;
+  /** null: der Datenpunkt trägt keinen Wert für die Drill-Felder (Eintrag gesperrt, mit Grund) */
+  filters: DaxFilter[] | null;
+  /** Lage im Fenster (clientX/Y des Rechtsklicks) */
+  x: number;
+  y: number;
+}
+
+/**
+ * Kontextmenü des Drill-through an der Stelle des Rechtsklicks: ein Eintrag je Zielseite. Über ein Portal im body, weil die
+ * Shell die Seite per CSS-Transform skaliert (fixed hinge sonst an der Bühne). Esc, Klick daneben und Scrollen schließen es.
+ */
+function DrillMenu({ menu, c, t, onClose, onGo }: { menu: DrillMenuState; c: DwgTileColors; t: DwgUiText; onClose: () => void; onGo: (m: DrillMenuState) => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  // jüngstes onClose (die Seite reicht je Rendern eine neue Funktion): Listener nur einmal je Menü
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    const onClose = () => close.current();
+    box.current?.querySelector<HTMLButtonElement>('button:not([disabled])')?.focus();
+    // Tooltip des Visuals (dwg-tip im body) ausblenden, solange das Menü offen ist
+    const hide = document.createElement('style');
+    hide.textContent = '.dwg-tip{display:none !important}';
+    document.head.appendChild(hide);
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    const onDown = (e: MouseEvent) => { if (box.current && !box.current.contains(e.target as Node)) onClose(); };
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('mousedown', onDown);
+    window.addEventListener('scroll', onClose, true);
+    window.addEventListener('resize', onClose);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('mousedown', onDown);
+      window.removeEventListener('scroll', onClose, true);
+      window.removeEventListener('resize', onClose);
+      hide.remove();
+    };
+  }, []);
+  if (typeof document === 'undefined') return null;
+  const off = !menu.filters;
+  const left = Math.max(4, Math.min(menu.x, window.innerWidth - 260));
+  const top = Math.max(4, Math.min(menu.y, window.innerHeight - 80));
+  return createPortal(
+    <div
+      ref={box}
+      role="menu"
+      aria-label={t.drillMenu}
+      data-dwg-drill-menu={menu.tile.id}
+      style={{ position: 'fixed', left, top, zIndex: 1000, minWidth: 200, maxWidth: 260, padding: 4, borderRadius: 8,
+        background: c.surface, border: `1px solid ${c.border}`, boxShadow: '0 6px 20px rgba(15,30,46,0.18)', font: `400 13px/18px ${FONT}` }}
+    >
+      <button
+        type="button"
+        role="menuitem"
+        data-dwg-drill={menu.target.name}
+        disabled={off}
+        title={off ? t.drillMissing(drillFieldNames(menu.target.drillthrough!.fields)) : undefined}
+        onClick={() => onGo(menu)}
+        style={{ display: 'block', width: '100%', textAlign: 'left', padding: '6px 10px', border: 0, borderRadius: 6, background: 'transparent',
+          color: off ? c.muted : c.text, cursor: off ? 'default' : 'pointer', font: 'inherit' }}
+      >
+        {t.drillTo(menu.target.name)}
+        {off && <span style={{ display: 'block', fontSize: 11, color: c.muted }}>{t.drillMissing(drillFieldNames(menu.target.drillthrough!.fields))}</span>}
+      </button>
+    </div>,
+    document.body
+  );
+}
+
 export function DwgPage({
   page,
   connection,
@@ -653,6 +739,8 @@ export function DwgPage({
   crossFilter = true,
   phone = false,
   onResetFilters,
+  pages,
+  onDrill,
 }: PageProps) {
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
@@ -721,6 +809,12 @@ export function DwgPage({
   }, [scale, selection]);
   const area = region ?? pageRegion(page);
   const label = selectionLabel(selection, lang, locale);
+  // Drill-through: Menü am Rechtsklick (Lage im Fenster) und Knopf neben dem Chip einer Auswahl in einer Kachel mit link
+  const [menu, setMenu] = useState<DrillMenuState | null>(null);
+  const targetOf = (tile: DwgTileSpec) => (onDrill && pages ? drillTarget(pages, tile) : null);
+  const selTile = selection ? page.tiles.find((x) => x.id === selection.tile) : undefined;
+  const selTarget = selTile ? targetOf(selTile) : null;
+  const selDrill = selTarget && selection ? drillFilters(selection.keys, selTarget.drillthrough!.fields) : null;
   const box0 = (tile: DwgTileSpec) => {
     const b = tileBox(tile, page, w, 900, area);
     return fixedWidth
@@ -742,7 +836,19 @@ export function DwgPage({
             {label} ×
           </button>
         )}
+        {selTile && selTarget && selDrill && (
+          <button
+            type="button"
+            data-dwg-drill-chip={selTile.id}
+            className="rounded-full px-300 py-100 text-200"
+            style={{ border: `1px solid ${c.accent}`, background: c.accentSoft, color: c.accentStrong, cursor: 'pointer' }}
+            onClick={() => onDrill?.(selTarget, selDrill, selTile)}
+          >
+            {t.drillTo(selTarget.name)} →
+          </button>
+        )}
       </div>
+      {menu && <DrillMenu menu={menu} c={c} t={t} onClose={() => setMenu(null)} onGo={(m) => { setMenu(null); if (m.filters) onDrill?.(m.target, m.filters, m.tile); }} />}
       <div
         ref={box}
         style={
@@ -799,6 +905,14 @@ export function DwgPage({
                 scale={scale}
                 phone={phone}
                 onReset={resetAll}
+                onContextMenu={
+                  targetOf(tile)
+                    ? (keys, pos) => {
+                        const target = targetOf(tile)!;
+                        setMenu({ tile, target, filters: drillFilters(keys, target.drillthrough!.fields), x: pos.x, y: pos.y });
+                      }
+                    : undefined
+                }
               />
             </section>
             );
