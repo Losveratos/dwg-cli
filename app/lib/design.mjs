@@ -11,8 +11,14 @@
 //     "colors": { "pageBackground": "#F2F3F5", "tileBackground": "#FFFFFF", "headerBackground": "#FFFFFF",
 //                 "headerInk": "#1F2937", "panel": "#E6E8EC", "panelInk": "#3F4753", "rule": "#DADDE2",
 //                 "tileBorder": "#E4E6EA", "navBackground": "#E6E8EC", "navInk": "#1F2937",
-//                 "footerBackground": "#F2F3F5", "footerInk": "#4B5563" }
+//                 "footerBackground": "#F2F3F5", "footerInk": "#4B5563", "tileInk": "#0F1E2E" },
+//     "accent": "#2F6F85",                       // Akzent (MockupKitchen „Akzent“): Shell, Tabellenkopf, Theme
+//     "variancePalette": "ibcs",                 // Abweichungsfarben: teal (Standard der Visuals) | ibcs
+//     "nativePalette": "kitchen",                // Datenfarben nativer Visuals: pbi | neutral | kitchen | brand
+//     "brand": { "name": "Marke", "colors": ["#123456", "#654321"] }   // Markenpalette (nativePalette brand)
 //   }
+// Oberfläche (surface bis colors außer tileInk) und Farben (accent, Paletten, tileInk) gelten getrennt: eine Spec nur
+// mit Akzent ändert die Zonen der Shell nicht (resolveDesign null, resolveColors liefert die Farben).
 
 export const SURFACES = ["kitchen", "fine", "calm", "contrast", "framed", "dark", "custom"];
 export const HEADER_RULES = ["line", "shadow", "none"];
@@ -23,7 +29,21 @@ export const DESIGN_COLORS = ["pageBackground", "tileBackground", "headerBackgro
     "navBackground", "navInk", "footerBackground", "footerInk"];
 /** Helle Palette der Shell (palette() in app/templates/DwgShell.tsx; app/test/unit.mjs prüft den Gleichstand) */
 export const SHELL_LIGHT = { bg: "#EDECE7", surface: "#FFFFFF", border: "#D9D6CC", text: "#1F2328", muted: "#5F6368", accent: "#A84A22" };
-const DESIGN_KEYS = ["surface", "headerRule", "tileStyle", "cornerRadius", "typography", "colors"];
+/** Farben ohne Zone: Schrift in den Kacheln (MockupKitchen „Schrift“) */
+export const DESIGN_INKS = ["tileInk"];
+export const VARIANCE_PALETTES = { teal: { good: "#1E8F9E", bad: "#D64541" }, ibcs: { good: "#3A9A5B", bad: "#C8412F" } };
+/** Datenfarben nativer Visuals wie MockupKitchen (hell); brand: Markenpalette aus design.brand */
+export const NATIVE_PALETTES = {
+    neutral: ["#2F6F85", "#8C8C8C", "#3D3D3D", "#6B6B6B", "#7FA3B3", "#A6A6A6", "#262626", "#595959"],
+    kitchen: ["#1E8F9E", "#0F5560", "#A8834A", "#5E7A8A", "#C25A2D", "#3E9C8F", "#7A6446", "#6F8793"],
+    pbi: ["#118DFF", "#12239E", "#E66C37", "#6B007B", "#E044A7", "#744EC2", "#D9B300", "#D64550"],
+    brand: null,
+};
+/** Vorgaben von MockupKitchen: gleich diesen Werten schreibt `mockup import` nichts in die Spec */
+export const KITCHEN_DEFAULTS = { accent: "#C25A2D", variancePalette: "teal", nativePalette: "neutral", ink: "#0F1E2E" };
+const SURFACE_KEYS = ["surface", "headerRule", "tileStyle", "cornerRadius", "typography", "colors"];
+const COLOR_KEYS = ["accent", "variancePalette", "nativePalette", "brand"];
+const DESIGN_KEYS = [...SURFACE_KEYS, ...COLOR_KEYS];
 const HEX = /^#[0-9a-fA-F]{6}$/;
 const isObject = v => v != null && typeof v === "object" && !Array.isArray(v);
 
@@ -46,12 +66,49 @@ export function designProblems(design) {
         if (!isObject(design.colors)) { out.push("design.colors muss ein Objekt sein."); }
         else {
             for (const [k, v] of Object.entries(design.colors)) {
-                if (!DESIGN_COLORS.includes(k)) { out.push(`design.colors.${k} gibt es nicht (${DESIGN_COLORS.join(", ")}).`); }
+                if (!DESIGN_COLORS.includes(k) && !DESIGN_INKS.includes(k)) { out.push(`design.colors.${k} gibt es nicht (${[...DESIGN_COLORS, ...DESIGN_INKS].join(", ")}).`); }
                 else if (typeof v !== "string" || !HEX.test(v)) { out.push(`design.colors.${k} muss eine Farbe wie #1F2937 sein.`); }
             }
         }
     }
+    if (design.accent != null && (typeof design.accent !== "string" || !HEX.test(design.accent))) { out.push("design.accent muss eine Farbe wie #2F6F85 sein."); }
+    if (design.variancePalette != null && !VARIANCE_PALETTES[design.variancePalette]) { out.push(`design.variancePalette „${design.variancePalette}“ gibt es nicht (${Object.keys(VARIANCE_PALETTES).join(", ")}).`); }
+    if (design.nativePalette != null && !(design.nativePalette in NATIVE_PALETTES)) { out.push(`design.nativePalette „${design.nativePalette}“ gibt es nicht (${Object.keys(NATIVE_PALETTES).join(", ")}).`); }
+    if (design.brand != null) {
+        const b = design.brand;
+        if (!isObject(b) || Object.keys(b).some(k => k !== "name" && k !== "colors") || (b.name != null && typeof b.name !== "string")
+            || !Array.isArray(b.colors) || !b.colors.length || b.colors.length > 8 || b.colors.some(c => typeof c !== "string" || !HEX.test(c))) {
+            out.push("design.brand braucht colors (1 bis 8 Farben wie #123456), optional name.");
+        }
+    }
+    if (design.nativePalette === "brand" && !design.brand) { out.push("design.nativePalette „brand“ braucht design.brand.colors."); }
     return out;
+}
+
+/** Hat die Gestaltung einen Oberflächen-Stil (Zonentöne)? Akzent, Paletten und tileInk allein zählen nicht. */
+export function hasSurface(design) {
+    if (!isObject(design)) { return false; }
+    return SURFACE_KEYS.some(k => k !== "colors" && design[k] != null) || Object.keys(design.colors ?? {}).some(k => !DESIGN_INKS.includes(k));
+}
+
+/**
+ * Farben der Gestaltung ohne Zonen: Akzent (base, kräftig, zart), Abweichungsfarben (good, bad), Datenfarben nativer
+ * Visuals und Schrift in den Kacheln. Fehlt ein Wert, null (dann gilt die Shell bzw. das Visual). Ergebnis null, wenn
+ * die Spec keinen davon setzt.
+ */
+export function resolveColors(design) {
+    if (!isObject(design)) { return null; }
+    const accent = HEX.test(design.accent ?? "") ? design.accent.toUpperCase() : null;
+    const variance = VARIANCE_PALETTES[design.variancePalette] ?? null;
+    const data = design.nativePalette === "brand" ? (design.brand?.colors ?? null) : NATIVE_PALETTES[design.nativePalette] ?? null;
+    const tileInk = HEX.test(design.colors?.tileInk ?? "") ? design.colors.tileInk.toUpperCase() : null;
+    if (!accent && !variance && !data && !tileInk) { return null; }
+    return {
+        accent: accent ? { base: accent, strong: mixHex(accent, "#000000", 0.18), soft: mixHex(accent, "#FFFFFF", 0.86) } : null,
+        variance: variance ? { ...variance, palette: design.variancePalette } : null,
+        dataColors: data ? data.map(c => c.toUpperCase()) : null,
+        tileInk,
+    };
 }
 
 // Wie MockupKitchen (assets/mockup/app.js): isDark nach Helligkeit, mixHex linear, autoInk nach Kontrast
@@ -66,10 +123,10 @@ export const mixHex = (a, b, w) => {
  * Alle Töne einer Gestaltung, mit den Ableitungen von MockupKitchen (surfaceOf). Fehlende Farben füllt `fallback`
  * (die helle Shell-Palette von dwg); eine Fläche ohne eigene Schrift bekommt die lesbarere (autoInk wie MockupKitchen).
  * Für Kopfband und Navigation dazu die Töne der Bedienelemente darauf: Feld, aktive Auswahl, Akzentschrift.
- * Ergebnis null ohne design.
+ * Ergebnis null ohne design und ohne Oberfläche (nur Akzent, Paletten oder tileInk: resolveColors).
  */
 export function resolveDesign(design, fallback = SHELL_LIGHT) {
-    if (!isObject(design)) { return null; }
+    if (!hasSurface(design)) { return null; }
     const c = design.colors ?? {};
     const pick = (k, f) => c[k] ?? f;
     const inkOn = (bgKey, inkKey, f) => c[inkKey] ?? (c[bgKey] ? autoInk(c[bgKey]) : f);
@@ -78,7 +135,7 @@ export function resolveDesign(design, fallback = SHELL_LIGHT) {
         const dark = isDarkHex(bg);
         return { dark, muted: mixHex(ink, bg, 0.3), line: dark ? mixHex(bg, "#FFFFFF", 0.2) : line,
             field: dark ? mixHex(bg, "#FFFFFF", 0.08) : mixHex(bg, "#000000", 0.04),
-            activeBg: dark ? "rgba(255, 255, 255, 0.16)" : null, activeInk: dark ? ink : null, accent: dark ? mixHex(fallback.accent ?? "#A84A22", "#FFFFFF", 0.5) : null };
+            activeBg: dark ? "rgba(255, 255, 255, 0.16)" : null, activeInk: dark ? ink : null, accent: dark ? mixHex(design.accent ?? fallback.accent ?? "#A84A22", "#FFFFFF", 0.5) : null };
     };
     const line = pick("rule", fallback.border ?? "#D9D6CC");
     const hBg = pick("headerBackground", fallback.surface ?? "#FFFFFF");
@@ -100,7 +157,7 @@ export function resolveDesign(design, fallback = SHELL_LIGHT) {
     const style = design.tileStyle ?? "border";
     return {
         surface: design.surface ?? null, page: c.pageBackground ?? null,
-        tile: { bg: pick("tileBackground", fallback.surface ?? "#FFFFFF"), line: pick("tileBorder", fallback.border ?? "#D9D6CC"), style, radius: design.cornerRadius ?? null,
+        tile: { bg: pick("tileBackground", fallback.surface ?? "#FFFFFF"), line: pick("tileBorder", fallback.border ?? "#D9D6CC"), style, radius: design.cornerRadius ?? null, ink: c.tileInk ?? null,
             shadow: style === "shadow" ? "0 1px 4px rgba(15, 30, 46, 0.14)" : "none" },
         header, filter, nav, footer, line,
     };

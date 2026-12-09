@@ -7,7 +7,9 @@ import { readZip } from "./zip.mjs";
 import { readModel, resolveField, parseRef } from "./tmdl.mjs";
 import { SCHEMA, newName, objects, queryState, fieldExpr, categoricalFilter, visualContainer, pageJson, textbox, slicerVisual, shape, tileFrame, drillthroughPage, backButton } from "./pbir.mjs";
 import { drillFieldsOf } from "../../app/lib/drill.mjs";
-import { resolveDesign } from "../../app/lib/design.mjs";
+import { resolveDesign, resolveColors } from "../../app/lib/design.mjs";
+import { isNativeVisual } from "../../app/lib/native.mjs";
+import { nativeVisual, varianceObjects, writeResources } from "./native.mjs";
 import { checkSpec, checkValues, slug, isShellSpec, layoutOf } from "../../app/lib/app.mjs";
 import { slicerStack } from "../../layout/pixelgrid.mjs";
 import { isNotationSpec } from "../../notation/lib/source.mjs";
@@ -148,7 +150,7 @@ function frameVisuals(spec, page, model, zFrom) {
             band([footer.x, footer.y, footer.w, 1], d.line);
         }
     }
-    const ink = { title: d?.header.ink ?? "#1F2328", group: d?.header.accent ?? "#A84A22", muted: d?.header.muted ?? "#5F6368", footer: d?.footer.ink ?? "#5F6368" };
+    const ink = { title: d?.header.ink ?? "#1F2328", group: d?.header.accent ?? resolveColors(spec.design)?.accent?.base ?? "#A84A22", muted: d?.header.muted ?? "#5F6368", footer: d?.footer.ink ?? "#5F6368" };
     const title = [{ text: pageLabel(page), size: 14, color: ink.title, bold: true }];
     if (page.group) { title.push({ text: `   ${page.group}`, size: 9, color: ink.group, bold: true }); }
     const paragraphs = [{ runs: title }];
@@ -225,7 +227,7 @@ export function valueProblems(spec, model) {
  * derselben Spec, von Hand gebaute Seiten bleiben immer. Gebaut wird erst im Speicher, geschrieben danach: ein Abbruch
  * lässt den Bericht unverändert.
  */
-export function addPages(reportDir, spec, { scale = null, prune = false } = {}) {
+export function addPages(reportDir, spec, { scale = null, prune = false, specDir = process.cwd() } = {}) {
     needReport(reportDir);
     checkSpec(spec);
     const model = readModel(modelDirOf(reportDir));
@@ -281,6 +283,9 @@ export function addPages(reportDir, spec, { scale = null, prune = false } = {}) 
     const built = [];
     // Zonentöne (App-Spec design): Kachelrahmen und Seitengrund wie in der App, Bänder in frameVisuals
     const design = resolveDesign(spec.design);
+    // Farben ohne Zonen (Akzent, Paletten, Schrift): Theme-Fragment, Abweichungsfarben der Visuals, native Kacheln
+    const colors = resolveColors(spec.design);
+    const resources = [];
 
     for (const page of spec.pages) {
         // gleichnamige Seite ersetzen; ihre ID und Position bleiben (Links und Lesezeichen im Service, kleiner Git-Diff)
@@ -292,6 +297,14 @@ export function addPages(reportDir, spec, { scale = null, prune = false } = {}) 
         const frame = tileFrame(design, design ? layoutOf(spec, page).k : 1);
 
         page.tiles.forEach((tile, i) => {
+            // Kacheln ohne Custom Visual: Tabelle, Text, Bild, Platzhalter (pbip/lib/native.mjs)
+            if (isNativeVisual(tile.visual)) {
+                const name = newName();
+                const v = nativeVisual(tile, { name, z: (i + 1) * 1000, tabOrder: i * 1000 }, { model, frame, colors, specDir, warnings, lang: spec.lang });
+                files.push([path.join("visuals", name, "visual.json"), v.json]);
+                resources.push(...v.resources);
+                return;
+            }
             const prefix = VISUAL_KINDS[tile.visual];
             const guid = Object.keys(visuals).find(g => g.startsWith(prefix ?? "\0"));
             if (!prefix) { throw new Error(`Kachel ${tile.id}: unbekanntes Visual "${tile.visual}" (${Object.keys(VISUAL_KINDS).join(", ")}).`); }
@@ -299,7 +312,7 @@ export function addPages(reportDir, spec, { scale = null, prune = false } = {}) 
             const caps = visuals[guid];
             const roles = {};
             const scaleEntry = scaled?.tiles.get(`${pageLabel(page)}\u0000${tile.id}`) ?? null;
-            const tileObjects = scaleEntry?.objects ? mergeObjects(tile.objects, scaleEntry.objects) : tile.objects;
+            const tileObjects = varianceObjects(tile.visual, scaleEntry?.objects ? mergeObjects(tile.objects, scaleEntry.objects) : tile.objects, colors);
             for (const [role, refs] of Object.entries(tile.bindings)) {
                 const kind = caps.roles[role];
                 if (!kind) { throw new Error(`Kachel ${tile.id}: ${tile.visual} kennt die Rolle "${role}" nicht.`); }
@@ -416,9 +429,11 @@ export function addPages(reportDir, spec, { scale = null, prune = false } = {}) 
         pagesJson.activePageName = pagesJson.pageOrder[0];
     }
     writeJson(path.join(pagesDir, "pages.json"), pagesJson);
+    // Bilder und Theme-Fragment (RegisteredResources)
+    const written = writeResources(reportDir, resources, colors);
     // Bericht-Measures der Skala: neu erzeugte und entfernte Seiten verlieren ihre alten
     const measures = writeExtensions(reportDir, [...labels, ...pruned.map(e => e.name)], scaled?.measures ?? []);
-    return { created, warnings, scaleMeasures: measures, stale, pruned: pruned.map(({ id, name }) => ({ id, name })) };
+    return { created, warnings, scaleMeasures: measures, stale, pruned: pruned.map(({ id, name }) => ({ id, name })), images: written.images, theme: written.theme };
 }
 
 /** Objekte zusammenführen (je Objekt Eigenschaften überlagern), ohne die Spec zu ändern */

@@ -16,9 +16,26 @@ import {
 } from '../vendor/dwg-visuals/dwg-visuals.js';
 import { transfer, zones as gridZones, type Chrome, type Zones } from '../vendor/dwg-pixelgrid/pixelgrid.js';
 
+/** Kacheln ohne Custom Visual (DwgNative.tsx): Tabelle mit Abfrage, Text, Bild und Platzhalter ohne */
+export type DwgNativeKind = 'table' | 'text' | 'image' | 'placeholder';
+export const NATIVE_KINDS: readonly DwgNativeKind[] = ['table', 'text', 'image', 'placeholder'];
+export const isNativeKind = (v: string): v is DwgNativeKind => (NATIVE_KINDS as readonly string[]).includes(v);
+
 export interface DwgTileSpec {
   id: string;
-  visual: VisualKind;
+  visual: VisualKind | DwgNativeKind;
+  /** Text-Kachel: Markdown light (#, ##, ###, - Aufzählung, **fett**, *kursiv*); Platzhalter: Notiz */
+  text?: string;
+  /** Text-Kachel: Feld, das MockupKitchen an den Text gebunden hat (App und Bericht zeigen es nicht) */
+  field?: string;
+  /** Bild-Kachel: Data-URL (von `dwg app page` aus der Datei der Spec), Alternativtext, Einpassung */
+  src?: string;
+  alt?: string;
+  fit?: 'contain' | 'cover';
+  /** Platzhalter: Art und Engine aus MockupKitchen (gantt, deneb, card … / native, custom, deneb), Rollen als Felder */
+  kind?: string;
+  engine?: string;
+  roles?: Record<string, string[]>;
   /** x, y, Breite, Höhe in Seitenpixeln (wie in Power BI) */
   rect: [number, number, number, number];
   title?: string;
@@ -50,10 +67,13 @@ export interface DwgTileSpec {
   link?: { page: string };
 }
 
+/** Kachel mit Custom Visual (ChartKitchen, P&L): geht an DwgVisual */
+export type DwgCustomTileSpec = DwgTileSpec & { visual: VisualKind };
+
 /** Eine weitere Fassung einer Kachel: anderes Visual bzw. andere Rollen, gleiche Lage und id */
 export interface DwgTileAlternative {
   label: string;
-  visual: VisualKind;
+  visual: VisualKind | 'table';
   title?: string;
   subtitle?: string;
   bindings: Bindings;
@@ -183,6 +203,21 @@ export interface DwgDesign {
   line: string;
 }
 
+/**
+ * Farben aus der App-Spec (MockupKitchen „Akzent“, „Abweichungsfarben“, „Palette nativer Visuals“, „Schrift der Kacheln“),
+ * von `dwg app` aufgelöst (app/lib/design.mjs resolveColors). Jede fehlt, wenn die Spec sie nicht setzt.
+ */
+export interface DwgColors {
+  /** Akzent: base für Linien und Marken, strong für Text in aktiven Zuständen, soft als Grund (Tabellenkopf) */
+  accent: { base: string; strong: string; soft: string } | null;
+  /** gut und schlecht für ChartKitchen und P&L, wenn die Kachel keine eigenen setzt */
+  variance: { good: string; bad: string; palette: string } | null;
+  /** Datenfarben (Theme des Berichts); in der App als CSS-Variablen --dwg-data-1 … */
+  dataColors: string[] | null;
+  /** Schrift in Text-, Tabellen- und Platzhalter-Kacheln */
+  tileInk: string | null;
+}
+
 /** Ganze App aus einer Spec: Slicer, Seiten in Navigationsreihenfolge. */
 export interface DwgAppSpec {
   name: string;
@@ -211,6 +246,8 @@ export interface DwgAppSpec {
   crossFilter?: boolean;
   /** Zonentöne (Kopfband, Filterbereich, Navigation, Fuß, Kacheln); nur im hellen Modus */
   design?: DwgDesign;
+  /** Akzent, Abweichungs- und Datenfarben, Schrift der Kacheln (App-Spec design.accent, Paletten, colors.tileInk) */
+  colors?: DwgColors;
   slicers: DwgSlicerSpec[];
   /** Datentyp je Slicer-Spalte aus dem TMDL (`--model`), wie `DwgPageSpec.columnTypes` */
   columnTypes?: Record<string, DaxColumnType>;
@@ -653,6 +690,20 @@ export function fitToTile(visual: VisualKind, objects: VisualObjects = {}): Visu
   return { ...objects, layout: { ...layout, maximize: true } };
 }
 
+/**
+ * Abweichungsfarben der App-Spec (design.variancePalette) unter die Objekte eines Custom Visuals: ChartKitchen
+ * colors.goodColor/badColor, P&L style.goodColor/badColor, als Füllform (Hex-Text zeichnen die Visuals schwarz).
+ * Setzt die Kachel selbst eine der beiden Farben, bleibt alles, wie es ist.
+ */
+export function withVariance(visual: VisualKind, objects: VisualObjects | undefined, v: DwgColors['variance'] | undefined): VisualObjects | undefined {
+  if (!v) return objects;
+  const card = visual === 'pnl' ? 'style' : 'colors';
+  const o = (objects ?? {}) as Record<string, Record<string, unknown> | undefined>;
+  const own = o[card] ?? {};
+  if (own.goodColor != null || own.badColor != null) return objects;
+  return { ...o, [card]: { ...own, goodColor: { solid: { color: v.good } }, badColor: { solid: { color: v.bad } } } } as VisualObjects;
+}
+
 /** Leerer Slicer-Wert (BLANK oder Leertext), Anzeige „(leer)“ */
 export const isEmptyValue = (v: DaxValue) => v === null || v === '';
 
@@ -1033,6 +1084,9 @@ const UI = {
     savedFilterTitle: (name: string, on: boolean) => (on ? `„${name}“ gilt, erneut klicken hebt ihn auf` : `Gespeicherten Filter „${name}“ anwenden`),
     views: 'Ansicht',
     switchVisual: 'Darstellung',
+    table: 'Tabelle',
+    imageMissing: 'Bild fehlt (src in der App-Spec)',
+    placeholderNote: 'Von dwg nicht gebaut: Platzhalter aus MockupKitchen',
     menu: 'Menü',
     openBurger: 'Menü öffnen: Seiten, gespeicherte Filter, Filter',
     /** Zähler am Burger-Knopf: Slicer, die von der Vorgabe abweichen */
@@ -1106,6 +1160,9 @@ const UI = {
     savedFilterTitle: (name: string, on: boolean) => (on ? `“${name}” applies, click again to clear it` : `Apply saved filter “${name}”`),
     views: 'View',
     switchVisual: 'Display',
+    table: 'Table',
+    imageMissing: 'Image missing (src in the app spec)',
+    placeholderNote: 'Not built by dwg: placeholder from MockupKitchen',
     menu: 'Menu',
     openBurger: 'Open menu: pages, saved filters, filters',
     burgerCount: (n: number) => `Filters, ${n} active`,

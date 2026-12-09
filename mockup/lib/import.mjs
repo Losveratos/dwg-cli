@@ -25,7 +25,8 @@
 //
 // Lage: Kacheln werden im Pixelraster übertragen (layout/pixelgrid.mjs). Mit Rastermodus im Mockup (canvas.pixel,
 // visuals[].cell) exakt über die Brüche, sonst über die Lage im Mockup-Inhalt, gerundet auf 1/24.
-// Was dwg nicht abbilden kann (native Visuals, Text, Gantt, Deneb, Seitenwechsel per Knopf, Slicer-Arten), steht als Hinweis da.
+// Native Tabelle, Text und Bild werden Kacheln table, text, image; andere Arten (Gantt, Deneb, native Karte …) placeholder.
+// Was dwg nicht abbilden kann (Bilddatei, Seitenwechsel per Knopf, Slicer-Arten), steht als Hinweis da.
 // Drill-through (links[] kind drillthrough bzw. visuals[].link): Quellkachel bekommt link { page }, die Zielseite
 // drillthrough.fields mit dem Drill-Feld (links[].drillField, sonst Kategorie bzw. Zeilen der Quellkachel).
 import { spawnSync } from "node:child_process";
@@ -35,11 +36,12 @@ import path from "node:path";
 import zlib from "node:zlib";
 import { PG, SKILL_SCRIPTS } from "./shared.mjs";
 import { readJsonFile } from "../../templates/lib/readspec.mjs";
-import { checkSpec, layoutOf, PHONE, LANGS } from "../../app/lib/app.mjs";
+import { checkSpec, layoutOf, PHONE, LANGS, staticFieldProblems } from "../../app/lib/app.mjs";
+import { isStaticVisual } from "../../app/lib/native.mjs";
 import { VISUAL_DEFAULTS } from "../../notation/lib/apply.mjs";
 import { readModel, resolveField } from "../../pbip/lib/tmdl.mjs";
 import { stateOf, specOf, signature, sameFrac, canon, mockupKindOf } from "./export.mjs";
-import { DESIGN_COLORS, HEADER_RULES, TILE_STYLES } from "../../app/lib/design.mjs";
+import { DESIGN_COLORS, HEADER_RULES, TILE_STYLES, VARIANCE_PALETTES, NATIVE_PALETTES, KITCHEN_DEFAULTS, SHELL_LIGHT, tileInkOf } from "../../app/lib/design.mjs";
 
 /** ChartKitchen-Formatbereich, den dwg nicht aus dem Mockup übernimmt (App: Hell/Dunkel per Schalter, Schrift skaliert anders) */
 const CK_DROP = new Set(["colors.appearance", "labels.fontScale", "labels.fontSize", "categoryAxis.fontSize", "ibcsTitle.show", "ibcsTitle.kpi", "chart.chartButtons"]);
@@ -251,11 +253,34 @@ function tileOf(v, found, label, hints, what = "Kachel", custom = new Set()) {
         return { visual: "chartkitchen", ...(v.title ? { title: v.title } : {}), bindings: b, displayNames: b.actual ? { "[actual]": v.title || s.title } : undefined,
             objects: { chart: { orientation: "cards", ...(cmp ? { comparisonMode: cmp } : {}) }, labels: { fontPreset: "compact" } } };
     }
-    const kind = found?.type === "native" ? `natives Power-BI-Visual (${found.slot.visual_type})`
-        : found?.type === "text" ? "Text-Kachel" : found?.type === "deneb" ? "Deneb-Kachel"
-        : found?.type === "custom" ? `Custom Visual ${found.slot.visualName}` : `Typ ${v.kind}`;
-    hints.push(`${label}: ${kind} gibt es in dwg nicht (nur ChartKitchen und P&L), ${what} weggelassen.${v.content ? ` Text: „${v.content}“` : ""}`);
-    return null;
+    return nativeTileOf(v, label, hints);
+}
+
+/** Felder einer Rolle aus dem Mockup (Export-Spec: { ref: "T.F" } bzw. im Visual-Wechsel "T.F") als DAX-Verweise */
+const mockRefs = l => (l ?? []).map(f => (typeof f === "string" ? f : f.ref ?? `${f.table}.${f.name}`)).filter(Boolean).map(daxRef);
+
+/**
+ * Kachel ohne Custom Visual (app/lib/native.mjs): Text, Bild, Tabelle (Engine native) und alles übrige als Platzhalter
+ * mit Art, Engine und Rollen, damit der Rundweg sie zurückbringt. Titel nur, wenn MockupKitchen ihn zeigt.
+ */
+function nativeTileOf(v, label, hints) {
+    const roles = v.roles ?? {};
+    const title = v.title ? { title: v.title } : {};
+    if (v.kind === "text") {
+        const field = mockRefs(roles.text)[0];
+        return { visual: "text", ...title, text: v.content ?? "", ...(field ? { field } : {}) };
+    }
+    if (v.kind === "image") {
+        hints.push(`${label}: Bild, MockupKitchen kennt nur die Beschreibung. Die Datei (src, relativ zur Spec) kommt mit --base aus der Ausgangs-Spec, sonst von Hand setzen.`);
+        return { visual: "image", ...title, ...(v.content ? { alt: v.content } : {}) };
+    }
+    if (v.kind === "table" && v.engine === "native") {
+        const rows = mockRefs(roles.rows), values = [...mockRefs(roles.ac), ...mockRefs(roles.ref)];
+        return { visual: "table", ...title, bindings: { ...(rows.length ? { rows } : {}), ...(values.length ? { values } : {}) } };
+    }
+    const r = Object.fromEntries(Object.entries(roles).map(([k, l]) => [k, mockRefs(l)]).filter(([, l]) => l.length));
+    hints.push(`${label}: ${v.kind}${v.engine ? ` (${v.engine})` : ""} baut dwg nicht, als Platzhalter übernommen (App und Bericht zeigen ein beschriftetes Feld).`);
+    return { visual: "placeholder", ...title, kind: v.kind, ...(v.engine ? { engine: v.engine } : {}), ...(Object.keys(r).length ? { roles: r } : {}), ...(v.content ? { text: v.content } : {}) };
 }
 
 /** Gespeicherte Filter aus MockupKitchen („Feld = Wert, Wert“, parsed) → dwg-Filter; Zahlen auf Zahlenspalten als Zahl */
@@ -337,7 +362,8 @@ const GROUPING_ROLE = /^(category|series|colgroup|multiples|rowType|trend|fcFlag
  */
 export function designFrom(mockup) {
     const d = mockup?.design;
-    if (!d?.surface) { return undefined; }
+    const own = colorsFrom(d);
+    if (!d?.surface) { return Object.keys(own).length ? own : undefined; }
     const c = d.colors ?? {};
     const k = +mockup.canvas?.uiScale || 1;
     const colors = {};
@@ -346,9 +372,33 @@ export function designFrom(mockup) {
         if (/^#[0-9a-fA-F]{6}$/.test(v ?? "")) { colors[key] = v.toUpperCase(); }
     }
     const r = Number.isFinite(+d.cornerRadius) ? Math.max(0, Math.min(40, Math.round(+d.cornerRadius / k))) : undefined;
+    if (own.colors) { Object.assign(colors, own.colors); }
     return { surface: d.surface, ...(HEADER_RULES.includes(d.headerRule) ? { headerRule: d.headerRule } : {}),
         ...(TILE_STYLES.includes(d.tileStyle) ? { tileStyle: d.tileStyle } : {}), ...(r !== undefined ? { cornerRadius: r } : {}),
-        ...(d.typography?.mode === "manual" ? { typography: { mode: "manual" } } : {}), ...(Object.keys(colors).length ? { colors } : {}) };
+        ...(d.typography?.mode === "manual" ? { typography: { mode: "manual" } } : {}), ...(Object.keys(colors).length ? { colors } : {}),
+        ...Object.fromEntries(Object.entries(own).filter(([k]) => k !== "colors")) };
+}
+
+const HEX6 = /^#[0-9a-fA-F]{6}$/;
+/**
+ * Farben ohne Zonen (auch ohne Oberflächen-Stil): Akzent, Abweichungs- und Datenpalette, Markenfarben, Schrift der
+ * Kacheln. Werte gleich der Vorgabe von MockupKitchen bzw. der dwg-Shell bleiben weg, damit ein Rundweg ohne Änderung
+ * die Spec nicht verändert.
+ */
+export function colorsFrom(d) {
+    if (!d || typeof d !== "object") { return {}; }
+    const out = {}, up = x => String(x).toUpperCase();
+    if (HEX6.test(d.accent ?? "") && ![KITCHEN_DEFAULTS.accent, SHELL_LIGHT.accent].includes(up(d.accent))) { out.accent = up(d.accent); }
+    if (VARIANCE_PALETTES[d.variancePalette] && d.variancePalette !== KITCHEN_DEFAULTS.variancePalette) { out.variancePalette = d.variancePalette; }
+    const brand = d.colors?.brand;
+    const brandColors = (brand?.palette ?? []).filter(x => HEX6.test(x ?? "")).slice(0, 8).map(up);
+    if (d.nativePalette in NATIVE_PALETTES && d.nativePalette !== KITCHEN_DEFAULTS.nativePalette && (d.nativePalette !== "brand" || brandColors.length)) { out.nativePalette = d.nativePalette; }
+    if (brandColors.length) { out.brand = { ...(brand.name ? { name: brand.name } : {}), colors: brandColors }; }
+    const ink = d.colors?.ink, bg = d.colors?.tileBackground ?? d.tileBackground ?? "#FFFFFF";
+    if (HEX6.test(ink ?? "") && ![tileInkOf({ tileBg: bg, ink: KITCHEN_DEFAULTS.ink }), tileInkOf({ tileBg: bg, ink: SHELL_LIGHT.text })].map(up).includes(up(ink))) {
+        out.colors = { tileInk: up(ink) };
+    }
+    return out;
 }
 
 export function buildSpec(mockup, slots, { model, width, height, pageSize } = {}) {
@@ -448,12 +498,20 @@ export function buildSpec(mockup, slots, { model, width, height, pageSize } = {}
             const switching = (v.alternatives ?? []).length > 0;
             const shownLabel = v.switchLabel || v.label || v.kind;
             const variants = [];
+            // Visual-Wechsel nur mit Daten-Kacheln: Text, Bild und Platzhalter als Fassung fallen mit Hinweis weg
+            const dataOnly = (t, what) => {
+                if (!switching || !t || !isStaticVisual(t.visual)) { return t; }
+                hints.push(`${what}: ${t.visual === "placeholder" ? `${t.kind} (Platzhalter)` : t.visual} geht im Visual-Wechsel nicht (nur ChartKitchen, P&L, Tabelle), weggelassen.`);
+                return null;
+            };
             (v.alternatives ?? []).forEach((a, i) => {
-                const alt = tileOf({ ...a, title: a.title || v.title }, slots.get(altId(v.id, i + 1)), `${label}, Fassung „${a.label}“`, hints, "Fassung", customColors);
+                const at = `${label}, Fassung „${a.label}“`;
+                const alt = dataOnly(tileOf({ ...a, title: a.title || v.title }, slots.get(altId(v.id, i + 1)), at, hints, "Fassung", customColors), at);
                 variants.push(alt ? { label: a.label, ...alt } : null);
             });
             const own = Math.min(Math.max(Number.isInteger(v.switchIndex) ? v.switchIndex : 0, 0), variants.length);
-            let tile = tileOf(v, slots.get(v.id), switching ? `${label}, Fassung „${shownLabel}“` : label, hints, switching ? "Fassung" : "Kachel", customColors);
+            const shownAt = switching ? `${label}, Fassung „${shownLabel}“` : label;
+            let tile = dataOnly(tileOf(v, slots.get(v.id), shownAt, hints, switching ? "Fassung" : "Kachel", customColors), shownAt);
             const shownVariant = tile ? { label: shownLabel, ...tile } : null;
             variants.splice(own, 0, shownVariant);
             const built = variants.filter(Boolean);
@@ -477,7 +535,7 @@ export function buildSpec(mockup, slots, { model, width, height, pageSize } = {}
         }
         // Sortierspalten aus dem Modell (App: ORDER BY; Power BI: „Nach Spalte sortieren“ muss im Modell stehen)
         for (const t of tiles.flatMap(t => [t, ...(t.alternatives ?? [])])) {
-            for (const ref of Object.values(t.bindings).flat()) {
+            for (const ref of Object.values(t.bindings ?? {}).flat()) {
                 const m = /^'((?:[^']|'')+)'\[(.+)\]$/.exec(ref);
                 const info = m && model?.tables.get(m[1].replace(/''/g, "'"))?.columns.get(m[2].replace(/\]\]/g, "]"));
                 if (info?.sortBy) { (t.sortBy ??= {})[ref] = `'${m[1]}'[${info.sortBy}]`; }
@@ -492,7 +550,8 @@ export function buildSpec(mockup, slots, { model, width, height, pageSize } = {}
         if (!isView && ((page.role && page.role !== "nav") || (tabNames.length && !tabNames.includes(page.name)))) { out.tab = false; }
         spec.pages.push(out);
     }
-    for (const pair of customColors) {
+    // Abweichungsfarben der Palette (teal, ibcs) trägt design.variancePalette; nur eigene Farben bleiben ein Hinweis
+    for (const pair of [...customColors].filter(x => !Object.values(VARIANCE_PALETTES).some(v => x.toUpperCase() === `${v.good} ${v.bad}`))) {
         const [good, bad] = pair.split(" ");
         hints.push(`Abweichungsfarben des Mockups (gut ${good}, schlecht ${bad}) nicht übernommen: als Text in der Spec zeichnet ChartKitchen in der App alle Abweichungen schwarz. `
             + `Die Kacheln zeigen die Vorgabe des Visuals (${CK_VARIANCE["colors.goodColor"]}, ${CK_VARIANCE["colors.badColor"]}).`);
@@ -507,10 +566,14 @@ export function buildSpec(mockup, slots, { model, width, height, pageSize } = {}
     if (model) {
         for (const p of spec.pages) {
             for (const t of p.tiles) {
+                if (isStaticVisual(t.visual)) {
+                    for (const pr of staticFieldProblems(t, model)) { hints.push(`Seite „${p.name}“, ${pr.text}`); }
+                    continue;
+                }
                 for (const v of [t, ...(t.alternatives ?? [])]) {
                     for (const [role, refs] of Object.entries(v.bindings)) {
                         for (const ref of [].concat(refs)) {
-                            try { resolveField(model, ref, GROUPING_ROLE.test(role) ? "Grouping" : "Measure"); }
+                            try { resolveField(model, ref, GROUPING_ROLE.test(role) || (v.visual === "table" && role === "rows") ? "Grouping" : "Measure"); }
                             catch (e) { hints.push(`Seite „${p.name}“, Kachel ${t.id}${v === t ? "" : ` (${v.label})`}, Rolle ${role}: ${e.message}`); }
                         }
                     }
@@ -642,9 +705,16 @@ export function mergeBase(built, mockup, prep) {
             if (kindSame) {
                 o = clone(old);
                 if (!propsSame) { setOrDrop(o, "objects", deepMerge(old.objects, t.objects)); }
+                // Inhalt von Text, Bild und Platzhalter (content in MockupKitchen) gehört nicht zur Kennung der Art
+                if ((mv.content ?? "") !== (bv.content ?? "")) {
+                    const key = { text: "text", image: "alt", placeholder: "text" }[old.visual];
+                    if (key) { setOrDrop(o, key, t[key]); }
+                }
             } else {
                 o = clone(t);
-                if (t.visual === old.visual && mv.kind === bv.kind) {
+                // Bild: die Datei kennt MockupKitchen nicht, sie bleibt aus der Ausgangs-Spec
+                if (t.visual === "image" && old.visual === "image" && old.src && !o.src) { o.src = old.src; if (old.fit) { o.fit = old.fit; } }
+                if (t.visual === old.visual && mv.kind === bv.kind && !isStaticVisual(t.visual)) {
                     setOrDrop(o, "objects", deepMerge(old.objects, t.objects));
                     for (const key of ["formats", "filters", "options", "showItemsWithNoData", "measure"]) { if (o[key] === undefined && old[key] !== undefined) { o[key] = clone(old[key]); } }
                     // Rollen ohne Platz in MockupKitchen (Karte je Kategorie, P&L-Kontenrollen, Forecast im Stapel …) bleiben,
@@ -715,34 +785,38 @@ export function mergeBase(built, mockup, prep) {
     // Gestaltung mit Oberflächen-Stil (MockupKitchen ab 0.15): design wie Kacheln, unverändert → aus der Ausgangs-Spec
     const dNow = designFrom(mockup), dWas = designFrom(was);
     if (same(dNow, dWas)) { setOrDrop(spec, "design", base.design); }
-    else if (dNow) {
+    else if (dNow?.surface) {
         spec.design = dNow;
         hints.push(`Gestaltung aus MockupKitchen übernommen (Stil ${dNow.surface}).`);
         // der Seitengrund steht jetzt in design.colors; ein eigener Grund je Seite würde ihn verdecken
         const dropped = spec.pages.filter(p => p.background && p.background.toUpperCase() !== dNow.colors?.pageBackground);
         dropped.forEach(p => { delete p.background; });
         if (dropped.length) { hints.push(`Seitenhintergrund je Seite entfernt (${dropped.length} Seiten), es gilt der Grund des Stils.`); }
-    } else { delete spec.design; hints.push("Oberflächen-Stil in MockupKitchen entfernt: die App zeigt wieder die Shell-Farben."); }
+    } else if (dNow) {
+        // nur Farben (Akzent, Paletten, Schrift der Kacheln), kein Oberflächen-Stil
+        spec.design = dNow;
+        hints.push(dWas?.surface ? "Oberflächen-Stil in MockupKitchen entfernt, Farben (Akzent, Paletten, Schrift) übernommen." : "Farben aus MockupKitchen übernommen (Akzent, Paletten, Schrift der Kacheln).");
+    } else { delete spec.design; hints.push(dWas?.surface ? "Oberflächen-Stil in MockupKitchen entfernt: die App zeigt wieder die Shell-Farben." : "Farben in MockupKitchen auf die Vorgabe zurückgesetzt."); }
     // ohne Stil: nur der Seitenhintergrund hat in der Spec einen Platz (pages[].background)
     const bg = mockup.design?.colors?.pageBackground ?? mockup.design?.pageBackground;
-    if (!dNow && bg && bg !== (was.design.colors?.pageBackground ?? was.design.pageBackground)) {
+    if (!dNow?.surface && bg && bg !== (was.design.colors?.pageBackground ?? was.design.pageBackground)) {
         for (const p of spec.pages) { p.background = bg; }
         hints.push(`Seitenhintergrund aus MockupKitchen (${bg}) für alle Seiten übernommen.`);
     }
     // was dwg nicht trägt: mit Stil Akzent, Abweichungsfarben, Palette und Kachelschrift; ohne Stil alles außer dem Seitengrund
     const designRest = d => {
         const o = clone(d ?? {});
-        for (const key of ["pageBackground", "fontScale", "cornerRadius", "typography", "darkMode", "surface", "headerRule"]) { delete o[key]; }
-        delete o.colors?.pageBackground;
-        if (dNow || dWas) {
+        for (const key of ["pageBackground", "fontScale", "cornerRadius", "typography", "darkMode", "surface", "headerRule", "accent", "variancePalette", "varianceColors", "nativePalette"]) { delete o[key]; }
+        for (const key of ["pageBackground", "ink", "brand"]) { delete o.colors?.[key]; }
+        if (dNow?.surface || dWas?.surface) {
             for (const key of ["tileStyle", "tileBackground", "headerStyle"]) { delete o[key]; }
             for (const key of [...DESIGN_COLORS, "headerBackground", "slicerBackground", "slicerBorder", "slicerInk", "muted", "footerNavInk"]) { delete o.colors?.[key]; }
         }
         return o;
     };
     if (!same(designRest(mockup.design), designRest(was.design))) {
-        hints.push(dNow || dWas ? "Akzent, Palette oder Schriftfarbe der Kacheln in MockupKitchen geändert: in dwg ohne Platz, nicht übernommen."
-            : "Gestaltung in MockupKitchen geändert (Kopfband, Akzent, Kacheln): die dwg-Shell hat feste Farben, nicht übernommen. Mit einem Oberflächen-Stil (ab MockupKitchen 0.15) kommen die Zonenfarben mit.");
+        hints.push(dNow?.surface || dWas?.surface ? "Gestaltung in MockupKitchen geändert, die dwg nicht trägt, nicht übernommen."
+            : "Gestaltung in MockupKitchen geändert (Kopfband, Kacheln): die dwg-Shell hat feste Zonenfarben, nicht übernommen. Mit einem Oberflächen-Stil (ab MockupKitchen 0.15) kommen sie mit.");
     }
     checkSpec(spec);
     return { spec: JSON.parse(JSON.stringify(spec)), hints };

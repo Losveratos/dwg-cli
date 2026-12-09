@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- **Tiles without a custom visual and colors from MockupKitchen (09.12.2026).** Native table, text, image and every
+  other kind MockupKitchen sketches no longer vanish on the way back.
+  - New `tiles[].visual` values: `table` (App: own query via `tableQuery` in `app/lib/native.mjs`, header in the
+    accent, formats from the model; PBIP: `tableEx` with display names and sort by a value; also as a Visual-Wechsel
+    alternative), `text` (Markdown light; PBIP textbox), `image` (`src` relative to the spec; App data URL, PBIP
+    `RegisteredResources`), `placeholder` (kind, engine, roles of anything dwg does not build: Gantt, Deneb, native
+    card, matrix …; a labelled box in App and report, kept on the round trip). New template `DwgNative.tsx`.
+  - `design.accent`, `variancePalette`, `nativePalette`, `brand`, `colors.tileInk` work without a surface style: App
+    accent, CSS variables (`--dwg-accent`, `--dwg-good`, `--dwg-data-1` …), variance colors for ChartKitchen and P&L;
+    PBIP theme `dwg-theme.json` on top of the report's theme (removed again when the spec has no colors).
+  - `mockup export`/`import`: all MockupKitchen kinds in the catalog, colors both ways (Kitchen and shell defaults are
+    dropped), content changes and kind changes carried by `--base`. `check`: hints `PLACEHOLDER`, `IMAGE`, field check
+    for text and placeholder.
+  - Tests: `app/test/kacheln.mjs` (browser, 15 checks), PBIR structure and schema in `pbip/test/unit.mjs`, round trip in
+    `mockup/test/export.mjs`. Not yet checked in Power BI Desktop: two CustomTheme items side by side, `altText` on
+    the image visual.
 - **`dwg deploy`: the last step of the round trip in one command (09.12.2026).** New command
   `dwg deploy --spec <spec> --workspace <ws> [--model <model in the workspace>] [--app <Rayfin app>] [--pbip <project |
   X.Report>] [--plan | --yes]` (`deploy/lib/deploy.mjs`). It replaces `app page`, `rayfin up`, `pbip pages`,

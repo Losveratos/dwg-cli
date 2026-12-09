@@ -36,7 +36,6 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 import { useSemanticModelQuery } from '@/hooks/use-semantic-model-query';
 
 import type { DaxFilter, DaxValue } from '../vendor/dwg-visuals/dwg-visuals.js';
-import type { DwgTileSpec } from './dwg-page';
 import {
   FILTER_BAR_H,
   PHONE_FACTOR,
@@ -71,6 +70,7 @@ import {
   viewRoot,
   viewsOf,
   type DwgAppSpec,
+  type DwgColors,
   type DwgDesign,
   type DwgZoneTones,
   type DwgBox,
@@ -129,6 +129,27 @@ function palette(isDark: boolean) {
       };
 }
 type Palette = ReturnType<typeof palette>;
+
+/**
+ * Akzent der App-Spec (design.accent, MockupKitchen „Akzent“) statt des Daten-WG-Akzents, nur im hellen Modus wie die
+ * Zonentöne: accent für Linien und Marken, strong für Text in aktiven Zuständen, soft als zehnprozentiger Hauch
+ */
+function withAccent(c: Palette, a: DwgColors['accent'] | null | undefined): Palette {
+  if (!a) return c;
+  const n = parseInt(a.base.slice(1), 16);
+  return { ...c, accent: a.base, accentStrong: a.strong, accentSoft: `rgba(${n >> 16}, ${(n >> 8) & 255}, ${n & 255}, 0.10)` };
+}
+
+/** Farben der App-Spec als CSS-Variablen am Rahmen (für eigenen Code der App): --dwg-accent, --dwg-good, --dwg-data-1 … */
+function colorVars(c: DwgColors | undefined): CSSProperties {
+  if (!c) return {};
+  const v: Record<string, string> = {};
+  if (c.accent) v['--dwg-accent'] = c.accent.base;
+  if (c.variance) Object.assign(v, { '--dwg-good': c.variance.good, '--dwg-bad': c.variance.bad });
+  if (c.tileInk) v['--dwg-tile-ink'] = c.tileInk;
+  c.dataColors?.forEach((x, i) => (v[`--dwg-data-${i + 1}`] = x));
+  return v as CSSProperties;
+}
 
 // Zonentöne aus app.design (MockupKitchen-Oberflächen-Stil, nur im hellen Modus). Ohne design gilt überall die Palette
 // der Shell, die Styles sind dann dieselben wie vorher.
@@ -1183,7 +1204,7 @@ function DrillBar({ drill, c, k, t, style }: { drill: DwgDrill; c: Palette; k: n
 }
 
 export function DwgShell({ app, connection, isDark, title, subtitle, actions, footer }: ShellProps) {
-  const c = palette(isDark);
+  const c = withAccent(palette(isDark), isDark ? null : app.colors?.accent);
   const zp = zonePalettes(c, isDark ? undefined : app.design);
   const lang: DwgLang = app.lang ?? 'de';
   const loc = useMemo<Loc>(() => ({ t: uiText(lang), lang, locale: app.locale }), [lang, app.locale]);
@@ -1213,7 +1234,7 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
     return () => window.removeEventListener('hashchange', onHash);
   }, [app]);
   const onDrill = useCallback(
-    (target: DwgPageSpec, drillFilters: DaxFilter[], _tile: DwgTileSpec) => {
+    (target: DwgPageSpec, drillFilters: DaxFilter[]) => {
       const from = viewRoot(app.pages, page);
       setDrill({ target: pageId(target), from: pageId(page), fromName: pageLabel(from), filters: drillFilters, label: drillLabel(drillFilters, lang, app.locale) });
       setPage(target);
@@ -1505,7 +1526,7 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
         data-dwg-shell=""
         lang={lang}
         data-dwg-mode="phone"
-        style={{ minHeight: '100vh', background: isDark ? '#08090b' : '#e7e6e0', color: c.text, font: `400 14px/20px ${FONT}` }}
+        style={{ minHeight: '100vh', background: isDark ? '#08090b' : '#e7e6e0', color: c.text, font: `400 14px/20px ${FONT}`, ...colorVars(app.colors) }}
       >
         <div data-dwg-body="" style={{ display: 'flex', justifyContent: 'center' }}>
           <div style={{ position: 'relative', width: Math.round(PHONE_WIDTH * sp), height: Math.round(page.height * sp) }}>
@@ -1619,6 +1640,7 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
                   lang={lang}
                   locale={app.locale}
                   colors={zp.tiles}
+                  specColors={app.colors}
                   uiScale={kp * 0.85}
                   crossFilter={app.crossFilter !== false}
                   pages={app.pages}
@@ -1652,7 +1674,7 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
       lang={lang}
       data-dwg-mode={narrow ? 'narrow' : scaled ? resolution : 'responsive'}
       data-dwg-panel={hasPanel ? (collapsed ? 'closed' : 'open') : undefined}
-      style={{ display: 'flex', flexDirection: 'column', minHeight: '100%', background: c.bg, color: c.text, font: `400 14px/20px ${FONT}` }}
+      style={{ display: 'flex', flexDirection: 'column', minHeight: '100%', background: c.bg, color: c.text, font: `400 14px/20px ${FONT}`, ...colorVars(app.colors) }}
     >
       <header
         ref={topbar}
@@ -1904,6 +1926,7 @@ export function DwgShell({ app, connection, isDark, title, subtitle, actions, fo
                 lang={lang}
                 locale={app.locale}
                 colors={zp.tiles}
+                specColors={app.colors}
                 uiScale={scaled ? k * 0.85 : 1}
                 crossFilter={app.crossFilter !== false}
                 pages={app.pages}

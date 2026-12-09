@@ -20,7 +20,8 @@ import { PAGES_DAX, visibleFiltersOf, writeFabscanConfig } from "./fabscan.mjs";
 import { isNotationSpec, notationProblems } from "../../notation/lib/source.mjs";
 import { applyNotation } from "../../notation/lib/apply.mjs";
 import { loadCatalog } from "../../templates/lib/catalog.mjs";
-import { designProblems, resolveDesign } from "./design.mjs";
+import { designProblems, resolveDesign, resolveColors } from "./design.mjs";
+import { NATIVE_VISUALS, TABLE_ROLES, IMAGE_TYPES, isNativeVisual, isStaticVisual, nativeProblems, staticFields, tableQuery, valueColumn, extOf } from "./native.mjs";
 import { drillProblems, appLink, drillFieldsOf } from "./drill.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -113,8 +114,14 @@ export function slicerQuery(slicer) {
     return `EVALUATE\nSUMMARIZECOLUMNS(${slicer.column}${sort ? `, ${sort}` : ""})\nORDER BY ${sort ? `${sort}, ` : ""}${slicer.column}`;
 }
 
-/** Gültige Werte für tile.visual (genau so geschrieben) */
-export const VISUALS = ["chartkitchen", "pnl"];
+/** Custom Visuals (eigene Abfrage über den Adapter) */
+export const CUSTOM_VISUALS = ["chartkitchen", "pnl"];
+/** Gültige Werte für tile.visual (genau so geschrieben): Custom Visuals und Kacheln ohne Custom Visual (app/lib/native.mjs) */
+export const VISUALS = [...CUSTOM_VISUALS, ...NATIVE_VISUALS];
+/** Visuals mit Abfrage, auch als Fassung im Visual-Wechsel */
+export const DATA_VISUALS = [...CUSTOM_VISUALS, "table"];
+/** Rollen einer Kachel: ROLES des Adapters, für die Tabelle TABLE_ROLES; ohne Abfrage null */
+export const rolesOf = (ROLES, visual) => (visual === "table" ? TABLE_ROLES : ROLES[visual] ?? null);
 
 const isObject = v => v != null && typeof v === "object" && !Array.isArray(v);
 
@@ -190,8 +197,9 @@ export function alternativeProblems(alts, where) {
     alts.forEach((a, i) => {
         const at = `${where}, Fassung ${a?.label ? `„${a.label}“` : i + 2}`;
         if (!isObject(a) || typeof a.label !== "string" || !a.label) { problems.push(`${at}: braucht label (Text).`); return; }
-        if (!VISUALS.includes(a.visual)) { problems.push(`${at}: visual ${a.visual == null ? "fehlt" : `„${a.visual}“ gibt es nicht`} (${VISUALS.join(", ")}).`); }
+        if (!DATA_VISUALS.includes(a.visual)) { problems.push(`${at}: visual ${a.visual == null ? "fehlt" : `„${a.visual}“ geht hier nicht`} (${DATA_VISUALS.join(", ")}).`); }
         if (!isObject(a.bindings)) { problems.push(`${at}: bindings fehlt oder ist kein Objekt.`); }
+        else if (a.visual === "table") { problems.push(...nativeProblems({ ...a, label: undefined }, at).filter(p => !/gibt es bei visual/.test(p))); }
         problems.push(...filterProblems(a.filters, at));
     });
     return problems;
@@ -262,7 +270,11 @@ export function specProblems(spec) {
             if (!VISUALS.includes(t.visual)) {
                 problems.push(`${tat}: visual ${t.visual == null ? "fehlt" : `„${t.visual}“ gibt es nicht`} (gültig: ${VISUALS.join(", ")}, genau so klein geschrieben).`);
             }
-            if (!isObject(t.bindings)) { problems.push(`${tat}: bindings fehlt oder ist kein Objekt ({ "rolle": "'Tabelle'[Feld]" }).`); }
+            if (isNativeVisual(t.visual)) {
+                problems.push(...nativeProblems(t, tat));
+                if (isStaticVisual(t.visual) && t.alternatives != null) { problems.push(`${tat}: Visual-Wechsel (alternatives) gibt es nur für Kacheln mit Daten (${DATA_VISUALS.join(", ")}).`); }
+            }
+            else if (!isObject(t.bindings)) { problems.push(`${tat}: bindings fehlt oder ist kein Objekt ({ "rolle": "'Tabelle'[Feld]" }).`); }
             problems.push(...filterProblems(t.filters, tat));
             problems.push(...optionProblems(t.options, tat));
             if (t.sortBy != null) {
@@ -416,7 +428,61 @@ export function isDaxMeasure(ref) {
     try { parseRef(ref); return false; } catch { return true; }
 }
 
-export async function generateAppPages({ appDir, spec, connector, model: modelDir }) {
+/**
+ * Bild einer Kachel image: Datei relativ zur Spec (specDir) als Data-URL für die App und als Bytes für den Bericht.
+ * Data-URLs in der Spec bleiben, wie sie sind. Wirft, wenn die Datei fehlt.
+ * @returns {{ name: string, mime: string, data: Buffer, url: string }}
+ */
+export function readImage(src, specDir = process.cwd()) {
+    const m = /^data:([^;,]+)(;base64)?,(.*)$/s.exec(src);
+    if (m) {
+        const data = m[2] ? Buffer.from(m[3], "base64") : Buffer.from(decodeURIComponent(m[3]), "utf8");
+        const ext = Object.entries(IMAGE_TYPES).find(([, t]) => t === m[1])?.[0] ?? "png";
+        return { name: `bild.${ext}`, mime: m[1], data, url: src };
+    }
+    const file = path.resolve(specDir, src);
+    if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) { throw new Error(`Bild ${src} nicht gefunden (gesucht: ${file}; Pfad gilt relativ zur Spec).`); }
+    const mime = IMAGE_TYPES[extOf(src)];
+    if (!mime) { throw new Error(`Bild ${src}: Format „${extOf(src)}“ geht nicht (${Object.keys(IMAGE_TYPES).join(", ")}).`); }
+    const data = fs.readFileSync(file);
+    return { name: path.basename(file), mime, data, url: `data:${mime};base64,${data.toString("base64")}` };
+}
+
+/** Größe, ab der ein Bild in der App spürbar lädt (Data-URL steckt im Seiten-Code) */
+export const IMAGE_WARN_BYTES = 512 * 1024;
+
+/** Felder einer Kachel ohne Abfrage (Text-Feld, Rollen des Platzhalters) gegen das Modell: Spalte oder Measure */
+export function staticFieldProblems(tile, model) {
+    const out = [];
+    for (const { role, ref } of staticFields(tile)) {
+        try { resolveField(model, ref, "Grouping"); continue; } catch { /* vielleicht ein Measure */ }
+        try { resolveField(model, ref, "Measure"); } catch (e) { out.push({ code: "FIELD", text: `Kachel ${tile.id}, Rolle ${role}: ${e.message}` }); }
+    }
+    return out;
+}
+
+/**
+ * Formate der Tabelle: je Wert ([v1], [v2] …) der Eintrag der Kachel (unter dem Measure oder [vN]) oder der
+ * Formatstring aus dem Modell
+ */
+export function tableFormats(tile, model, notes) {
+    const own = tile.formats ?? {};
+    const out = {};
+    [].concat(tile.bindings?.values ?? []).forEach((ref, i) => {
+        const key = `[${valueColumn(i + 1)}]`;
+        if (own[key] ?? own[ref]) { out[key] = own[key] ?? own[ref]; return; }
+        if (!model) { return; }
+        let m;
+        try { m = resolveField(model, ref, "Measure"); } catch { return; }
+        const t = model.tables.get(m.table);
+        if (t?.dynamicFormats?.has(m.name)) { notes?.push(`Kachel ${tile.id}: '${m.table}'[${m.name}] hat einen dynamischen Formatstring, die Tabelle zeigt ihn ohne Format (Ausweg: formats).`); return; }
+        const fmt = t?.formats.get(m.name);
+        if (fmt) { out[key] = fmt; }
+    });
+    return Object.keys(out).length ? out : undefined;
+}
+
+export async function generateAppPages({ appDir, spec, connector, model: modelDir, specDir = process.cwd() }) {
     const front = path.join(appDir, "packages", "frontend");
     if (!fs.existsSync(path.join(front, "src"))) { throw new Error(`${appDir} ist keine Rayfin-App (packages/frontend/src fehlt).`); }
     if (!fs.existsSync(path.join(DIST, "dwg-visuals.js"))) { throw new Error("visuals/dist fehlt: erst `node dwg.mjs visuals build`."); }
@@ -434,7 +500,7 @@ export async function generateAppPages({ appDir, spec, connector, model: modelDi
         throw new Error("Die Spec hat eine Notation (specVersion 2 oder notation-Block): dwg app page braucht dann --model <X.SemanticModel> " +
             "(Einheiten, Titel und Skalengruppen kommen aus den Formatstrings des Modells, wie im Power-BI-Bericht).");
     }
-    const { daxQuery, ROLES } = await import(pathToFileURL(path.join(DIST, "dwg-visuals.js")).href);
+    const { daxQuery, daxLiteral, ROLES } = await import(pathToFileURL(path.join(DIST, "dwg-visuals.js")).href);
     const model = modelDir ? readModel(modelDir) : null;
     if (isNotationSpec(spec)) { spec = applyNotation(spec, loadCatalog(), model).spec; }
     const problems = [];
@@ -453,6 +519,13 @@ export async function generateAppPages({ appDir, spec, connector, model: modelDi
     fs.copyFileSync(path.join(PIXELGRID, "pixelgrid.mjs"), path.join(gridDir, "pixelgrid.js"));
     fs.copyFileSync(path.join(PIXELGRID, "pixelgrid.d.ts"), path.join(gridDir, "pixelgrid.d.ts"));
     written.push("src/vendor/dwg-pixelgrid/");
+    // Kacheln ohne Custom Visual (Tabelle, Text, Bild, Platzhalter): eine Quelle für CLI, App und Bericht
+    const nativeDir = path.join(src, "vendor", "dwg-native");
+    fs.rmSync(nativeDir, { recursive: true, force: true });
+    fs.mkdirSync(nativeDir, { recursive: true });
+    fs.copyFileSync(path.join(HERE, "native.mjs"), path.join(nativeDir, "native.js"));
+    fs.copyFileSync(path.join(HERE, "native.d.ts"), path.join(nativeDir, "native.d.ts"));
+    written.push("src/vendor/dwg-native/");
     // Schriften lokal statt fonts.googleapis.com (index.html der Rayfin-Vorlage)
     written.push(...installFonts(front));
     for (const f of fs.readdirSync(TEMPLATES)) {
@@ -467,7 +540,7 @@ export async function generateAppPages({ appDir, spec, connector, model: modelDi
         const columnTypes = model ? columnTypesOf(model, [
             ...(page.filters ?? []).map(f => f.column),
             ...page.tiles.flatMap(t => [
-                ...Object.entries(t.bindings ?? {}).filter(([role]) => ROLES[t.visual]?.kind[role] !== "Measure").flatMap(([, refs]) => [].concat(refs)),
+                ...(isStaticVisual(t.visual) ? [] : Object.entries(t.bindings ?? {}).filter(([role]) => rolesOf(ROLES, t.visual)?.kind[role] !== "Measure").flatMap(([, refs]) => [].concat(refs))),
                 ...(t.filters ?? []).map(f => f.column),
             ]),
             ...(spec.slicers ?? []).map(s => s.column),
@@ -479,14 +552,18 @@ export async function generateAppPages({ appDir, spec, connector, model: modelDi
         const daxParts = [];
         for (const tile of page.tiles) {
             // Kachel und ihre weiteren Fassungen (Visual-Wechsel) gleich prüfen
+            if (isStaticVisual(tile.visual)) {
+                if (model) { problems.push(...texts(staticFieldProblems(tile, model))); }
+                continue;
+            }
             for (const [n, v] of [tile, ...(tile.alternatives ?? []).map(a => ({ ...a, id: `${tile.id} · ${a.label}` }))].entries()) {
-                if (!ROLES[v.visual]) { throw new Error(`Kachel ${v.id}: unbekanntes Visual "${v.visual}" (chartkitchen, pnl).`); }
+                const roles = rolesOf(ROLES, v.visual);
+                if (!roles) { throw new Error(`Kachel ${v.id}: unbekanntes Visual "${v.visual}" (${DATA_VISUALS.join(", ")}).`); }
                 // wirft bei unbekannten Rollen und ungültigen Spalten, wie später in der App
-                const q = daxQuery(v.visual, v.bindings, {
-                    filters: [...typed(page.filters), ...typed(v.filters)], sortBy: v.sortBy, showItemsWithNoData: v.showItemsWithNoData,
-                });
+                const opts = { filters: [...typed(page.filters), ...typed(v.filters)], sortBy: v.sortBy, showItemsWithNoData: v.showItemsWithNoData };
+                const q = v.visual === "table" ? tableQuery(v.bindings, opts, daxLiteral) : daxQuery(v.visual, v.bindings, opts);
                 daxParts.push(`// Kachel ${v.id} (${v.visual}${n ? ", Visual-Wechsel" : ""})\n${q.query}\n`);
-                if (model) { problems.push(...checkFields(v, model, ROLES[v.visual])); }
+                if (model) { problems.push(...checkFields(v, model, roles)); }
             }
         }
         if (model) {
@@ -509,13 +586,25 @@ export async function generateAppPages({ appDir, spec, connector, model: modelDi
             ...(Object.keys(columnTypes).length ? { columnTypes } : {}),
             tiles: page.tiles.map(t => {
                 const { id, visual, rect, title, subtitle, bindings, filters, objects, sortBy, showItemsWithNoData, displayNames, options, scale, switchLabel, switchIndex } = t;
-                // Kachel-formats, ergänzt um die Formatstrings der Measures aus dem Modell (mit --model)
-                const formats = tileFormats(t, model, ROLES[t.visual], notes);
                 const pick = o => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
+                // Kacheln ohne Abfrage: Inhalt wie in der Spec, Bild als Data-URL
+                if (isStaticVisual(visual)) {
+                    let src;
+                    if (visual === "image" && t.src) {
+                        const img = readImage(t.src, specDir);
+                        if (img.data.length > IMAGE_WARN_BYTES) { notes.push(`Kachel ${id}: Bild ${t.src} ist ${Math.round(img.data.length / 1024)} KB groß und steckt als Data-URL im Seiten-Code; kleiner speichern.`); }
+                        src = img.url;
+                    }
+                    // bindings leer: der Typ der Kachel (DwgTileSpec) verlangt sie
+                    return pick({ id, visual, rect, title, subtitle, bindings: {}, text: t.text, field: t.field, src, alt: t.alt, fit: t.fit, kind: t.kind, engine: t.engine, roles: t.roles });
+                }
+                // Kachel-formats, ergänzt um die Formatstrings der Measures aus dem Modell (mit --model)
+                const fmt = v => (v.visual === "table" ? tableFormats(v, model, notes) : tileFormats(v, model, ROLES[v.visual], notes));
+                const formats = fmt(t);
                 // Visual-Wechsel: weitere Fassungen am selben Platz, je mit eigenen Formaten aus dem Modell
                 const alternatives = t.alternatives?.map(a => pick({ label: a.label, visual: a.visual, title: a.title, subtitle: a.subtitle, bindings: a.bindings,
                     filters: a.filters, objects: a.objects, sortBy: a.sortBy, showItemsWithNoData: a.showItemsWithNoData, displayNames: a.displayNames,
-                    formats: tileFormats({ ...a, id: `${id} · ${a.label}` }, model, ROLES[a.visual], notes) }));
+                    formats: fmt({ ...a, id: `${id} · ${a.label}` }) }));
                 // scale: Skalengruppe aus applyNotation (nur mit Notation, nur App)
                 // link: Kennung der Drill-through-Seite (Rechtsklick bzw. Knopf am Filter-Chip öffnet sie)
                 const link = appLink(spec, t);
@@ -555,8 +644,10 @@ export async function generateAppPages({ appDir, spec, connector, model: modelDi
         ...(gridBase(spec) ? { gridBase: gridBase(spec) } : {}), ...(navigationOf(spec) !== "menu" ? { navigation: navigationOf(spec) } : {}),
         ...((spec.savedFilters ?? []).length ? { savedFilters: spec.savedFilters, ...(spec.chipRow === false ? { chipRow: false } : {}) } : {}),
         ...(spec.crossFilter === false ? { crossFilter: false } : {}), slicers,
-        // Zonentöne (MockupKitchen ab 0.15): fertig aufgelöst, die Shell rechnet nichts nach
-        ...(spec.design ? { design: resolveDesign(spec.design) } : {}),
+        // Zonentöne (MockupKitchen ab 0.15) und Farben (Akzent, Paletten, Schrift der Kacheln): fertig aufgelöst, die
+        // Shell rechnet nichts nach
+        ...(resolveDesign(spec.design) ? { design: resolveDesign(spec.design) } : {}),
+        ...(resolveColors(spec.design) ? { colors: resolveColors(spec.design) } : {}),
     };
     if (model) {
         for (const v of spec.savedFilters ?? []) {

@@ -70,8 +70,10 @@ export function main(argv) {
         const auto = scaleFileOf(specFile);
         const scaleFile = a["no-scale"] ? null : a.scale ?? (isNotationSpec(spec) && fs.existsSync(auto) ? auto : null);
         const scale = scaleFile ? readScaleFile(scaleFile) : null;
-        const { created, warnings, scaleMeasures, stale, pruned } = addPages(need(a, "report"), spec, { scale, prune: Boolean(a.prune) });
+        const { created, warnings, scaleMeasures, stale, pruned, images, theme } = addPages(need(a, "report"), spec, { scale, prune: Boolean(a.prune), specDir: path.dirname(path.resolve(specFile)) });
         for (const p of created) { console.log(`Seite „${p.name}“: ${p.tiles} Kacheln (${p.id})`); }
+        if (images.length) { console.log(`Bilder: ${images.join(", ")} (StaticResources/RegisteredResources)`); }
+        if (theme) { console.log(`Theme: ${theme} (Farben aus design: Akzent, Paletten, Schrift; Grundlage das eigene Theme des Berichts)`); }
         if (scale) { console.log(`Skala: ${scaleMeasures} Bericht-Measures aus ${path.basename(scaleFile)} (Stand ${scale.stand})`); }
         for (const w of warnings) { console.log(`Hinweis: ${w}`); }
         if (pruned.length) { console.log(`Entfernt (--prune): ${pruned.map(p => `„${p.name}“`).join(", ")}`); }

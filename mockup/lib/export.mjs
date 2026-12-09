@@ -26,7 +26,7 @@ import { layoutOf, isPhone, navigationOf, PHONE, checkSpec } from "../../app/lib
 import { readModel } from "../../pbip/lib/tmdl.mjs";
 import { shellPalette } from "./lint.mjs";
 import { linkTarget, drillFieldsOf, normRef } from "../../app/lib/drill.mjs";
-import { resolveDesign, mkZoneColors, mkSurfaceOut, mkTypo, mkTileScale, pageBgOf, tileInkOf, isDarkHex } from "../../app/lib/design.mjs";
+import { resolveDesign, mkZoneColors, mkSurfaceOut, mkTypo, mkTileScale, pageBgOf, tileInkOf, isDarkHex, KITCHEN_DEFAULTS } from "../../app/lib/design.mjs";
 
 const TOOL = "MockupKitchen byDatenWG";
 /** MockupKitchen-Version, deren Arbeitsdatei und Export-Spec dwg schreibt (Format seit 0.14 gleich: Arbeitsdatei
@@ -59,6 +59,7 @@ const LABELS = {
     areastack: "Fläche gestapelt", cumline: "Linie kumuliert", lineidx: "Serienlinien mit Index", marimekko: "Marimekko",
     scatpath: "Streuung mit Zeitpfad",
     kpi: "KPI-Kachel (ChartKitchen)", table: "Tabelle (ChartKitchen)", ckmatrix: "Matrix (ChartKitchen)", ckpnl: "GuV (ChartKitchen)",
+    text: "Text", image: "Bild / Logo", gantt: "Gantt", deneb: "Deneb", matrix: "Matrix", card: "Karte", button: "Schaltfläche", slicer: "Slicer",
     pnl: "P&L Statement", pnlmega: "P&L Mega-Table", pnlbs: "P&L Bilanz/Cashflow", pnltree: "P&L Werttreiberbaum", pnlsankey: "P&L Sankey",
 };
 const ck = (roles, ckMode, extra = {}) => ({ engine: "ck", roles, ckMode, ...extra });
@@ -102,12 +103,61 @@ export const KINDS = {
     pnltree: pnl([R.rows, R.timeOpt, R.ac, R.ref3, R.rowType], PNL_CV_T, { cvFixed: { "state.uiState": '{"view":"tree"}' },
         opts: [{ key: "treeCard", obj: "columns", values: ["months", "delta", "bridge"], def: "months" }] }),
     pnlsankey: pnl([R.rows, R.ac, R.rowType], PNL_CV, { cvFixed: { "state.uiState": '{"view":"sankey"}' } }),
+    // Arten, die dwg nicht als Custom Visual baut (MockupKitchen 0.15.1, catalog.js): Tabelle nativ, Text und Bild als eigene
+    // Kacheln, alle übrigen als Platzhalter (visual "placeholder"), damit der Rundweg sie zurückbringt
+    ...OTHER_KINDS(),
 };
+/** Platzhalter-Arten aus dem Katalog: Rollen, Engine, nativer Typ, Custom Visual (Gantt) */
+function OTHER_KINDS() {
+    const o = (roles, engine, native = null, extra = {}) => ({ engine, roles, ckMode: null, native, ...extra });
+    const nat = (type, map) => ({ type, map });
+    const col = (k, req = true, max = 1) => r(k, "column", req, max), mea = (k, req = true, max = 1) => r(k, "measure", req, max);
+    const ckLike = (roles, ckMode, native) => ({ engine: "ck", roles, ckMode, native });
+    // areastack, marimekko, cumline, lineidx, scatpath stehen in KINDS (Arten mit festen Optionen, baut dwg)
+    return {
+        kombi: ckLike(STD, "columns", nat("clusteredColumnChart", { category: "Category", ac: "Y", ref: "Y" })),
+        absvar: ckLike([R.category, R.ac, R.refReq], "columns", nat("clusteredColumnChart", { category: "Category", ac: "Y" })),
+        relvar: ckLike([R.category, R.ac, R.refReq], "columns", nat("clusteredColumnChart", { category: "Category", ac: "Y" })),
+        barskombi: ckLike([R.category, R.ac, R.refReq], "bars", nat("clusteredBarChart", { category: "Category", ac: "Y", ref: "Y" })),
+        bullet: ckLike([R.category, R.ac, R.refReq], "bars", nat("clusteredBarChart", { category: "Category", ac: "Y", ref: "Y" })),
+        tornado: ckLike([R.category, R.ac, R.refReq], "bars", nat("clusteredBarChart", { category: "Category", ac: "Y", ref: "Y" })),
+        fan: ckLike(STD, "line", nat("lineChart", { category: "Category", ac: "Y", ref: "Y" })),
+        zchart: ckLike([R.category, R.ac], "line", nat("lineChart", { category: "Category", ac: "Y" })),
+        multiples: ckLike([R.category, R.seriesReq, R.ac, R.ref], "columns", nat("clusteredColumnChart", { category: "Category", series: "Rows", ac: "Y", ref: "Y" })),
+        bridge: ckLike([R.category, R.ac, R.refReq], "catbridge", nat("waterfallChart", { category: "Category", ac: "Y" })),
+        heatmap: ckLike([R.category, col("subcategory"), R.ac, R.ref], "table", nat("pivotTable", { category: "Rows", subcategory: "Columns", ac: "Values" })),
+        sparktable: ckLike([R.rows, R.category, R.ac, R.ref], "table", nat("tableEx", { rows: "Values", ac: "Values" })),
+        area: o([R.category, R.ac, R.series], "native", nat("areaChart", { category: "Category", ac: "Y", series: "Series" })),
+        tree: o([R.category, col("subcategory", false), R.ac, R.ref], "native", nat("decompositionTreeVisual", { ac: "Analyze", category: "ExplainBy", subcategory: "ExplainBy" })),
+        boxplot: o([R.category, r("ac", "any", true)], "deneb"),
+        gantt: o([R.category, col("start"), col("end"), R.series], "custom", null,
+            { customVisual: { name: "dataKitchenGantt", guid: "dataKitchenGanttD7C41F0A93E24B6BA1F3C5E8A20D9B44", map: { category: "task", start: "start", end: "end", series: "phase" } } }),
+        card: o([R.indicator], "native", nat("card", { indicator: "Values" })),
+        multirow: o([mea("values", true, 12)], "native", nat("multiRowCard", { values: "Values" })),
+        matrix: o([R.rows, col("columns", false, 3), mea("values", true, 12)], "native", nat("pivotTable", { rows: "Rows", columns: "Columns", values: "Values" })),
+        gauge: o([R.indicator, R.goal], "native", nat("gauge", { indicator: "Y", goal: "TargetValue" })),
+        ncolumn: o([R.category, R.series, mea("values", true, 5)], "native", nat("clusteredColumnChart", { category: "Category", series: "Series", values: "Y" })),
+        nbar: o([R.category, R.series, mea("values", true, 5)], "native", nat("clusteredBarChart", { category: "Category", series: "Series", values: "Y" })),
+        nline: o([R.category, R.series, mea("values", true, 5)], "native", nat("lineChart", { category: "Category", series: "Series", values: "Y" })),
+        ndonut: o([R.category, R.ac], "native", nat("donutChart", { category: "Category", ac: "Y" })),
+        pie: o([R.category, R.ac], "native", nat("pieChart", { category: "Category", ac: "Y" })),
+        treemap: o([R.category, R.ac], "native", nat("treemap", { category: "Group", ac: "Values" })),
+        decomp: o([R.ac, col("category", true, 6)], "native", nat("decompositionTreeVisual", { ac: "Analyze", category: "ExplainBy" })),
+        map: o([R.category, R.size], "native", nat("map", { category: "Category", size: "Size" })),
+        deneb: o([r("values", "any", true, 20)], "deneb"),
+        slicer: o([col("field")], "native", nat("slicer", { field: "Values" })),
+        text: o([r("text", "any", false)], "native", nat("textbox", {})),
+        image: o([], "native", nat("image", {})),
+        button: o([], "native", nat("actionButton", {})),
+    };
+}
 /** Typen ohne Darstellungsvarianten (Small Multiples, Feldparameter), catalog.js NO_VARIANTS */
 const NO_VARIANTS = new Set(["scatpath", "pnlmega", "pnlbs", "pnltree"]);
 /** Rollen einer Kachel wie CAT.rolesFor: Small Multiples bringt die Rolle multiples */
 export function rolesFor(kind, v) {
-    const def = KINDS[kind]; const base = def?.roles ?? [];
+    const def = KINDS[kind];
+    // Art, die dieser Katalog nicht kennt (neuere MockupKitchen): Rollen so, wie die Kachel sie trägt
+    const base = def?.roles ?? Object.keys(v?.roles ?? {}).map(key => r(key, "any", false, 20));
     const variants = base.some(x => x.key === "category" && x.kind === "column") && !NO_VARIANTS.has(kind);
     return variants && v?.analysis?.smallMultiples ? [...base, R.multiples] : base;
 }
@@ -175,6 +225,7 @@ const list = b => [].concat(b ?? []).filter(x => x != null);
  * lostRoles: die Rollen der Spec darunter; `import --base` ergänzt sie auch, wenn in MockupKitchen Rollen geändert wurden.
  */
 export function mockupKindOf(tile) {
+    if (["table", "text", "image", "placeholder"].includes(tile.visual)) { return nativeKindOf(tile); }
     const b = tile.bindings ?? {}, o = tile.objects ?? {}, lost = [];
     const used = new Set();
     const take = (role, key, roles) => { if (b[role] == null) { return; } used.add(role); (roles[key] ??= []).push(...list(b[role])); };
@@ -254,6 +305,35 @@ export function mockupKindOf(tile) {
     }
     if (kind === "kpi" && refs.length > 1 && pending.length > (refs.includes("plan") && pending.includes("plan") ? 1 : 0)) { lost.push("KPI-Bezüge ohne Kürzel im Feldnamen"); }
     return { kind, engine: KINDS[kind].engine, roles, ckProps, analysis, scenario, lost, lostRoles };
+}
+
+/**
+ * Kacheln ohne Custom Visual: Tabelle → table (Engine native, rows bis 4, erster Wert ac, weitere bis 2 als ref), Text →
+ * text (content = Text, Rolle text = field), Bild → image (content = alt; die Datei kennt MockupKitchen nicht),
+ * Platzhalter → seine Art mit Engine und Rollen (content = text).
+ */
+function nativeKindOf(tile) {
+    const lost = [], roles = {};
+    const out = (kind, engine, content = "") => ({ kind, engine, roles, ckProps: {}, analysis: {}, scenario: null, lost, lostRoles: [], content });
+    if (tile.visual === "table") {
+        const rows = list(tile.bindings?.rows), values = list(tile.bindings?.values);
+        if (rows.length) { roles.rows = rows.slice(0, 4); }
+        if (rows.length > 4) { lost.push(`Zeilen ab der fünften (${rows.length - 4})`); }
+        if (values.length) { roles.ac = [values[0]]; }
+        if (values.length > 1) { roles.ref = values.slice(1, 3); }
+        if (values.length > 3) { lost.push(`Werte ab dem vierten (${values.length - 3})`); }
+        return out("table", "native");
+    }
+    if (tile.visual === "text") {
+        if (tile.field) { roles.text = [tile.field]; }
+        return out("text", "native", tile.text ?? "");
+    }
+    if (tile.visual === "image") {
+        if (tile.src) { lost.push("Bilddatei (src)"); }
+        return out("image", "native", tile.alt ?? "");
+    }
+    for (const [key, refs] of Object.entries(tile.roles ?? {})) { if (list(refs).length) { roles[key] = list(refs); } }
+    return out(tile.kind, tile.engine ?? KINDS[tile.kind]?.engine ?? "native", tile.text ?? "");
 }
 
 // ---------------------------------------------------------------------------------------------------- Lage
@@ -336,8 +416,15 @@ export function designOf(spec) {
     const bg = up(spec.design?.colors?.pageBackground ?? spec.pages?.find(x => x.background)?.background ?? p.bg);
     const out = { radius: 8, tile: "border", pageBg: "custom", pageBgHex: bg, header: "custom", headerBg: up(p.panel), headerInk: up(p.text),
         accent: up(p.accent), palette: "teal", nativePalette: "neutral", tileBg: up(p.surface), ink: up(p.text) };
-    if (!spec.design) { return out; }
+    // Farben ohne Zonen (design.accent, Paletten, Schrift der Kacheln), auch ohne Oberflächen-Stil
+    const dz = spec.design ?? {};
+    if (dz.accent) { out.accent = up(dz.accent); }
+    if (dz.variancePalette) { out.palette = dz.variancePalette; }
+    if (dz.nativePalette) { out.nativePalette = dz.nativePalette; }
+    if (dz.brand?.colors?.length) { out.brand = { name: dz.brand.name ?? "", colors: dz.brand.colors.map(up), source: "list" }; }
+    if (dz.colors?.tileInk) { out.ink = up(dz.colors.tileInk); }
     const r = resolveDesign(spec.design);
+    if (!r) { return out; }
     Object.assign(out, { radius: spec.design.cornerRadius ?? 8, tile: r.tile.style, tileBg: up(r.tile.bg), headerBg: up(r.header.bg), headerInk: up(r.header.ink),
         surface: spec.design.surface ?? "custom",
         zones: { filterBg: up(r.filter.bg), filterInk: up(r.filter.ink), navBg: up(r.nav.bg), navInk: up(r.nav.ink), footerBg: up(r.footer.bg), footerInk: up(r.footer.ink),
@@ -518,11 +605,15 @@ function visualOf(t, model, hints, where, lostBy) {
         const m = mockupKindOf(tile);
         if (m.lost.length) { const key = m.lost.join(", "); lostBy.has(key) || lostBy.set(key, []); lostBy.get(key).push(`${where}${label ? ` (Fassung „${label}“)` : ""}`); }
         const roles = {};
+        const defs = rolesFor(m.kind, { roles: m.roles });
         for (const [key, refs] of Object.entries(m.roles)) {
-            const fs2 = refs.map(ref => fieldOf(ref, key === "ac" || key === "ref" || key === "indicator" || key === "goal" || key === "x" || key === "y" || key === "size" || key === "share" ? "actual" : "category", model, hints, where)).filter(Boolean);
+            const rk = defs.find(x => x.key === key)?.kind;
+            const asRole = rk === "column" ? "category" : rk === "measure" || rk === "any" ? "actual"
+                : ["ac", "ref", "indicator", "goal", "x", "y", "size", "share", "values"].includes(key) ? "actual" : "category";
+            const fs2 = refs.map(ref => fieldOf(ref, asRole, model, hints, where)).filter(Boolean);
             if (fs2.length) { roles[key] = fs2; }
         }
-        const v = { kind: m.kind, engine: m.engine, title: tile.title ?? "", sub: "", scenario: m.scenario ?? "AC/PL", roles, notes: "", link: "", content: "",
+        const v = { kind: m.kind, engine: m.engine, title: tile.title ?? "", sub: "", scenario: m.scenario ?? "AC/PL", roles, notes: "", link: "", content: m.content ?? "",
             priority: "", status: "open", openQuestion: false, analysis: m.analysis };
         if (Object.keys(m.ckProps).length) { v.ckProps = Object.fromEntries(Object.entries(m.ckProps).filter(([, x]) => x != null)); }
         return v;
@@ -616,7 +707,7 @@ export function specOf(state, { exportedAt = "2026-01-01T00:00:00.000Z" } = {}) 
     const pages = S.pages.map((p, pi) => {
         const all = PG.layout(p.layout, lat);
         const visuals = all.leaves.filter(l => l.node.visual).map(l => {
-            const v = l.node.visual, def = KINDS[v.kind], id = `mk_${l.node.id}`;
+            const v = l.node.visual, def = KINDS[v.kind] ?? { engine: v.engine, roles: rolesFor(v.kind, v), ckMode: null, native: null }, id = `mk_${l.node.id}`;
             const roles = {};
             for (const rd of rolesFor(v.kind, v)) { const li = v.roles?.[rd.key] ?? []; if (li.length) { roles[rd.key] = li.map(fieldOut); } }
             const titleShown = !!v.title, title = v.title || LABELS[v.kind] || v.kind;
@@ -626,9 +717,9 @@ export function specOf(state, { exportedAt = "2026-01-01T00:00:00.000Z" } = {}) 
             if (target) { links.push({ fromVisual: id, fromPage: p.name, toPage: target.name, toPageId: target.id, kind: "drillthrough", drillField: cat ? fieldRef(cat) : null }); }
             return {
                 id, stableId: l.node.id, slug: slugOf(title), page: p.name, kind: v.kind, label: LABELS[v.kind] || v.kind, engine: v.engine,
-                chartKitchenType: v.engine === "ck" ? v.kind : null, chartKitchenMode: v.engine === "ck" ? def.ckMode : null,
+                chartKitchenType: v.engine === "ck" ? v.kind : null, chartKitchenMode: v.engine === "ck" ? def.ckMode ?? null : null,
                 ...(ckProps ? { chartKitchenProps: ckProps } : {}), ...(cvProps ? { customVisualProps: cvProps } : {}),
-                native: def.native && v.engine === "ck" ? { type: def.native.type, buckets: nativeBuckets(def, v) } : null,
+                native: def.native && (v.engine === "ck" || v.engine === "native") ? { type: def.native.type, buckets: nativeBuckets(def, v) } : null,
                 customVisual: v.engine === "custom" && def.customVisual ? { name: def.customVisual.name, guid: def.customVisual.guid, buckets: customBuckets(def, v) } : null,
                 title: titleShown ? title : "", titleShown, displayName: title, subtitle: v.sub || "", content: v.content || "",
                 scenario: def.roles.some(x => x.key === "ref") ? v.scenario : null,

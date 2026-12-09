@@ -271,7 +271,7 @@ try {
         const a = args(rest);
         for (const k of ["app", "spec", "connector"]) { if (!a[k] || a[k] === true) { throw new Error(`--${k} fehlt.`); } }
         const spec = readSpec(a.spec);
-        const r = await generateAppPages({ appDir: a.app, spec, connector: a.connector, model: a.model === true ? undefined : a.model });
+        const r = await generateAppPages({ appDir: a.app, spec, connector: a.connector, model: a.model === true ? undefined : a.model, specDir: path.dirname(path.resolve(a.spec)) });
         for (const f of r.written) { console.log(`  ${f}`); }
         for (const n of r.notes ?? []) { console.log(`  Hinweis: ${n}`); }
         console.log(r.slicers
