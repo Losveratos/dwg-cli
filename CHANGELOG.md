@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- **Drill-through in App, Power BI and MockupKitchen (09.12.2026).** New spec fields `pages[].drillthrough
+  { fields, keepFilters? }` (target) and `tiles[].link { page }` (source), shared logic in `app/lib/drill.mjs`.
+  - App (`DwgPage`, `DwgShell`): right click on a data point opens a menu „Drill-through: <page>“ (from the visual's
+    `showContextMenu`), after a click a button next to the selection chip. The target page gets the values as TREATAS
+    in every tile, a chip „Feld: Wert“ and „‹ Zurück“ in the header; it has no tab and is not in the menu. Slicers
+    stay unless `keepFilters: false`.
+  - Power BI (`pbip pages`): hidden drill-through page (`pageBinding` type Drillthrough, drill filters,
+    `HiddenInViewMode`, `keepFilters: false` sets `acceptsFilterContext: None`) with a back button in the header; one
+    warning on what the visuals offer in the context menu.
+  - `dwg check`: structure errors, `DRILL_FIELD`, `DRILL_SELECTION`, `DRILL_NO_SOURCE`, fields against the model.
+  - MockupKitchen: `mockup import` takes drill-through links (`links[]`, else `visual.link`) instead of a hint, with
+    `--base` fields and `keepFilters` stay; navigation links remain a hint. `mockup export` writes `visual.link`,
+    `links[]`, `interaction.drillThrough` and page role drill.
+  - Tests: `app/test/drill.mjs` (13: spec, check, app output, round trip, PBIR) and `app/test/drill-e2e.mjs`
+    (browser, 18 checks: menu, jump, query, chip, back, P&L, direct call).
+
 - **`dwg mcp` and `dwg mockup open` share one session (08.12.2026).** The live state now lives only in `createLive()`
   (`mockup/lib/open.mjs`, no HTTP, `request()` answers the `/__dwg/` API) and `serveLive()` (HTTP, session file).
   `mockup open` is built from the two; `dwg mcp` uses them too instead of its own state, view server and sync.
