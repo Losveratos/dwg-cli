@@ -21,6 +21,7 @@ import { isNotationSpec, notationProblems } from "../../notation/lib/source.mjs"
 import { applyNotation } from "../../notation/lib/apply.mjs";
 import { loadCatalog } from "../../templates/lib/catalog.mjs";
 import { designProblems, resolveDesign } from "./design.mjs";
+import { drillProblems, appLink, drillFieldsOf } from "./drill.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DIST = path.resolve(HERE, "../../visuals/dist");
@@ -294,6 +295,8 @@ export function specProblems(spec) {
             }
         }
     }
+    // Drill-through: drillthrough an der Zielseite, link an der Kachel (app/lib/drill.mjs)
+    problems.push(...drillProblems(spec));
     return problems;
 }
 
@@ -495,8 +498,10 @@ export async function generateAppPages({ appDir, spec, connector, model: modelDi
         const pageSpec = {
             name: page.name,
             ...Object.fromEntries(Object.entries({ id: page.id, template: page.template, group: page.group, description: page.description,
-                viewGroup: page.viewGroup, viewLabel: page.viewLabel, tab: page.tab })
+                viewGroup: page.viewGroup, viewLabel: page.viewLabel, tab: page.drillthrough ? false : page.tab })
                 .filter(([, v]) => v !== undefined)),
+            // Drill-through-Seite: Felder für den Chip; ohne Menü- und Tab-Eintrag
+            ...(page.drillthrough ? { drillthrough: { fields: drillFieldsOf(page), ...(page.drillthrough.keepFilters === false ? { keepFilters: false } : {}) } } : {}),
             width: page.width ?? (isPhone(spec) ? PHONE.width : 1920), height: page.height ?? (isPhone(spec) ? PHONE.height : 1080),
             ...(page.background ? { background: page.background } : {}),
             ...(isShellSpec(spec) ? { zones: zonesOf(layoutOf(spec, page), spec) } : {}),
@@ -512,7 +517,9 @@ export async function generateAppPages({ appDir, spec, connector, model: modelDi
                     filters: a.filters, objects: a.objects, sortBy: a.sortBy, showItemsWithNoData: a.showItemsWithNoData, displayNames: a.displayNames,
                     formats: tileFormats({ ...a, id: `${id} · ${a.label}` }, model, ROLES[a.visual], notes) }));
                 // scale: Skalengruppe aus applyNotation (nur mit Notation, nur App)
-                return pick({ id, visual, rect, title, subtitle, bindings, filters, objects, sortBy, showItemsWithNoData, displayNames, formats, options, scale,
+                // link: Kennung der Drill-through-Seite (Rechtsklick bzw. Knopf am Filter-Chip öffnet sie)
+                const link = appLink(spec, t);
+                return pick({ id, visual, rect, title, subtitle, bindings, filters, objects, sortBy, showItemsWithNoData, displayNames, formats, options, scale, link,
                     ...(alternatives?.length ? { switchLabel: switchLabel ?? "", ...(switchIndex ? { switchIndex } : {}), alternatives } : {}) });
             }),
         };

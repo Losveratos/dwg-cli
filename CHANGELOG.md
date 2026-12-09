@@ -25,6 +25,21 @@
     the chain with stand-ins for `fab`, `te`, `pbir` and `rayfin` (`deploy/test/fake-runner.mjs`, `DWG_DEPLOY_RUNNER`
     for tests only) while the dwg steps run for real on copies, aborts (check, import with full message, rayfin,
     connector on another model), switches, CLI and the MCP tool. No Fabric access in tests.
+- **Drill-through in App, Power BI and MockupKitchen (09.12.2026).** New spec fields `pages[].drillthrough
+  { fields, keepFilters? }` (target) and `tiles[].link { page }` (source), shared logic in `app/lib/drill.mjs`.
+  - App (`DwgPage`, `DwgShell`): right click on a data point opens a menu „Drill-through: <page>“ (from the visual's
+    `showContextMenu`), after a click a button next to the selection chip. The target page gets the values as TREATAS
+    in every tile, a chip „Feld: Wert“ and „‹ Zurück“ in the header; it has no tab and is not in the menu. Slicers
+    stay unless `keepFilters: false`.
+  - Power BI (`pbip pages`): hidden drill-through page (`pageBinding` type Drillthrough, drill filters,
+    `HiddenInViewMode`, `keepFilters: false` sets `acceptsFilterContext: None`) with a back button in the header; one
+    warning on what the visuals offer in the context menu.
+  - `dwg check`: structure errors, `DRILL_FIELD`, `DRILL_SELECTION`, `DRILL_NO_SOURCE`, fields against the model.
+  - MockupKitchen: `mockup import` takes drill-through links (`links[]`, else `visual.link`) instead of a hint, with
+    `--base` fields and `keepFilters` stay; navigation links remain a hint. `mockup export` writes `visual.link`,
+    `links[]`, `interaction.drillThrough` and page role drill.
+  - Tests: `app/test/drill.mjs` (13: spec, check, app output, round trip, PBIR) and `app/test/drill-e2e.mjs`
+    (browser, 18 checks: menu, jump, query, chip, back, P&L, direct call).
 - **Round trip app spec ↔ MockupKitchen without losses (09.12.2026).** Found with a management cockpit in `mockup open`
   and `mockup pull`; synthetic copy as fixture `mockup/test/rundweg/cockpit.app.json`, new test `mockup/test/rundweg.mjs`.
   - `mockup export` writes the kinds MockupKitchen draws on its own since 0.11: stacked area (`areastack`), indexed
