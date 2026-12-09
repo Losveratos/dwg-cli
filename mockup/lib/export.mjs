@@ -3,7 +3,7 @@
 //   node dwg.mjs mockup export --in <app-spec.json> --out <Datei> [--model <Y.SemanticModel>] [--json]
 //
 // Ausgabe nach Dateiname:
-//   <name>.mockup.json   Arbeitsdatei von MockupKitchen (Öffnen in MockupKitchen 0.14, wie „Speichern“ sie schreibt)
+//   <name>.mockup.json   Arbeitsdatei von MockupKitchen (Öffnen in MockupKitchen ab 0.14, wie „Speichern“ sie schreibt)
 //   mockup-spec.json     Export-Spec specVersion 4 (wie MockupKitchen sie exportiert; liest `dwg mockup import`,
 //                        MockupKitchen selbst öffnet keine Export-Spec)
 //   <name>.zip           beides, wie „Alles als ZIP herunterladen“ (mockup-spec.json und die Arbeitsdatei)
@@ -28,12 +28,13 @@ import { shellPalette } from "./lint.mjs";
 import { resolveDesign, mkZoneColors, mkSurfaceOut, mkTypo, mkTileScale, pageBgOf, tileInkOf, isDarkHex } from "../../app/lib/design.mjs";
 
 const TOOL = "MockupKitchen byDatenWG";
-/** MockupKitchen-Version, deren Arbeitsdatei und Export-Spec dwg schreibt */
-export const MK_VERSION = "0.14.0";
+/** MockupKitchen-Version, deren Arbeitsdatei und Export-Spec dwg schreibt (Format seit 0.14 gleich: Arbeitsdatei
+ * Version 2, specVersion 4; 0.15 ergänzt nur optionale Felder der Gestaltung) */
+export const MK_VERSION = "0.15.1";
 export const SPEC_VERSION = 4;
 
 // ---------------------------------------------------------------------------------------------------- Katalog
-// Auszug aus assets/mockup/catalog.js (MockupKitchen 0.14): nur die Kachelarten, die dwg baut (ChartKitchen-Modus
+// Auszug aus assets/mockup/catalog.js (MockupKitchen 0.15.1): nur die Kachelarten, die dwg baut (ChartKitchen-Modus
 // oder P&L Statement). r(key, kind, req, max) wie role() im Katalog.
 const r = (key, kind, req = false, max = 1) => ({ key, kind, req, max });
 const R = {
@@ -54,6 +55,8 @@ const LABELS = {
     columns: "Säulen (Zeit)", colline: "Säulen + Linie", stackcol: "Säulen gestapelt", bars: "Balken (Struktur)", stackbar: "Balken gestapelt",
     dotplot: "Punktdiagramm", pareto: "Pareto", line: "Linie", slope: "Steigung", varint: "Abweichung integriert", wfint: "Brücke (Struktur)",
     waterfall: "Wasserfall", wfkombi: "Wasserfall mit Bezug", stockflow: "Bestand und Fluss", scatter: "Streuung", bubshare: "Blasen mit Anteil",
+    areastack: "Fläche gestapelt", cumline: "Linie kumuliert", lineidx: "Serienlinien mit Index", marimekko: "Marimekko",
+    scatpath: "Streuung mit Zeitpfad",
     kpi: "KPI-Kachel (ChartKitchen)", table: "Tabelle (ChartKitchen)", ckmatrix: "Matrix (ChartKitchen)", ckpnl: "GuV (ChartKitchen)",
     pnl: "P&L Statement", pnlmega: "P&L Mega-Table", pnlbs: "P&L Bilanz/Cashflow", pnltree: "P&L Werttreiberbaum", pnlsankey: "P&L Sankey",
 };
@@ -65,6 +68,14 @@ export const KINDS = {
     stackcol: ck([R.time, R.series, R.ac], "columns", { native: { type: "columnChart", map: { category: "Category", series: "Series", ac: "Y" } } }),
     bars: ck(STD, "bars", { native: { type: "clusteredBarChart", map: { category: "Category", ac: "Y", ref: "Y" } } }),
     stackbar: ck([R.category, R.series, R.ac], "bars", { native: { type: "barChart", map: { category: "Category", series: "Series", ac: "Y" } } }),
+    // ab ChartKitchen 1.55 bis 1.57: Arten mit festen Optionen (catalog.js ckFixed), MockupKitchen zeichnet sie eigen
+    areastack: ck([R.time, R.seriesReq, R.ac], "columns", { ckFixed: { stackShape: "area" }, native: { type: "areaChart", map: { category: "Category", series: "Series", ac: "Y" } } }),
+    marimekko: ck([R.category, R.series, R.ac], "bars", { ckFixed: { stackNormalize: "pct100", stackThickness: "total" } }),
+    cumline: ck(TIME, "line", { ckFixed: { cumulative: true }, native: { type: "lineChart", map: { category: "Category", ac: "Y", ref: "Y" } },
+        opts: [{ key: "cumulativeKind", values: ["ytd", "qtd", "r12"], def: "ytd" }] }),
+    lineidx: ck([R.time, R.seriesReq, R.ac], "line", { ckFixed: { lineSeries: true, lineIndex: "base100" }, native: { type: "lineChart", map: { category: "Category", series: "Series", ac: "Y" } } }),
+    scatpath: ck([R.time, R.series, R.x, R.y, R.size], "scatter", { ckFixed: { scatterPath: "line", scatterColorBy: "group", scatterQuadrant: "off", scatterArrows: false },
+        opts: [{ key: "scatterPlay", values: ["off", "on"], def: "off", bool: true }, { key: "scatterPathArrow", values: ["off", "on"], def: "off", bool: true }] }),
     dotplot: ck([R.category, R.ac, R.ref], "dumbbell", { native: { type: "clusteredBarChart", map: { category: "Category", ac: "Y", ref: "Y" } } }),
     pareto: ck([R.category, R.ac], "pareto", { native: { type: "lineClusteredColumnComboChart", map: { category: "Category", ac: "Y" } } }),
     line: ck(TIME, "line", { native: { type: "lineChart", map: { category: "Category", ac: "Y", ref: "Y" } } }),
@@ -92,7 +103,7 @@ export const KINDS = {
     pnlsankey: pnl([R.rows, R.ac, R.rowType], PNL_CV, { cvFixed: { "state.uiState": '{"view":"sankey"}' } }),
 };
 /** Typen ohne Darstellungsvarianten (Small Multiples, Feldparameter), catalog.js NO_VARIANTS */
-const NO_VARIANTS = new Set(["pnlmega", "pnlbs", "pnltree"]);
+const NO_VARIANTS = new Set(["scatpath", "pnlmega", "pnlbs", "pnltree"]);
 /** Rollen einer Kachel wie CAT.rolesFor: Small Multiples bringt die Rolle multiples */
 export function rolesFor(kind, v) {
     const def = KINDS[kind]; const base = def?.roles ?? [];
@@ -158,8 +169,9 @@ const first = b => [].concat(b ?? [])[0];
 const list = b => [].concat(b ?? []).filter(x => x != null);
 
 /**
- * dwg-Kachel → { kind, engine, roles (Rollen-Schlüssel → DAX-Verweise), ckProps, analysis, scenario, lost[] }.
+ * dwg-Kachel → { kind, engine, roles (Rollen-Schlüssel → DAX-Verweise), ckProps, analysis, scenario, lost[], lostRoles[] }.
  * lost: Rollen bzw. Angaben, die MockupKitchen nicht tragen kann (Hinweis; mit --base kommen sie zurück).
+ * lostRoles: die Rollen der Spec darunter; `import --base` ergänzt sie auch, wenn in MockupKitchen Rollen geändert wurden.
  */
 export function mockupKindOf(tile) {
     const b = tile.bindings ?? {}, o = tile.objects ?? {}, lost = [];
@@ -178,12 +190,19 @@ export function mockupKindOf(tile) {
         if (kind === "pnlmega" || kind === "pnlbs") { ckProps.template = tpl; }
         if (kind === "pnltree" && o.columns?.treeCard) { ckProps.treeCard = o.columns.treeCard; }
     } else {
-        const mode = o.chart?.orientation ?? "columns";
+        const mode = o.chart?.orientation ?? "columns", c = o.chart ?? {};
         const has = k => b[k] != null && list(b[k]).length > 0;
         const refRole = has("plan") || has("previousYear") || has("forecast");
-        kind = { columns: has("lineMeasure") ? "colline" : has("series") ? "stackcol" : "columns", bars: has("series") ? "stackbar" : "bars",
-            dumbbell: "dotplot", pareto: "pareto", line: "line", slope: "slope", intwaterfall: "varint", catbridge: "wfint",
-            waterfall: refRole ? "wfkombi" : "waterfall", stockflow: "stockflow", scatter: has("bubbleShare") ? "bubshare" : "scatter",
+        // Arten mit festen Optionen (MockupKitchen ab 0.11, ChartKitchen 1.55 bis 1.57) nach dem Formatbereich
+        const stacked = has("series") ? (c.stackShape === "area" && mode === "columns" ? "areastack"
+            : c.stackNormalize === "pct100" && c.stackThickness === "total" && mode === "bars" ? "marimekko" : null) : null;
+        kind = stacked ?? { columns: has("lineMeasure") ? "colline" : has("series") ? "stackcol" : "columns", bars: has("series") ? "stackbar" : "bars",
+            dumbbell: "dotplot", pareto: "pareto", slope: "slope", intwaterfall: "varint",
+            // Konverter: wfint → catbridge, bridge → waterfall (der Katalog nennt es umgekehrt; dwg folgt dem Konverter)
+            catbridge: "wfint",
+            line: c.lineSeries && c.lineIndex === "base100" && has("series") ? "lineidx" : c.cumulative === true ? "cumline" : "line",
+            waterfall: refRole ? "wfkombi" : "waterfall", stockflow: "stockflow",
+            scatter: has("bubbleShare") ? "bubshare" : c.scatterPath === "line" ? "scatpath" : "scatter",
             cards: "kpi", table: has("colgroup") ? "ckmatrix" : "table", pnl: "ckpnl" }[mode];
         if (!kind) { kind = "columns"; lost.push(`Modus „${mode}“`); }
         const def = KINDS[kind], hasKey = k => def.roles.some(x => x.key === k);
@@ -193,10 +212,16 @@ export function mockupKindOf(tile) {
             for (const k of ["plan", "previousYear", "forecast"]) { take(k, "goal", roles); }
             take("trend", "category", roles);
             for (const k of ["cardTrendChart", "cardTrendValue"]) { if (o.chart?.[k] != null) { ckProps[k] = o.chart[k]; } }
-        } else if (kind === "scatter" || kind === "bubshare") {
+        } else if (kind === "scatter" || kind === "bubshare" || kind === "scatpath") {
             take("category", "category", roles); take("xValue", "x", roles); take("actual", "y", roles); take("bubbleSize", "size", roles);
-            if (kind === "bubshare") { take("bubbleShare", "share", roles); if (o.chart?.scatterTotalBubble != null) { ckProps.scatterTotalBubble = o.chart.scatterTotalBubble ? "on" : "off"; } }
-            else if (o.chart?.scatterQuadrant != null) { ckProps.scatterQuadrant = o.chart.scatterQuadrant; }
+            if (kind === "bubshare") { take("bubbleShare", "share", roles); if (c.scatterTotalBubble != null) { ckProps.scatterTotalBubble = c.scatterTotalBubble ? "on" : "off"; } }
+            else if (kind === "scatpath") {
+                take("series", "series", roles);
+                for (const k of ["scatterPlay", "scatterPathArrow"]) { if (c[k] != null) { ckProps[k] = c[k] ? "on" : "off"; } }
+            } else if (c.scatterQuadrant != null) { ckProps.scatterQuadrant = c.scatterQuadrant; }
+            if (has("multiples") && rolesFor(kind, { analysis: { smallMultiples: true } }).some(x => x.key === "multiples")) {
+                analysis.smallMultiples = true; take("multiples", "multiples", roles);
+            }
         } else {
             take("category", catKey, roles);
             if (hasKey("series")) { take("series", "series", roles); }
@@ -210,10 +235,12 @@ export function mockupKindOf(tile) {
             if (has("multiples") && rolesFor(kind, { analysis: { smallMultiples: true } }).some(x => x.key === "multiples")) {
                 analysis.smallMultiples = true; take("multiples", "multiples", roles);
             }
-            if (kind === "stockflow" && o.chart?.sfNet != null) { ckProps.sfNet = o.chart.sfNet ? "on" : "off"; }
+            if (kind === "stockflow" && c.sfNet != null) { ckProps.sfNet = c.sfNet ? "on" : "off"; }
+            if (kind === "cumline" && c.cumulativeKind != null) { ckProps.cumulativeKind = c.cumulativeKind; }
         }
     }
-    for (const role of Object.keys(b)) { if (!used.has(role) && list(b[role]).length) { lost.push(`Rolle ${role}`); } }
+    const lostRoles = Object.keys(b).filter(role => !used.has(role) && list(b[role]).length);
+    for (const role of lostRoles) { lost.push(`Rolle ${role}`); }
     // Bezüge: der Konverter ordnet nach dem Feldnamen, sonst nach den Kürzeln des Szenarios (ck_roles_for)
     const refs = tile.visual === "pnl" ? [] : ["plan", "previousYear", "forecast"].filter(k => list(b[k]).length && used.has(k));
     const pending = refs.filter(k => BASIS_ROLE[basisOfName(parseRef(first(b[k]))?.name)] !== k);
@@ -225,7 +252,7 @@ export function mockupKindOf(tile) {
         if (by && by !== k) { lost.push(`Bezug ${k} (Feldname nennt ${by})`); }
     }
     if (kind === "kpi" && refs.length > 1 && pending.length > (refs.includes("plan") && pending.includes("plan") ? 1 : 0)) { lost.push("KPI-Bezüge ohne Kürzel im Feldnamen"); }
-    return { kind, engine: KINDS[kind].engine, roles, ckProps, analysis, scenario, lost };
+    return { kind, engine: KINDS[kind].engine, roles, ckProps, analysis, scenario, lost, lostRoles };
 }
 
 // ---------------------------------------------------------------------------------------------------- Lage
