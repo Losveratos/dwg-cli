@@ -17,6 +17,8 @@
     copy the skill to `~/.claude/skills`.
   - `node mcp/mcpb.mjs [--out <file>] [--validate]` (`npm run mcpb`): MCP bundle for Claude Desktop, manifest 0.3, Node
     server with `--live`, without tests, docs and examples (2 MB); release artifact, not checked in.
+  - Windows: the marketplace clone needs `git config --global core.longpaths true` (paths up to 186 characters in
+    `examples/showcase`); documented, and `mcp/test/plugin.mjs` fails when a tracked path gets longer.
   - Skill: section on the plugin install (`${CLAUDE_PLUGIN_ROOT}`). README „Use it in another Claude“, handbook
     „In einem anderen Claude nutzen“. Test `mcp/test/plugin.mjs` in `npm test`.
 

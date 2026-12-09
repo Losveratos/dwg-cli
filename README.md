@@ -142,6 +142,9 @@ brings the skill `dwg` and the MCP server `dwg` (tools `kitchen_open` … `dwg_d
 `claude plugin marketplace add Losveratos/dwg-cli` and `claude plugin install dwg@dwg-cli` (`--scope project` writes
 it into `.claude/settings.json` of the project, for the whole team).
 
+- **Windows, once before:** `git config --global core.longpaths true`. The repo has paths up to 186 characters
+  (custom visuals inside the example reports); behind `C:\Users\<name>\.claude\plugins\…` Git's default limit of
+  260 stops the clone and the marketplace is reported as not found. macOS and Linux need nothing.
 - **Needs:** Node 20 or newer on the `PATH`. No `npm install`: the MCP server, `mockup open`, `check`, `app page` and
   `pbip pages` run without packages. `dwg validate` (also inside `dwg deploy` with a report) needs them once:
   `npm ci --no-audit --no-fund` in the plugin folder; `node dwg.mjs doctor` there tells you.

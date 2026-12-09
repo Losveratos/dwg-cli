@@ -17,7 +17,8 @@ Alles liegt im Repo **dwg-cli** (GitHub `Losveratos/dwg-cli`), Einstieg `node dw
 Spec-Format mit allen Rollen steht in [`references/app-spec.md`](references/app-spec.md), das deutsche Handbuch in
 `docs/handbuch.md`, der Überblick in `README.md`.
 
-**Als Plugin installiert** (`/plugin marketplace add Losveratos/dwg-cli`, dann `/plugin install dwg@dwg-cli`): Das Repo
+**Als Plugin installiert** (`/plugin marketplace add Losveratos/dwg-cli`, dann `/plugin install dwg@dwg-cli`; unter
+Windows vorher einmal `git config --global core.longpaths true`): Das Repo
 liegt dann in `${CLAUDE_PLUGIN_ROOT}`. Steht hier ein echter Pfad, rufe jedes `node dwg.mjs …` dieses Skills als
 `node "${CLAUDE_PLUGIN_ROOT}/dwg.mjs" …` auf, und zwar im Projekt des Nutzers (dorthin schreibt dwg, nicht in den
 Plugin-Ordner); Beispiel-Specs liegen unter `${CLAUDE_PLUGIN_ROOT}/specs/`. Der MCP-Server `dwg` (Werkzeuge

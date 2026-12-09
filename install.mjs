@@ -134,7 +134,7 @@ step("Visual-Stand (Adapter, .pbiviz, Beispielberichte, veröffentlicht)");
 // ---------------------------------------------------------------- 6 · Skill für Claude
 step("Skill „dwg“ für alle Claude-Code-Sitzungen");
 const skillSrc = path.join(ROOT, "skill", "dwg");
-const skillRoot = path.resolve(val("--skill-dir") ?? path.join(os.homedir(), ".claude", "skills"));
+const skillRoot = path.resolve(val("--skill-dir") ?? path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), ".claude"), "skills"));
 const skillDst = path.join(skillRoot, "dwg");
 const MARKER = ".dwg-installed.json";
 // Pfad, den der Skill nennt: Standard dieser Ordner; bei Installation aus einem Git-Worktree der Haupt-Checkout

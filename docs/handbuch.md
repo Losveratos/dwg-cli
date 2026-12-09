@@ -48,6 +48,9 @@ mit `--live` (MockupKitchen von der Live-Seite, kein Kitchen-Klon nötig). Claud
 (`CLAUDE_PROJECT_DIR`). Aus der Shell: `claude plugin marketplace add Losveratos/dwg-cli`, dann
 `claude plugin install dwg@dwg-cli` (`--scope project` trägt es in `.claude/settings.json` des Projekts ein).
 
+- Windows, einmal vorher: `git config --global core.longpaths true`. Das Repo hat Pfade bis 186 Zeichen (Custom
+  Visuals in den Beispielberichten); hinter `C:\Users\<Name>\.claude\plugins\…` stoppt sonst die Grenze von 260 Zeichen
+  den Klon, und Claude Code meldet den Marketplace als nicht gefunden. macOS und Linux brauchen nichts.
 - Voraussetzung: Node ab 20 im `PATH`. Ohne `npm install` laufen MCP-Server, `mockup open`, `check`, `app page` und
   `pbip pages`. `dwg validate` (auch in `dwg deploy` mit Bericht) braucht einmal `npm ci --no-audit --no-fund` im
   Plugin-Ordner; `dwg deploy` stoppt sonst schon im Plan mit diesem Hinweis.
