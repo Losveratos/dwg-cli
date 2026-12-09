@@ -1,0 +1,979 @@
+{
+  "name": "Rundweg-Cockpit (synthetisch)",
+  "about": "Synthetische Test-Spec für den Rundweg App-Spec ↔ MockupKitchen (mockup/test/rundweg.mjs). Aufbau wie ein Management-Cockpit eines fiktiven Maschinenbauers, dazu zwei Seiten mit den Kachelarten, die MockupKitchen ab 0.15 eigen zeichnet. Kein Modell, keine echten Daten.",
+  "lang": "de",
+  "resolution": "fullhd",
+  "visualHeaders": true,
+  "footer": "Synthetische Test-Spec. Angelehnt an IBCS.",
+  "slicers": [
+    {
+      "column": "'Kalender'[Jahr]",
+      "label": "Jahr",
+      "default": [
+        2026
+      ],
+      "multi": false
+    },
+    {
+      "column": "'Kalender'[Monatsname]",
+      "label": "Monat",
+      "default": [],
+      "multi": true,
+      "sortBy": "'Kalender'[Monat]"
+    },
+    {
+      "column": "'Sparte'[Sparte]",
+      "label": "Sparte",
+      "default": [],
+      "multi": true,
+      "sortBy": "'Sparte'[Sparte Sort]"
+    },
+    {
+      "column": "'Kunde'[Region]",
+      "label": "Region",
+      "default": [],
+      "multi": true
+    },
+    {
+      "column": "'Kunde'[Kunde]",
+      "label": "Kunde",
+      "default": [],
+      "multi": true
+    }
+  ],
+  "design": {
+    "surface": "calm",
+    "headerRule": "shadow",
+    "tileStyle": "shadow",
+    "cornerRadius": 8,
+    "colors": {
+      "pageBackground": "#F2F3F5",
+      "tileBackground": "#FFFFFF",
+      "headerBackground": "#FFFFFF",
+      "headerInk": "#1F2937",
+      "panel": "#E6E8EC",
+      "panelInk": "#3F4753",
+      "rule": "#DADDE2",
+      "tileBorder": "#E4E6EA",
+      "navBackground": "#E6E8EC",
+      "navInk": "#1F2937",
+      "footerBackground": "#F2F3F5",
+      "footerInk": "#4B5563"
+    }
+  },
+  "pages": [
+    {
+      "name": "Cockpit",
+      "id": "cockpit",
+      "group": "Management",
+      "description": "Wo stehen wir gegenüber Plan und Vorjahr? Fünf Kennzahlen auf einen Blick, Auftragseingang und Umsatz im Jahresverlauf, Ergebnisbrücke zum Vorjahr. Klick auf eine Sparte führt in die Drill-Seite.",
+      "width": 1920,
+      "height": 1080,
+      "tiles": [
+        {
+          "id": "kpis",
+          "title": "Kennzahlen",
+          "visual": "chartkitchen",
+          "rect": [
+            327,
+            123,
+            1566,
+            172
+          ],
+          "bindings": {
+            "category": "'Kennzahl'[Kennzahl]",
+            "actual": "'Fakten'[Wert AC]",
+            "previousYear": "'Fakten'[Wert PY]",
+            "plan": "'Fakten'[Wert PL]"
+          },
+          "sortBy": {
+            "'Kennzahl'[Kennzahl]": "'Kennzahl'[Kennzahl Sort]"
+          },
+          "displayNames": {
+            "[actual]": "AC",
+            "[previousYear]": "PY",
+            "[plan]": "PL"
+          },
+          "objects": {
+            "chart": {
+              "orientation": "cards",
+              "comparisonMode": "plan",
+              "cardTrendChart": "sparkline",
+              "cardSameScale": false,
+              "cardBars": false
+            },
+            "ibcsTitle": {
+              "show": true,
+              "kpi": "Auftragseingang, Umsatz, Auftragsbestand, DB-Marge, Liefertreue",
+              "period": "Jan..Aug 2026 (YTD), AC vs. PL"
+            },
+            "labels": {
+              "fontPreset": "compact",
+              "fontScale": 125,
+              "unitSuffix": false,
+              "roundedZero": "plain"
+            }
+          }
+        },
+        {
+          "id": "auftragseingang",
+          "title": "Auftragseingang im Jahresverlauf",
+          "visual": "chartkitchen",
+          "rect": [
+            327,
+            313,
+            906,
+            362
+          ],
+          "template": "C19",
+          "bindings": {
+            "category": "'Kalender'[Monatsname]",
+            "actual": "'Fakten'[Auftragseingang AC]",
+            "plan": "'Fakten'[Auftragseingang PL]",
+            "forecast": "'Fakten'[Auftragseingang FC]"
+          },
+          "sortBy": {
+            "'Kalender'[Monatsname]": "'Kalender'[Monat]"
+          },
+          "displayNames": {
+            "[actual]": "Auftragseingang AC",
+            "[plan]": "Auftragseingang PL",
+            "[forecast]": "Auftragseingang FC",
+            "'Kalender'[Monatsname]": "Monat"
+          },
+          "objects": {
+            "chart": {
+              "template": "C19",
+              "templateApplied": "C19",
+              "orientation": "columns",
+              "comparisonMode": "plan",
+              "showAbsoluteVariance": true,
+              "showRelativeVariance": true,
+              "pinStyle": "round",
+              "chipMenu": true
+            },
+            "ibcsTitle": {
+              "show": true,
+              "kpi": "Auftragseingang in Mio. EUR",
+              "period": "2026 AC&FC vs. PL, ΔPL"
+            },
+            "labels": {
+              "fontPreset": "fullhd",
+              "unitSuffix": false,
+              "roundedZero": "plain"
+            }
+          }
+        },
+        {
+          "id": "sparten",
+          "title": "Umsatz nach Sparte",
+          "visual": "chartkitchen",
+          "rect": [
+            1251,
+            313,
+            642,
+            362
+          ],
+          "template": "C04",
+          "bindings": {
+            "category": "'Sparte'[Sparte]",
+            "actual": "'Fakten'[Umsatz AC]",
+            "previousYear": "'Fakten'[Umsatz PY]"
+          },
+          "sortBy": {
+            "'Sparte'[Sparte]": "'Sparte'[Sparte Sort]"
+          },
+          "displayNames": {
+            "[actual]": "Umsatz AC",
+            "[previousYear]": "Umsatz PY",
+            "'Sparte'[Sparte]": "Sparte"
+          },
+          "objects": {
+            "chart": {
+              "template": "C04",
+              "templateApplied": "C04",
+              "orientation": "bars",
+              "comparisonMode": "py",
+              "showAbsoluteVariance": true,
+              "showRelativeVariance": true,
+              "pinStyle": "round",
+              "chipMenu": true
+            },
+            "ibcsTitle": {
+              "show": true,
+              "kpi": "Umsatz in Mio. EUR nach Sparte",
+              "period": "Jan..Aug 2026 (YTD), AC vs. PY"
+            },
+            "labels": {
+              "fontPreset": "fullhd",
+              "unitSuffix": false,
+              "roundedZero": "plain"
+            }
+          }
+        },
+        {
+          "id": "ebit",
+          "title": "EBIT-Brücke zum Vorjahr",
+          "visual": "chartkitchen",
+          "rect": [
+            327,
+            693,
+            906,
+            324
+          ],
+          "template": "C12",
+          "bindings": {
+            "category": "'Konto'[L1]",
+            "actual": "'Fakten'[GuV ± AC]",
+            "previousYear": "'Fakten'[GuV ± PY]"
+          },
+          "sortBy": {
+            "'Konto'[L1]": "'Konto'[L1 Sort]"
+          },
+          "displayNames": {
+            "[actual]": "EBIT AC",
+            "[previousYear]": "EBIT PY",
+            "'Konto'[L1]": "GuV-Block"
+          },
+          "objects": {
+            "chart": {
+              "template": "C12",
+              "templateApplied": "C12",
+              "orientation": "waterfall",
+              "comparisonMode": "auto",
+              "showAbsoluteVariance": true,
+              "showRelativeVariance": true,
+              "pinStyle": "round",
+              "chipMenu": true,
+              "bridgeBreak": true
+            },
+            "ibcsTitle": {
+              "show": true,
+              "kpi": "EBIT in Mio. EUR, Beitrag je GuV-Block",
+              "period": "Jan..Aug 2026 (YTD), PY → AC"
+            },
+            "labels": {
+              "fontPreset": "fullhd",
+              "unitSuffix": false,
+              "roundedZero": "plain"
+            }
+          }
+        },
+        {
+          "id": "liefertreue",
+          "title": "Liefertreue im Jahresverlauf",
+          "visual": "chartkitchen",
+          "rect": [
+            1251,
+            693,
+            642,
+            324
+          ],
+          "template": "C08",
+          "bindings": {
+            "category": "'Kalender'[Monatsname]",
+            "actual": "'Fakten'[Liefertreue % AC]",
+            "previousYear": "'Fakten'[Liefertreue % PY]",
+            "plan": "'Fakten'[Liefertreue % PL]"
+          },
+          "sortBy": {
+            "'Kalender'[Monatsname]": "'Kalender'[Monat]"
+          },
+          "displayNames": {
+            "[actual]": "Liefertreue AC",
+            "[previousYear]": "Liefertreue PY",
+            "[plan]": "Liefertreue PL",
+            "'Kalender'[Monatsname]": "Monat"
+          },
+          "objects": {
+            "chart": {
+              "template": "C08",
+              "templateApplied": "C08",
+              "orientation": "line",
+              "comparisonMode": "plan",
+              "showAbsoluteVariance": true,
+              "showRelativeVariance": true,
+              "pinStyle": "round",
+              "chipMenu": true
+            },
+            "ibcsTitle": {
+              "show": true,
+              "kpi": "Liefertreue in %",
+              "period": "2026 AC vs. PL, PY"
+            },
+            "labels": {
+              "fontPreset": "fullhd",
+              "unitSuffix": false,
+              "roundedZero": "plain"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Sparten und Regionen",
+      "id": "drill",
+      "group": "Management",
+      "description": "Woher kommen die Abweichungen? Kennzahlen je Sparte, Umsatz im Jahresverlauf je Sparte, Regionen und Kunden nach Abweichung zum Plan. Drill-through auf einen Kunden oder eine Region öffnet die Auftragsliste.",
+      "width": 1920,
+      "height": 1080,
+      "tiles": [
+        {
+          "id": "sparten_karten",
+          "title": "Kennzahlen",
+          "visual": "chartkitchen",
+          "rect": [
+            327,
+            123,
+            1566,
+            172
+          ],
+          "bindings": {
+            "category": "'Sparte'[Sparte]",
+            "actual": "'Fakten'[Wert AC]",
+            "previousYear": "'Fakten'[Wert PY]",
+            "plan": "'Fakten'[Wert PL]"
+          },
+          "sortBy": {
+            "'Sparte'[Sparte]": "'Sparte'[Sparte Sort]"
+          },
+          "displayNames": {
+            "[actual]": "AC",
+            "[previousYear]": "PY",
+            "[plan]": "PL"
+          },
+          "objects": {
+            "chart": {
+              "orientation": "cards",
+              "comparisonMode": "plan",
+              "cardTrendChart": "sparkline",
+              "cardSameScale": false,
+              "cardBars": false
+            },
+            "ibcsTitle": {
+              "show": true,
+              "kpi": "Auftragseingang in Mio. EUR je Sparte",
+              "period": "Jan..Aug 2026 (YTD), AC vs. PL"
+            },
+            "labels": {
+              "fontPreset": "compact",
+              "fontScale": 125,
+              "unitSuffix": false,
+              "roundedZero": "plain"
+            }
+          }
+        },
+        {
+          "id": "multiples",
+          "title": "Umsatz je Sparte im Jahresverlauf",
+          "visual": "chartkitchen",
+          "rect": [
+            327,
+            313,
+            906,
+            362
+          ],
+          "template": "C13",
+          "bindings": {
+            "category": "'Kalender'[Monatsname]",
+            "actual": "'Fakten'[Umsatz AC]",
+            "previousYear": "'Fakten'[Umsatz PY]",
+            "forecast": "'Fakten'[Umsatz FC]",
+            "multiples": "'Sparte'[Sparte]"
+          },
+          "sortBy": {
+            "'Kalender'[Monatsname]": "'Kalender'[Monat]"
+          },
+          "displayNames": {
+            "[actual]": "Umsatz AC",
+            "[previousYear]": "Umsatz PY",
+            "[forecast]": "Umsatz FC",
+            "'Kalender'[Monatsname]": "Monat"
+          },
+          "objects": {
+            "chart": {
+              "template": "C13",
+              "templateApplied": "C13",
+              "orientation": "columns",
+              "comparisonMode": "py",
+              "showAbsoluteVariance": true,
+              "showRelativeVariance": true,
+              "pinStyle": "round",
+              "chipMenu": true,
+              "multiplesSameScale": true
+            },
+            "ibcsTitle": {
+              "show": true,
+              "kpi": "Umsatz in Mio. EUR je Sparte",
+              "period": "2026 AC&FC vs. PY"
+            },
+            "labels": {
+              "fontPreset": "fullhd",
+              "unitSuffix": false,
+              "roundedZero": "plain"
+            }
+          }
+        },
+        {
+          "id": "regionen",
+          "title": "Regionen nach Abweichung zum Plan",
+          "visual": "chartkitchen",
+          "rect": [
+            1251,
+            313,
+            642,
+            362
+          ],
+          "template": "C14",
+          "bindings": {
+            "category": "'Kunde'[Region]",
+            "actual": "'Fakten'[Auftragseingang AC]",
+            "plan": "'Fakten'[Auftragseingang PL]"
+          },
+          "displayNames": {
+            "[actual]": "Auftragseingang AC",
+            "[plan]": "Auftragseingang PL",
+            "'Kunde'[Region]": "Region"
+          },
+          "objects": {
+            "chart": {
+              "template": "C14",
+              "templateApplied": "C14",
+              "orientation": "table",
+              "comparisonMode": "plan",
+              "showAbsoluteVariance": true,
+              "showRelativeVariance": true,
+              "pinStyle": "round",
+              "chipMenu": true,
+              "showTotal": true,
+              "totalRowPosition": "bottom",
+              "tableSort": "dabs_desc",
+              "gridLines": "none"
+            },
+            "ibcsTitle": {
+              "show": true,
+              "kpi": "Auftragseingang in Mio. EUR nach Region",
+              "period": "Jan..Aug 2026 (YTD), AC vs. PL"
+            },
+            "labels": {
+              "fontPreset": "fullhd",
+              "unitSuffix": false,
+              "roundedZero": "plain"
+            }
+          }
+        },
+        {
+          "id": "produktlinien",
+          "title": "Sparten und Produktlinien",
+          "visual": "pnl",
+          "rect": [
+            327,
+            693,
+            906,
+            324
+          ],
+          "template": "T01B",
+          "bindings": {
+            "levels": [
+              "'Sparte'[Sparte]",
+              "'Sparte'[Produktlinie]"
+            ],
+            "ac": "'Fakten'[Umsatz AC]",
+            "py": "'Fakten'[Umsatz PY]",
+            "pl": "'Fakten'[Umsatz PL]",
+            "period": "'Kalender'[Periode]"
+          },
+          "objects": {
+            "titleBlock": {
+              "unitLine": "Musterwerk Maschinenbau",
+              "measureLine": "Umsatz in Mio. EUR nach Sparte und Produktlinie",
+              "periodLine": "Jan..Aug 2026 (YTD), AC vs. PY und PL"
+            },
+            "columns": {
+              "template": "T01B",
+              "templateApplied": "T01B",
+              "minuend": "ac",
+              "showPY": true,
+              "showPL": true,
+              "dPyAbs": true,
+              "dPyPct": true,
+              "dPlAbs": true,
+              "dPlPct": true,
+              "structureSubtotals": true,
+              "structureTotal": true,
+              "pctRevenue": false
+            },
+            "style": {
+              "fontPreset": "fullhd",
+              "density": "compact"
+            }
+          }
+        },
+        {
+          "id": "kunden",
+          "title": "Kunden nach Auftragsvolumen und Marge",
+          "visual": "chartkitchen",
+          "rect": [
+            1251,
+            693,
+            642,
+            324
+          ],
+          "template": "C09",
+          "bindings": {
+            "category": "'Kunde'[Kunde]",
+            "actual": "'Fakten'[DB-Marge % AC]",
+            "xValue": "'Fakten'[Auftragseingang AC]",
+            "bubbleSize": "'Fakten'[Umsatz AC]"
+          },
+          "displayNames": {
+            "[actual]": "DB-Marge AC",
+            "[xValue]": "Auftragseingang AC",
+            "[bubbleSize]": "Umsatz AC",
+            "'Kunde'[Kunde]": "Kunde"
+          },
+          "objects": {
+            "chart": {
+              "template": "C09",
+              "templateApplied": "C09",
+              "orientation": "scatter",
+              "comparisonMode": "auto",
+              "showAbsoluteVariance": true,
+              "showRelativeVariance": true,
+              "pinStyle": "round",
+              "chipMenu": true,
+              "scatterQuadrant": "median"
+            },
+            "ibcsTitle": {
+              "show": true,
+              "kpi": "Kunden: Auftragseingang in Mio. EUR und DB-Marge in %",
+              "period": "Jan..Aug 2026 (YTD)"
+            },
+            "labels": {
+              "fontPreset": "fullhd",
+              "unitSuffix": false,
+              "roundedZero": "plain"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Aufträge im Detail",
+      "id": "details",
+      "group": "Management",
+      "description": "Welche Aufträge stecken dahinter? Auftragsliste je Sparte und Kunde mit Wert, Plan und Abweichung, dazu die Aufträge mit dem größten Lieferverzug. Ziel des Drill-through von der Drill-Seite.",
+      "width": 1920,
+      "height": 1080,
+      "tiles": [
+        {
+          "id": "auftragsliste",
+          "title": "Auftragsliste",
+          "visual": "pnl",
+          "rect": [
+            327,
+            123,
+            972,
+            894
+          ],
+          "template": "T01C",
+          "bindings": {
+            "levels": [
+              "'Sparte'[Sparte]",
+              "'Kunde'[Kunde]",
+              "'Auftrag'[Auftrag]"
+            ],
+            "ac": "'Fakten'[Auftragswert AC]",
+            "pl": "'Fakten'[Auftragswert PL]",
+            "period": "'Kalender'[Periode]"
+          },
+          "objects": {
+            "titleBlock": {
+              "unitLine": "Musterwerk Maschinenbau",
+              "measureLine": "Auftragswert in Tsd. EUR je Sparte, Kunde und Auftrag",
+              "periodLine": "Jan..Aug 2026 (YTD), AC vs. PL"
+            },
+            "columns": {
+              "template": "T01C",
+              "templateApplied": "T01C",
+              "minuend": "ac",
+              "showPL": true,
+              "dPlAbs": true,
+              "dPlPct": true,
+              "structureSubtotals": true,
+              "structureTotal": true,
+              "pctRevenue": false
+            },
+            "numbers": {
+              "scaling": "k"
+            },
+            "hierarchy": {
+              "defaultLevel": 2
+            },
+            "style": {
+              "fontPreset": "fullhd",
+              "density": "compact"
+            }
+          }
+        },
+        {
+          "id": "verzug",
+          "title": "Aufträge mit Lieferverzug",
+          "visual": "chartkitchen",
+          "rect": [
+            1317,
+            123,
+            576,
+            476
+          ],
+          "template": "C15",
+          "bindings": {
+            "category": "'Auftrag'[Auftrag]",
+            "actual": "'Fakten'[Verzug Tage AC]"
+          },
+          "displayNames": {
+            "[actual]": "Verzug in Tagen",
+            "'Auftrag'[Auftrag]": "Auftrag"
+          },
+          "objects": {
+            "chart": {
+              "orientation": "bars",
+              "comparisonMode": "auto",
+              "showAbsoluteVariance": true,
+              "showRelativeVariance": true,
+              "pinStyle": "round",
+              "chipMenu": true,
+              "topN": 10,
+              "invert": true
+            },
+            "ibcsTitle": {
+              "show": true,
+              "kpi": "Lieferverzug in Tagen, Top 10 Aufträge",
+              "period": "Stand 31.08.2026"
+            },
+            "labels": {
+              "fontPreset": "fullhd",
+              "unitSuffix": false,
+              "roundedZero": "plain"
+            }
+          }
+        },
+        {
+          "id": "fertigstellung",
+          "title": "Fertigstellungsgrad offener Aufträge",
+          "visual": "chartkitchen",
+          "rect": [
+            1317,
+            617,
+            576,
+            400
+          ],
+          "bindings": {
+            "category": "'Auftrag'[Auftrag]",
+            "actual": "'Fakten'[Fertigstellung % AC]",
+            "plan": "'Fakten'[Fertigstellung % PL]"
+          },
+          "displayNames": {
+            "[actual]": "Fertigstellung AC",
+            "[plan]": "Fertigstellung PL",
+            "'Auftrag'[Auftrag]": "Auftrag"
+          },
+          "objects": {
+            "chart": {
+              "orientation": "table",
+              "comparisonMode": "plan",
+              "showAbsoluteVariance": true,
+              "showRelativeVariance": true,
+              "pinStyle": "round",
+              "chipMenu": true,
+              "tableSort": "dabs_desc",
+              "gridLines": "none",
+              "topN": 10
+            },
+            "ibcsTitle": {
+              "show": true,
+              "kpi": "Fertigstellungsgrad in %, offene Aufträge",
+              "period": "Stand 31.08.2026, AC vs. PL"
+            },
+            "labels": {
+              "fontPreset": "fullhd",
+              "unitSuffix": false,
+              "roundedZero": "plain"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Rundweg: Stapel und Linien",
+      "id": "rw_stapel",
+      "group": "Rundweg",
+      "description": "Arten mit festen Optionen",
+      "width": 1920,
+      "height": 1080,
+      "tiles": [
+        {
+          "id": "flaeche",
+          "title": "Umsatz je Sparte als Fläche",
+          "visual": "chartkitchen",
+          "rect": [
+            327,
+            123,
+            906,
+            172
+          ],
+          "bindings": {
+            "category": "'Kalender'[Monatsname]",
+            "series": "'Sparte'[Sparte]",
+            "actual": "'Fakten'[Umsatz AC]",
+            "forecast": "'Fakten'[Umsatz FC]"
+          },
+          "objects": {
+            "chart": {
+              "orientation": "columns",
+              "stackShape": "area",
+              "areaTotalLine": true
+            },
+            "labels": {
+              "fontPreset": "fullhd"
+            }
+          }
+        },
+        {
+          "id": "index",
+          "title": "Sparten als Index",
+          "visual": "chartkitchen",
+          "rect": [
+            1251,
+            123,
+            642,
+            172
+          ],
+          "bindings": {
+            "category": "'Kalender'[Monatsname]",
+            "series": "'Sparte'[Sparte]",
+            "actual": "'Fakten'[Umsatz AC]",
+            "forecast": "'Fakten'[Umsatz FC]"
+          },
+          "objects": {
+            "chart": {
+              "orientation": "line",
+              "lineSeries": true,
+              "lineIndex": "base100"
+            },
+            "labels": {
+              "fontPreset": "fullhd"
+            }
+          }
+        },
+        {
+          "id": "mix",
+          "title": "Spartenmix je Region",
+          "visual": "chartkitchen",
+          "rect": [
+            327,
+            313,
+            906,
+            362
+          ],
+          "bindings": {
+            "category": "'Kunde'[Region]",
+            "series": "'Sparte'[Sparte]",
+            "actual": "'Fakten'[Umsatz AC]"
+          },
+          "objects": {
+            "chart": {
+              "orientation": "bars",
+              "stackNormalize": "pct100",
+              "stackThickness": "total"
+            },
+            "labels": {
+              "fontPreset": "fullhd"
+            }
+          }
+        },
+        {
+          "id": "bruecke",
+          "title": "Brücke Umsatz PY zu AC",
+          "visual": "chartkitchen",
+          "rect": [
+            1251,
+            313,
+            642,
+            362
+          ],
+          "bindings": {
+            "category": "'Sparte'[Sparte]",
+            "actual": "'Fakten'[Umsatz AC]",
+            "previousYear": "'Fakten'[Umsatz PY]"
+          },
+          "objects": {
+            "chart": {
+              "orientation": "catbridge",
+              "bridgeOrientation": "bars"
+            },
+            "labels": {
+              "fontPreset": "fullhd"
+            }
+          }
+        },
+        {
+          "id": "kumuliert",
+          "title": "Auftragseingang kumuliert",
+          "visual": "chartkitchen",
+          "rect": [
+            327,
+            693,
+            906,
+            324
+          ],
+          "bindings": {
+            "category": "'Kalender'[Monatsname]",
+            "actual": "'Fakten'[Auftragseingang AC]",
+            "plan": "'Fakten'[Auftragseingang PL]"
+          },
+          "objects": {
+            "chart": {
+              "orientation": "line",
+              "cumulative": true,
+              "cumulativeKind": "qtd"
+            },
+            "labels": {
+              "fontPreset": "fullhd"
+            }
+          }
+        },
+        {
+          "id": "gruppen",
+          "title": "Kunden nach Sparte",
+          "visual": "chartkitchen",
+          "rect": [
+            1251,
+            693,
+            642,
+            324
+          ],
+          "bindings": {
+            "category": "'Kunde'[Kunde]",
+            "series": "'Sparte'[Sparte]",
+            "actual": "'Fakten'[DB-Marge % AC]",
+            "xValue": "'Fakten'[Umsatz AC]"
+          },
+          "objects": {
+            "chart": {
+              "orientation": "scatter",
+              "scatterColorBy": "group"
+            },
+            "labels": {
+              "fontPreset": "fullhd"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Rundweg: Streuung und GuV",
+      "id": "rw_streuung",
+      "group": "Rundweg",
+      "description": "Small Multiples und Kontenrollen",
+      "width": 1920,
+      "height": 1080,
+      "tiles": [
+        {
+          "id": "guv",
+          "title": "GuV mit Kontenrollen",
+          "visual": "pnl",
+          "rect": [
+            327,
+            123,
+            972,
+            894
+          ],
+          "bindings": {
+            "levels": [
+              "'Konto'[L1]",
+              "'Konto'[L2]"
+            ],
+            "account": "'Konto'[KontoID]",
+            "accountName": "'Konto'[Konto]",
+            "sortOrder": "'Konto'[SortOrder]",
+            "rowType": "'Konto'[RowType]",
+            "formulaDef": "'Konto'[FormulaDef]",
+            "signConvention": "'Konto'[SignConvention]",
+            "ac": "'Fakten'[GuV AC]",
+            "py": "'Fakten'[GuV PY]",
+            "pl": "'Fakten'[GuV PL]"
+          },
+          "objects": {
+            "columns": {
+              "template": "T03A",
+              "templateApplied": "T03A"
+            }
+          },
+          "showItemsWithNoData": true
+        },
+        {
+          "id": "pfad",
+          "title": "Preis und Menge je Kanal",
+          "visual": "chartkitchen",
+          "rect": [
+            1317,
+            123,
+            576,
+            476
+          ],
+          "bindings": {
+            "category": "'Kalender'[Quartal]",
+            "series": "'Kunde'[Region]",
+            "actual": "'Fakten'[DB-Marge % AC]",
+            "xValue": "'Fakten'[Umsatz AC]",
+            "multiples": "'Sparte'[Sparte]"
+          },
+          "objects": {
+            "chart": {
+              "orientation": "scatter",
+              "scatterPath": "line",
+              "scatterColorBy": "group",
+              "scatterQuadrant": "off",
+              "scatterArrows": false,
+              "scatterPlay": true
+            },
+            "labels": {
+              "fontPreset": "fullhd"
+            }
+          }
+        },
+        {
+          "id": "anteil",
+          "title": "Segmente mit Anteil",
+          "visual": "chartkitchen",
+          "rect": [
+            1317,
+            617,
+            576,
+            400
+          ],
+          "bindings": {
+            "category": "'Kunde'[Region]",
+            "actual": "'Fakten'[DB-Marge % AC]",
+            "xValue": "'Fakten'[Umsatz AC]",
+            "bubbleSize": "'Fakten'[Auftragseingang AC]",
+            "bubbleShare": "'Fakten'[Umsatz AC]",
+            "multiples": "'Sparte'[Sparte]"
+          },
+          "objects": {
+            "chart": {
+              "orientation": "scatter",
+              "scatterQuadrant": "off",
+              "scatterValueLabels": true,
+              "scatterTotalBubble": true
+            },
+            "labels": {
+              "fontPreset": "fullhd"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
