@@ -22,7 +22,7 @@ höchstens 512 Dateien zu, dwg-cli hat über 1300.
 | --- | --- |
 | `.claude-plugin/plugin.json`, Name klein mit Bindestrich, Version, Beschreibung, Autor | erfüllt (`dwg`, Version aus `package.json`) |
 | README ab 40 Wörtern, LICENSE | erfüllt (englische README mit Offenlegung, MIT) |
-| höchstens 512 Dateien, keine Datei ab 5 MiB | 124 Dateien, größte 1,4 MB |
+| höchstens 512 Dateien, keine Datei ab 5 MiB | 123 Dateien, größte 1,4 MB |
 | keine Lockfile neben `package.json`, kein `npx`, keine Shell | erfüllt (`node ${CLAUDE_PLUGIN_ROOT}/dwg.mjs mcp --live`) |
 | keine Zugangsdaten, keine Hooks, keine Pfade aus dem Ordner hinaus | erfüllt |
 | nur Text, Bilder, Schriften; Dateien unter 256 KiB | **fünf Ausnahmen, siehe unten** |

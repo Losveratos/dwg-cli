@@ -12,7 +12,7 @@
     ajv with a clear message when packages are missing; `dwg deploy` with a report then skips `dwg validate`, says so
     in the plan and relies on `pbir validate` (with `--no-validate` on top it stops in the plan).
   - **Plugin directory of Anthropic:** `node mcp/directory.mjs --out <folder> [--name] [--check]` writes the slim
-    plugin folder for a submission as plugin bundle (claude.ai/directory/manage): 124 files instead of 1344, skill
+    plugin folder for a submission as plugin bundle (claude.ai/directory/manage): 123 files instead of 1344, skill
     under `skills/dwg`, `plugin.json` with version, `package.json` without dependencies, no lockfile, no installer,
     tests, examples or build tools, README in English that discloses what the plugin runs, fetches and writes
     (`mcp/directory/README.md`). `dwg doctor`, `dwg validate` and the visuals tools say that they need the full repo.
