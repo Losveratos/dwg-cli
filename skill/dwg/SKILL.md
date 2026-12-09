@@ -8,7 +8,7 @@ description: >
   „App-Spec“, „bau mir eine Fabric-App-Seite mit ChartKitchen/P&L“, „dieselbe Seite als Power-BI-Bericht“,
   „Seite aus Template C03/T04B“, „Spec in die App schreiben“, „PBIP aus der Spec“, „ChartKitchen in der Fabric App“,
   „MockupKitchen-Export als App“, „Spec in MockupKitchen öffnen“, „Fabric App fürs Handy“, „Tab-Leiste“, „Burger-Menü“, „gespeicherte Filter“,
-  „neues Visual-Release in die Apps/Berichte bringen“.
+  „neues Visual-Release in die Apps/Berichte bringen“, „deployen“, „in den Workspace bringen“, „dwg deploy“.
 ---
 
 # dwg · eine Definition für Fabric App und Power BI
@@ -91,7 +91,7 @@ Danach `lint` und `check` wie in Schritt 5. In PowerShell die Zeile in eine Date
    einklappbar (Taste F, Chips oben), die Seite passt sich der Fensterhöhe an. Zahlen im
    Untertitel aus der Spec rechnen (`templateCount(app)` aus `./dwg/dwg-page`), nicht fest eintragen.
 3. **Prüfen** in der App: `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`.
-4. **Deploy macht ein Mensch** (Fabric-SSO): `npx rayfin up`. Agenten deployen nicht.
+4. **Deploy** mit `dwg deploy` (Ablauf J): erst den Plan zeigen, ausführen nur nach Michaels Freigabe im Chat.
 
 Was die Shell außerdem kann (Felder in [`references/app-spec.md`](references/app-spec.md), Abschnitt App-Rahmen):
 **gespeicherte Filter** (`savedFilters`, Chip-Zeile unter dem Seitenkopf: Klick setzt die Slicer, erneuter Klick hebt
@@ -168,7 +168,7 @@ Für „mach einen Vorschlag, ich ändere ihn in MockupKitchen, dann deployen“
    Verschobene oder getauschte Kacheln behalten ID, Formatbereich und Filter (dwg merkt sich die Kachel als `dwgId`).
    Hat jemand die Ziel-Datei inzwischen geändert, schreibt dwg daneben (`<name>.aus-mockup.json`). `--stay` lässt den
    Server weiterlaufen, jede Rückgabe schreibt neu. Strg+C bricht ab, die Spec bleibt dann unverändert.
-4. **Weiter wie gewohnt:** `dwg check`, dann `dwg app page` und `rayfin up` bzw. `dwg pbip pages` und `fab import`.
+4. **Weiter wie gewohnt:** `dwg check`, dann `dwg deploy` (Ablauf J: Plan, Freigabe, `--yes`).
 
 **Live mitarbeiten (Agent und Michael auf derselben Seite):** Solange `mockup open` läuft, ohne Knopf:
 `node dwg.mjs mockup pull --out stand.json` holt, was Michael gerade sieht (als App-Spec, mit `--base`-Merge),
@@ -214,7 +214,8 @@ hängt `kitchen_attach(port?, spec?)` den Agenten an diese Seite; danach wirken 
    `kitchen_wait` (kehrt beim Klick zurück, `on: "change"` schon bei jeder Änderung). `kitchen_handover()` nennt Pfad
    und Befunde; ohne Klick schreibt es den aktuellen Stand selbst. Nach `kitchen_attach` löst es die Übergabe in
    `mockup open` aus (ohne `--stay` endet es danach).
-5. `dwg_check`, dann Michael fragen und `dwg_build_app` bzw. `dwg_build_pbip` (oder die Befehle direkt).
+5. `dwg_check`, dann Michael fragen und `dwg_build_app` bzw. `dwg_build_pbip` (oder die Befehle direkt). In den
+   Workspace: `dwg_deploy` ohne `confirm` liefert den Plan; nach Michaels Freigabe dieselben Argumente mit `confirm: true`.
 
 Grenzen: Was MockupKitchen nicht trägt, kommt über `--base` zurück, solange Art und Rollen der Kachel gleich bleiben.
 Ein Stand des Agenten ersetzt die Skizze der Seite: Michaels Änderung der letzten 1 bis 2 Sekunden kann dabei verloren
@@ -240,7 +241,35 @@ node dwg.mjs validate "<Name>.Report"
   selbst aus dieser Spec angelegt hat (Annotation `dwg.spec` in `page.json`); von Hand gebaute Seiten und Seiten aus
   älteren Läufen ohne Kennung bleiben immer. Vor `--prune` dem Nutzer die Liste zeigen:
   `node dwg.mjs pbip pages --report "<Name>.Report" --spec <spec> --prune`
-- In den Service: Fabric-Git-Integration oder `fab import`, das macht ein Mensch.
+- In den Service: `dwg deploy` (Ablauf J) oder Fabric-Git-Integration.
+
+## Ablauf J · Deploy in einen Workspace (`dwg deploy`)
+
+Für „bring App und Bericht in den Workspace“. Ein Befehl statt `app page`, `rayfin up`, `pbip pages`, `fab import`,
+Rebind und Refresh. Das Semantikmodell liegt schon im Workspace; der Bericht existiert lokal (sonst erst `pbip new`).
+
+1. **Plan** (Standard, ändert nichts, auch lokal nichts):
+   ```bash
+   node dwg.mjs deploy --spec <spec> --workspace "<Workspace>" --model "<Modell im Workspace>" --app <Rayfin-App> --pbip <Ordner mit X.Report und Y.SemanticModel>
+   ```
+   Zeigt Seiten, Konnektor mit Ziel, Ziel-Items (App-Item, `<ws>.Workspace/<Bericht>.Report`), Rebind, Refresh, das
+   Ergebnis von `dwg check` und jeden Befehl. Probleme (Konnektor falschen Typs, `&` im Item-Namen, anderer Name als
+   in `rayfin/.deployments.json`, Fehler in `check`) sperren den Lauf. Den Plan Michael zeigen.
+2. **Ausführen nur nach Michaels ausdrücklicher Freigabe im Chat:** derselbe Befehl mit `--yes`. Reihenfolge:
+   `dwg check` (Abbruch bei Fehlern), IDs per `fab get … -q id`, Konnektor in `rayfin.yml` muss auf das Modell zeigen,
+   `dwg app page`, `rayfin up --workspace-id <id> --yes --json` (CLI aus `node_modules` der App), `dwg pbip pages`,
+   `dwg validate`, `te validate --errors-only`, `pbir validate`, `fab import` einer Kopie mit `byConnection` (der lokale
+   Bericht bleibt `byPath`), Rebind über die Power-BI-API, mit `--refresh` Refresh des Modells. Am Ende IDs und Links.
+   Abbruch beim ersten Fehler mit der ganzen Ausgabe des Befehls.
+3. **Schalter:** `--no-app`, `--no-pbip`, `--no-validate` (ohne te und pbir), `--refresh`, `--item-name` (nur beim
+   ersten Deploy in einen Workspace), `--connector`, `--report` (mehrere Berichte im Ordner), `--local-model`, `--json`.
+   Exit 0 fertig bzw. Plan ohne Probleme, 1 Probleme oder Abbruch, 2 Aufruffehler.
+4. **Im Chat (`dwg mcp`):** `dwg_deploy` liefert ohne `confirm` den Plan; `confirm: true` geht nur mit genau den
+   Argumenten eines Plans ohne Probleme davor, ein Plan gilt für einen Lauf.
+
+Voraussetzungen für den Lauf: `fab auth login`, `rayfin login` (im App-Ordner `npx rayfin login`), `te` und `pbir` im
+PATH, `npx -y npm@11 install` in der App. Tests ohne Fabric: `node deploy/test/deploy.mjs` (Attrappen für fab, te,
+pbir, rayfin; `DWG_DEPLOY_RUNNER` nur für Tests).
 
 ## Ablauf F · Notation und Skala
 
@@ -321,6 +350,8 @@ Kacheln, dann die Notation einschalten. Je Schritt ein Befehl:
 | `tile add` bricht mit „Pflichtrolle … ohne Feld“ ab | mehrere Kandidaten; `--measure <Stamm>` oder `--<rolle> <feld>` angeben |
 | Abweichung −30 % auf jeder Zeile | Ist YTD gegen Plan Gesamtjahr; „PL bis Ist“-Measure oder `period` binden |
 | `Konnektor "<x>" fehlt` | erst `rayfin connector add` bzw. Block in `rayfin.yml` |
+| `dwg deploy`: „Konnektor … zeigt auf Item …, das Modell … hat …“ | Konnektor liest aus einem anderen Modell: `config.itemId` in `rayfin.yml` anpassen oder `rayfin connector add`, dann erneut |
+| `dwg deploy`: „Item-Name … enthält &“ | Fabric lehnt den Namen ab: `--item-name` ohne `&` (nur beim ersten Deploy in den Workspace) |
 | `mockup import`: „navPosition 'tabs' is not one of …“ | Skill-Konverter älter als Kitchen 0.13: `node dwg.mjs mockup build --kitchen <Kitchen main>` |
 | `mockup open`: „kennt den Rückweg noch nicht (dwg-bridge.js fehlt)“ | Kitchen-Klon älter als 0.15.1: `git pull` im Klon oder anderen Klon mit `--kitchen` |
 | `mockup open`: Knopf meldet „dwg läuft nicht mehr“ | Befehl beendet (nach der Rückgabe oder Strg+C); neu starten oder mit `--stay` laufen lassen |

@@ -20,6 +20,8 @@
 //   node dwg.mjs mockup pull [--out <app-spec.json>] [--port <n> | --spec <app-spec.json>] [--json]   Stand der offenen Seite
 //   node dwg.mjs mockup push --in <app-spec.json> [--port <n> | --spec <app-spec.json>] [--if-rev <n>]  neuer Stand hinein
 //   node dwg.mjs mcp [--kitchen <Klon> | --live]                   MCP-Server (stdio): MockupKitchen im Chat mit dem Agenten
+//   node dwg.mjs deploy --spec <app-spec.json> --workspace <ws> [--model <Modell>] [--app <Rayfin-App>] [--pbip <Ordner>] [--plan | --yes]
+//                                                                  App und Bericht in einen Workspace (Standard: nur der Plan)
 //   node dwg.mjs templates [<ID>] [--visual chartkitchen|pnl] [--lang en] [--json]  Template-Katalog
 //   node dwg.mjs tile add --spec <datei> --page <Seite> --template <ID> [--model <Y.SemanticModel>] …  Kachel anlegen
 import { spawnSync } from "node:child_process";
@@ -113,9 +115,19 @@ const HELP = `dwg · eine App-Spec für Fabric App und Power BI
   mcp [--kitchen <Klon> | --live]        MCP-Server über stdio für Claude und andere Agenten: MockupKitchen im Chat
                                          (MCP Apps) oder als Adresse auf 127.0.0.1, Werkzeuge kitchen_open,
                                          kitchen_attach, kitchen_get_state, kitchen_apply, kitchen_wait, kitchen_handover,
-                                         dwg_check, dwg_build_app, dwg_build_pbip. Dieselbe Sitzung wie mockup open:
+                                         dwg_check, dwg_build_app, dwg_build_pbip, dwg_deploy. Dieselbe Sitzung wie mockup open:
                                          mockup pull|push gehen auch auf eine per MCP geöffnete Seite.
                                          Einrichten: claude mcp add dwg -- node <pfad>/dwg.mjs mcp
+  deploy --spec <datei> --workspace <ws> [--model <Modell im Workspace>] [--app <Rayfin-App>] [--connector <name>]
+         [--item-name <name>] [--pbip <Projektordner | X.Report>] [--report <Name>] [--local-model <X.SemanticModel>]
+         [--no-app] [--no-pbip] [--no-validate] [--refresh] [--plan | --yes] [--json]
+                                         Letzter Schritt in einem Befehl. Ohne --yes nur der Plan (Seiten, Konnektor,
+                                         Ziel-Items, Rebind, Refresh, Befehle), ändert nichts, auch lokal nichts.
+                                         Mit --yes: dwg check (Abbruch bei Fehlern), IDs per fab get, App erzeugen und
+                                         rayfin up, Bericht erzeugen (pbip pages), dwg/te/pbir validate, fab import mit
+                                         byConnection und Rebind auf das Modell, mit --refresh Refresh. Ergebnis mit IDs
+                                         und Links; Fehler mit der ganzen Ausgabe. Exit 0 fertig bzw. Plan ohne
+                                         Probleme, 1 Probleme oder Abbruch, 2 Aufruffehler
   templates [<ID>] [--visual chartkitchen|pnl] [--lang en] [--json]
                                          Templates von ChartKitchen und P&L: Zweck, Pflicht- und Kannrollen, Einstellungen
   tile add --spec <datei> (--page <Seite> | --new-page "<Name>" [--group "<Gruppe>"] [--description "…"]) --template <ID>
@@ -320,6 +332,9 @@ try {
         const { main } = await import("./mcp/server.mjs");
         await main([sub, ...rest].filter(Boolean));
         process.exit(0);
+    } else if (cmd === "deploy") {
+        const { main: deploy } = await import("./deploy/lib/deploy.mjs");
+        process.exit(await deploy(args([sub, ...rest].filter(Boolean))));
     } else if (cmd === "templates") {
         const a = args([sub, ...rest].filter(Boolean));
         const cat = loadCatalog();

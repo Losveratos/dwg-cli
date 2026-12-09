@@ -2,6 +2,30 @@
 
 ## Unreleased
 
+- **`dwg deploy`: the last step of the round trip in one command (09.12.2026).** New command
+  `dwg deploy --spec <spec> --workspace <ws> [--model <model in the workspace>] [--app <Rayfin app>] [--pbip <project |
+  X.Report>] [--plan | --yes]` (`deploy/lib/deploy.mjs`). It replaces `app page`, `rayfin up`, `pbip pages`,
+  `fab import`, rebind and refresh.
+  - Default is the plan: pages, connector and its target, target items (app item as rayfin would name it, from
+    `rayfin/.deployments.json` or the project id; `<ws>.Workspace/<report>.Report`), rebind, refresh, the result of
+    `dwg check` and every command. It only reads, also nothing local. Problems stop it before anything runs: connector
+    missing or of the wrong type, no connector target, `&` in the app item name, `--item-name` other than the item
+    rayfin recorded for the workspace, no report, report without `--model`, errors in `dwg check`.
+  - `--yes`: `dwg check` (stops on errors), IDs with `fab get … -q id`, the connector must point to the model,
+    `dwg app page`, `rayfin up --workspace-id <id> --yes --json` (Rayfin CLI from the app's `node_modules`, no npx or
+    shell), `dwg pbip pages`, `dwg validate`, `te validate --errors-only`, `pbir validate`, `fab import` of a
+    temporary copy with `byConnection semanticmodelid=<id>` (absolute path, the local report stays `byPath`, `.pbi`
+    left out), `Rebind` through `fab api -A powerbi` (body written ASCII-safe), with `--refresh` a model refresh.
+    Ends with IDs and links (app URL, portal, report, model). A failing step stops the run with the full output of the
+    command, not only its last line. `--no-app`, `--no-pbip`, `--no-validate`, `--connector`, `--item-name`,
+    `--report`, `--local-model`, `--json`. Exit 0, 1 (problems or failed step), 2 (call errors).
+  - `dwg mcp`: new tool `dwg_deploy`. Without `confirm` it returns the plan; `confirm: true` runs only with exactly
+    the arguments of a clean plan before, one run per plan.
+  - Tests: `deploy/test/deploy.mjs` (50 checks, in `npm test`): plan output and that it changes nothing, problems,
+    the chain with stand-ins for `fab`, `te`, `pbir` and `rayfin` (`deploy/test/fake-runner.mjs`, `DWG_DEPLOY_RUNNER`
+    for tests only) while the dwg steps run for real on copies, aborts (check, import with full message, rayfin,
+    connector on another model), switches, CLI and the MCP tool. No Fabric access in tests.
+
 - **`dwg mcp` and `dwg mockup open` share one session (08.12.2026).** The live state now lives only in `createLive()`
   (`mockup/lib/open.mjs`, no HTTP, `request()` answers the `/__dwg/` API) and `serveLive()` (HTTP, session file).
   `mockup open` is built from the two; `dwg mcp` uses them too instead of its own state, view server and sync.

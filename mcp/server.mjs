@@ -3,7 +3,8 @@
 // MockupKitchen gemeinsam mit dem Agenten: kitchen_open zeigt die Skizze im Chat (MCP Apps, ui://dwg/kitchen.html),
 // wo der Client das kann, sonst als Adresse auf 127.0.0.1 für den Browser. Der Agent liest den Stand (kitchen_get_state),
 // ändert ihn live (kitchen_apply), wartet auf den Menschen (kitchen_wait) und holt die Übergabe (kitchen_handover,
-// mockup import --base). Optional prüft und baut er daraus App und Bericht (dwg_check, dwg_build_app, dwg_build_pbip).
+// mockup import --base). Optional prüft und baut er daraus App und Bericht (dwg_check, dwg_build_app, dwg_build_pbip) und
+// deployt sie (dwg_deploy: erst der Plan, mit confirm=true der Lauf).
 //
 // Der Stand liegt in der Live-Sitzung von `dwg mockup open` (mockup/lib/open.mjs): Browser, Chat-Ansicht,
 // `dwg mockup pull|push` und diese Werkzeuge sprechen dieselbe API. kitchen_attach hängt sich an eine Sitzung, die
@@ -38,6 +39,7 @@ const INSTRUCTIONS = `dwg: App-Spec (Fabric App und Power-BI-Bericht) gemeinsam 
    Ansicht im Chat (Browser-Adresse) wartest du mit kitchen_wait auf den Klick. Dann kitchen_handover (nennt Pfad und Befunde;
    ohne Klick schreibt es den aktuellen Stand).
 4. Danach den Menschen fragen, ob App (dwg_build_app) oder Bericht (dwg_build_pbip) gebaut werden sollen; vorher dwg_check.
+5. In Fabric: dwg_deploy liefert erst den Plan; confirm=true nur nach ausdrücklicher Freigabe des Menschen.
 Ohne Ansicht im Chat liefert kitchen_open eine Adresse auf 127.0.0.1: mit deinem Browser-Werkzeug öffnen, wenn du eins
 hast, sonst dem Menschen als Link geben. Läuft schon \`dwg mockup open\`, hängt kitchen_attach sich an diese Seite.
 English: sketch an app spec together with the user in MockupKitchen: open, read, apply, wait, hand over, check, build.`;
@@ -165,6 +167,26 @@ const TOOLS = [
         },
         annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
     },
+    {
+        name: "dwg_deploy",
+        title: "In Fabric deployen",
+        description: "Deployt App-Spec als Fabric App (rayfin up) und Power-BI-Bericht (fab import, Rebind auf das Modell) in einen Workspace (node dwg.mjs deploy). "
+            + "Ohne confirm liefert es nur den Plan (Seiten, Konnektor, Ziel-Items, Rebind, Refresh, Befehle) und ändert nichts. Den Plan dem Menschen zeigen; "
+            + "confirm=true nur nach seiner ausdrücklichen Freigabe im Chat und nur mit denselben Argumenten wie der Plan davor. "
+            + "Deploys the spec as Fabric app and Power BI report. Without confirm it returns the plan only; confirm=true needs the user's explicit approval.",
+        inputSchema: {
+            type: "object", additionalProperties: false, required: ["spec", "workspace"],
+            properties: {
+                spec: str("App-Spec"), workspace: str("Fabric-Workspace (Anzeigename)"), model: str("Semantikmodell im Workspace (Anzeigename)"),
+                app: str("Optional: Ordner der Rayfin-App"), connector: str("Optional: Konnektor in rayfin.yml"), item_name: str("Optional: Name des App-Items"),
+                pbip: str("Optional: PBIP-Projektordner oder X.Report"), report: str("Optional: Bericht im PBIP-Ordner"), local_model: str("Optional: lokales X.SemanticModel"),
+                no_app: { type: "boolean" }, no_pbip: { type: "boolean" }, no_validate: { type: "boolean", description: "ohne te und pbir validate" },
+                refresh: { type: "boolean", description: "Modell danach aktualisieren" },
+                confirm: { type: "boolean", description: "true: wirklich deployen (nur nach Freigabe des Menschen, nach einem Plan mit denselben Argumenten)" },
+            },
+        },
+        annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+    },
 ];
 
 const asJson = o => JSON.stringify(o, null, 2);
@@ -213,6 +235,7 @@ Erster Satz an den Agenten: „Öffne specs/showcase.json in MockupKitchen.“`;
  */
 export function runServer({ input = process.stdin, output = process.stdout, kitchen, live = false, log = m => process.stderr.write(`dwg mcp: ${m}\n`), env = process.env, cwd = process.cwd() } = {}) {
     let session = null, client = { ui: false, name: "", version: "" };
+    const planned = new Set();   // dwg_deploy: Argumente, zu denen es einen Plan ohne Probleme gab
     /** relativ: erst zum Arbeitsordner (Claude Code: das Projekt), dann zum dwg-Ordner (Claude Desktop startet woanders) */
     const resolveIn = (p, { mustExist = true } = {}) => {
         if (path.isAbsolute(p)) { return path.resolve(p); }
@@ -357,6 +380,29 @@ export function runServer({ input = process.stdin, output = process.stdout, kitc
             const argv = ["pbip", "pages", "--report", resolveIn(a.report), "--spec", resolveIn(a.spec), ...(a.prune ? ["--prune"] : [])];
             const r = await runDwg(argv, cwd);
             return text(`node dwg.mjs ${argv.join(" ")}\nExit ${r.code}\n${r.out}`, { code: r.code }, r.code !== 0);
+        },
+        async dwg_deploy(a) {
+            // erst der Plan; confirm=true nur mit denselben Argumenten wie ein Plan ohne Probleme davor (je Plan ein Lauf)
+            const { confirm, ...rest } = a;
+            const argv = ["deploy", "--spec", resolveIn(a.spec), "--workspace", a.workspace, ...(a.model ? ["--model", a.model] : []),
+                ...(a.app ? ["--app", resolveIn(a.app)] : []), ...(a.connector ? ["--connector", a.connector] : []), ...(a.item_name ? ["--item-name", a.item_name] : []),
+                ...(a.pbip ? ["--pbip", resolveIn(a.pbip)] : []), ...(a.report ? ["--report", a.report] : []), ...(a.local_model ? ["--local-model", resolveIn(a.local_model)] : []),
+                ...(a.no_app ? ["--no-app"] : []), ...(a.no_pbip ? ["--no-pbip"] : []), ...(a.no_validate ? ["--no-validate"] : []), ...(a.refresh ? ["--refresh"] : [])];
+            const key = JSON.stringify(Object.keys(rest).sort().map(k => [k, rest[k]]));
+            const shown = `node dwg.mjs ${argv.join(" ")}`;
+            if (confirm === true) {
+                if (!planned.has(key)) {
+                    return text("Erst den Plan: dwg_deploy ohne confirm mit denselben Argumenten, dem Menschen zeigen, nach seiner Freigabe confirm=true.", { code: 2, deployed: false }, true);
+                }
+                planned.delete(key);
+                const r = await runDwg([...argv, "--yes"], cwd);
+                return text(`${shown} --yes\nExit ${r.code}\n${r.out}`, { code: r.code, deployed: r.code === 0 }, r.code !== 0);
+            }
+            const r = await runDwg([...argv, "--plan"], cwd);
+            if (r.code === 0) { planned.add(key); }
+            return text(`${shown} --plan\nExit ${r.code}\n${r.out}`
+                + (r.code === 0 ? "\n\nNichts geändert. Den Plan dem Menschen zeigen; deployen nur nach seiner ausdrücklichen Freigabe, mit denselben Argumenten und confirm=true."
+                    : "\n\nDer Plan hat Probleme (oben); so wird nicht deployt."), { code: r.code, plan: true, deployed: false }, r.code > 1);
         },
     };
 

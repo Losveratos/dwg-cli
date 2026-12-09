@@ -200,6 +200,7 @@ clear (several measure families, a structure axis), it stops and lists candidate
 | `mockup open --spec <spec> [--out <spec>] [--model …] [--kitchen <clone> \| --live] [--port <n>] [--no-browser] [--stay] [--keep]` | the round trip without files by hand: a small server on 127.0.0.1 with a random token serves MockupKitchen (Kitchen clone, else the live page through the same server) and the draft; „Back to dwg“ posts the export, dwg runs `mockup import --base` and writes the spec (in place without `--out`), then exits (`--stay` keeps it running). Moved tiles keep their id and format. Ctrl+C cancels. `--no-browser` only prints the address (for a browser inside the agent) |
 | `mockup pull [--out <spec>] [--port <n> \| --spec <spec>] [--json]`, `mockup push --in <spec> [--port <n> \| --spec <spec>] [--if-rev <n>]` | live with an open `mockup open`: `pull` gives the current state of the page as app spec at any time (stdout without `--out`), `push` puts an app spec into the open page, which applies it at once (undo works). `--if-rev` only if nobody changed the state since that rev (else 409) |
 | `mockup export --in <spec> --out <name.mockup.json \| mockup-spec.json \| name.zip> [--model …]` | a spec as MockupKitchen draft: `.mockup.json` opens in MockupKitchen 0.14 (File › Open), `mockup-spec.json` is the export spec (specVersion 4), `.zip` both. Pages, grid, tiles with roles, frame (header, navigation, filter, footer, tab bar, burger), format and design (with `design` the surface style of MockupKitchen 0.15 and all zone colors); anything else as a hint |
+| `deploy --spec … --workspace <ws> [--model <model in the workspace>] [--app <Rayfin app>] [--pbip <project \| X.Report>] [--no-app] [--no-pbip] [--no-validate] [--refresh] [--plan \| --yes]` | the last step in one command: app and report into a workspace, onto a model that is already there. Without `--yes` only the plan, nothing changes (see [Deploy](#deploy)) |
 
 Run `node dwg.mjs` for the full help.
 
@@ -289,6 +290,7 @@ always work.
 | `kitchen_wait(on?, timeout?)` | waits until you click „Zurück an dwg“ (or for any change); the agent then carries on by itself |
 | `kitchen_handover(out?)` | after your click: path and findings of what dwg wrote (`--base`); without a click it writes the current sketch now. If the file changed meanwhile, it writes `<name>.aus-mockup.json` beside it |
 | `dwg_check`, `dwg_build_app`, `dwg_build_pbip` | `dwg check`, `dwg app page` and `dwg pbip pages` with the result |
+| `dwg_deploy(spec, workspace, model?, app?, pbip?, …, confirm?)` | `dwg deploy`: the plan; with `confirm: true` after that plan the deploy (see [Deploy](#deploy)) |
 
 Unsaved edits are never dropped silently: `kitchen_open` on top of them is refused unless `replace=true`, and the last
 draft is kept in the temp folder (`dwg-mcp-entwurf`), so `kitchen_open(..., resume=true)` picks it up after a crash.
@@ -305,6 +307,35 @@ embeddable). Inline the view is one self-contained HTML file (scripts, styles, f
 MockupKitchen's own `dwg-bridge.js` sends the same requests, which the adapter passes to the server through the host
 (app-only tool `kitchen_sync`), no HTTP. Only the button, `kitchen_handover` and the build tools write, and only to the
 paths you or the agent name (plus the draft backup in the temp folder).
+
+### Deploy
+
+`dwg deploy` replaces the commands at the end of the round trip (`app page`, `rayfin up`, `pbip pages`, `fab import`,
+rebind, refresh). Without `--yes` (or with `--plan`) it only prints the plan and changes nothing, not even locally:
+pages, connector and its target, target items (app item, `<ws>.Workspace/<report>.Report`), rebind, refresh, the
+result of `dwg check` and every command it would run. Problems in the plan (connector of the wrong type, `&` in the
+app item name, an item name rayfin would refuse, errors in `dwg check`) stop it before anything runs.
+
+```bash
+node dwg.mjs deploy --spec specs/guv.json --workspace "<workspace>" --model "<model>" \
+  --app <Rayfin app> --pbip <folder with X.Report and Y.SemanticModel>            # plan
+node dwg.mjs deploy … --yes                                                        # run
+```
+
+With `--yes`, in this order, stopping at the first failure with the full output of the failing command:
+`dwg check` (stops on errors), workspace and model IDs with `fab get … -q id`, the connector in `rayfin.yml` must
+point to that model, `dwg app page`, `rayfin up --workspace-id <id> --yes --json` (the Rayfin CLI from the app's
+`node_modules`), `dwg pbip pages`, `dwg validate`, `te validate --errors-only` and `pbir validate` (skip both with
+`--no-validate`), `fab import` of a temporary copy whose `definition.pbir` points to the model `byConnection` (the
+local report stays `byPath` for Desktop), `Rebind` through the Power BI API, and with `--refresh` a refresh of the
+model. The end lists the IDs and links (app URL, report, model). `--no-app` and `--no-pbip` drop one side,
+`--json` gives plan or result as JSON. The app item name follows rayfin (recorded in `rayfin/.deployments.json` for
+the workspace, else the project id); `--item-name` sets it for a first deploy. Exit 0 done (or a clean plan), 1 on
+problems or a failed step, 2 on call errors. Deploying needs `fab auth login`, `rayfin login` and `te`/`pbir` on the
+PATH (`DWG_FAB`, `DWG_TE`, `DWG_PBIR` point to other programs).
+
+In `dwg mcp` the same is the tool `dwg_deploy`: it always returns the plan first; `confirm: true` runs it, and only
+with exactly the arguments of a clean plan before (one run per plan). The agent asks you before it confirms.
 
 ## The spec
 
@@ -329,6 +360,7 @@ Measures must be model measures for Power BI; free DAX expressions work in the a
 | `templates/` | template catalog, field suggestions, `tile add` |
 | `app/` | Fabric App generator and templates (`DwgPage`, `DwgShell`, `DwgVisual`), browser harness, Mini-DAX |
 | `pbip/` | PBIP/PBIR generator, schema validation with the PBIR schemas in `pbip/schemas/` (from microsoft/json-schemas, MIT), parity test (Power BI vs. app) |
+| `deploy/` | `dwg deploy`: plan and command chain (fab, te, pbir, rayfin), test with stand-ins |
 | `layout/`, `mockup/` | pixel grid and MockupKitchen building blocks (generated from the Kitchen repo, do not edit) |
 | `specs/`, `examples/` | example specs, models (TMDL) and reports; the showcase has one page per template |
 | `skill/` | Claude skill `dwg` (Claude Code and as `dwg.zip` for Claude Desktop) |
@@ -359,13 +391,15 @@ you when a newer version is published than the adapter has, and when `.pbiviz` o
 npm test               # adapter, generators, templates, Mini-DAX, app pages and shell in the browser, PBIR schemas, parity
                        # mockup/test/open-browser.mjs needs a Kitchen clone with dwg-bridge.js (DWG_KITCHEN), else skipped
                        # mcp/test/mcp.mjs: MCP client over stdio and the view in a sandboxed iframe (needs a Kitchen clone)
+                       # deploy/test/deploy.mjs: plan and command chain of dwg deploy with stand-ins, no Fabric access
 npm run test:showcase  # renders all 47 showcase pages, screenshots in app/test/out/showcase/
 npm run test:all       # also rebuilds the adapter from the Kitchen repo
 ```
 
 ## Known limitations (0.1)
 
-- Deploying is manual (`rayfin up`, Fabric Git integration or `fab import`); no `dwg up` yet.
+- `dwg deploy` expects the semantic model in the workspace already (it neither imports nor creates models) and an
+  existing report folder (`pbip new` first). Its chain is tested with stand-ins for `fab`, `te`, `pbir` and `rayfin`.
 - `tile add` places the first tile on an empty page; further tiles need `--rect`. Format options such as
   `numbers.scaling` or titles are edited in the spec.
 - Field suggestions read names from the TMDL: scenarios AC/PY/PL/FC/BM by name, calendar and account columns by name.
