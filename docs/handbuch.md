@@ -270,6 +270,23 @@ fertig in die App-Spec der App:
 - **Test:** `app/test/design.mjs` baut dieselbe Seite ohne Stil, als „Ruhig grau“ und „Dunkler Kopf“ (dazu Handy) und
   prüft die berechneten Farben im Browser; Screenshots unter `app/test/out/design/`.
 
+### Kacheln ohne Custom Visual und Farben (`table`, `text`, `image`, `placeholder`; `design.accent` …)
+
+Was MockupKitchen neben ChartKitchen und P&L skizziert, kommt nicht mehr als bloßer Hinweis zurück:
+
+- **`table`**: native Tabelle. App: eigene Abfrage (`tableQuery` in `app/lib/native.mjs`, `SUMMARIZECOLUMNS` über
+  `rows`, Werte als `[v1]` …), Kopf im Akzent, Formate aus dem Modell. PBIP: `tableEx` mit Anzeigenamen und Sortierung
+  nach einem Wert. Auch als Fassung im Visual-Wechsel.
+- **`text`**: Markdown light (Überschriften, Absätze, Aufzählung, fett, kursiv). PBIP: Textfeld.
+- **`image`**: Datei relativ zur Spec. App: Data-URL im Seiten-Code; PBIP: Bild in `RegisteredResources`.
+- **`placeholder`**: jede andere Art aus MockupKitchen (Gantt, Deneb, native Karte, Matrix …) mit Art, Engine und
+  Rollen; App und Bericht zeigen ein beschriftetes Feld, der Rundweg behält alles.
+- **Farben** (`design.accent`, `variancePalette`, `nativePalette`, `brand`, `colors.tileInk`) gelten auch ohne
+  Oberflächen-Stil: App-Akzent und CSS-Variablen, Abweichungsfarben für ChartKitchen und P&L, im Bericht ein Theme
+  `dwg-theme.json` auf Basis des bisherigen.
+- **Test:** `app/test/kacheln.mjs` (Browser, `app/test/kacheln-spec.json`), PBIR-Aufbau in `pbip/test/unit.mjs`,
+  Rundweg in `mockup/test/export.mjs`.
+
 ![Zonentöne: Ruhig grau](../app/docs/design-calm.png)
 ![Zonentöne: Dunkler Kopf](../app/docs/design-dark.png)
 
@@ -335,7 +352,8 @@ sich nicht ausnehmen. Eine Ausnahme ohne Treffer meldet `WAIVE_UNUSED` (Hinweis)
 an und prüft erneut, solange Patches greifen (höchstens zehn Runden), und schreibt die Spec einmal am Ende; entstehen
 dabei neue SPEC- oder FIELD-Fehler, schreibt es nichts (Exit 1). Geprüft wird ohne `--notation`:
 - *Aufbau* (`checkSpec`, Code `SPEC`): `pages` und `tiles` sind Listen, jede Seite hat einen `name`, jede Kachel eine `id` (je Seite
-  eindeutig), ein `visual` aus `chartkitchen` oder `pnl` (genau so klein geschrieben) und `bindings` als Objekt;
+  eindeutig), ein `visual` aus `chartkitchen`, `pnl`, `table`, `text`, `image` oder `placeholder` (genau so klein
+  geschrieben) und `bindings` als Objekt (Text, Bild und Platzhalter ohne);
   `filters` auf Seite und Kachel sind Listen von `{ "column": "'T'[Spalte]", "values": [mindestens ein Wert], "label"?: Text }`; dazu
   Slicer, Auflösung, Seitenkennungen und `rect` im Inhaltsbereich.
 - *Rollen und Bindungen* je Kachel mit `daxQuery` aus dem Adapter, derselbe Aufruf wie in `dwg app page`, nur ohne zu

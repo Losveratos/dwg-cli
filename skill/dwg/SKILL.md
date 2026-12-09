@@ -113,7 +113,11 @@ je Kachel (`alternatives`, Schalter oben rechts, jede Fassung fragt neu ab) und 
    keine Zeile über den Kacheln, die Filter stehen im Burger bzw. im Filter-Panel.
    Ein englisches Mockup (`meta.lang: "en"`) ergibt `lang: "en"` in der Spec. Slicer-Etikett ist der Alias des Felds
    aus der MockupKitchen, sonst der Spaltenname aus dem Modell (dann `slicers[].label` von Hand setzen).
-   Die Hinweise am Ende lesen: was dwg nicht bauen kann (native Visuals, Text, Sprungziele), steht dort. Warnungen
+   Native Tabelle, Text und Bild werden Kacheln `table`, `text`, `image`; jede andere Art (Gantt, Deneb, native Karte,
+   Matrix …) ein `placeholder` mit Art und Rollen, damit der Rundweg nichts verliert (`dwg check`: Hinweis
+   `PLACEHOLDER`). Akzent, Abweichungs- und Datenpalette und Schrift der Kacheln kommen als `design.accent`,
+   `variancePalette`, `nativePalette`, `colors.tileInk` (references/app-spec.md, Abschnitte „Kacheln ohne Custom
+   Visual“ und Gestaltung). Die Hinweise am Ende lesen: was dwg nicht übernimmt (Bilddatei, Sprungziele), steht dort. Warnungen
    `SAVED_FILTER_*` und `BOOKMARKS_*` aus dem Mockup meldet dwg nicht doppelt, es sagt selbst, was es weglässt.
    Ein Oberflächen-Stil (MockupKitchen ab 0.15, `design.surface`) wird `design` in der Spec: Kopfband mit Kante bzw.
    Schatten, Filterbereich, Navigation, Fuß und Kacheln bekommen in App und PBIP die Töne des Stils

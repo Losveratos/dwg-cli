@@ -4,16 +4,18 @@
 // jeder Abfrage stehen; mit --app fremde Schriften in der Rayfin-App (Links zu Schrift-Diensten); mit Modell
 // skalierende Kommas im Formatstring gebundener Measures (`#,##0.0,`, die Visuals zeigen sie falsch).
 // Alle Meldungen sind Befunde wie bei dwg lint und den Notationsregeln (docs/notation.md, 3.1):
-// { level, code, page, tile, text, hint, patch, rule } mit den Codes SPEC, FIELD, VALUE_TYPE, DAX_MEASURE, TIME_FILTER, FONT
-// und FORMAT. VALUE_TYPE (mit Modell): Filter-, Slicer- und Vorgabewerte passen nicht zum Datentyp der Spalte, dieselbe
+// { level, code, page, tile, text, hint, patch, rule } mit den Codes SPEC, FIELD, VALUE_TYPE, DAX_MEASURE, TIME_FILTER, FONT,
+// FORMAT, IMAGE und PLACEHOLDER. VALUE_TYPE (mit Modell): Filter-, Slicer- und Vorgabewerte passen nicht zum Datentyp der Spalte, dieselbe
 // Prüfung (checkValues) wie in dwg app page und dwg pbip pages. DAX_MEASURE (Hinweis): freier DAX-Ausdruck als Kennzahl,
-// die App rechnet ihn, dwg pbip pages lehnt ihn ab.
+// die App rechnet ihn, dwg pbip pages lehnt ihn ab. IMAGE: Bilddatei einer Kachel image fehlt (Fehler), ist groß oder
+// fehlt als src (Warnung). PLACEHOLDER (Hinweis): Kachel placeholder, eine Art aus MockupKitchen, die dwg nicht baut.
 // Die Regeln selbst (--notation, --fix, waive) führt rules/lib/engine.mjs.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { readModel, resolveField, parseRef } from "../../pbip/lib/tmdl.mjs";
-import { specProblems, filterProblems, fieldProblems, checkValues, isDaxMeasure } from "./app.mjs";
+import { specProblems, filterProblems, fieldProblems, checkValues, isDaxMeasure, rolesOf, readImage, staticFieldProblems, IMAGE_WARN_BYTES } from "./app.mjs";
+import { isStaticVisual, tableQuery } from "./native.mjs";
 import { foreignFonts } from "./fonts.mjs";
 import { scalingCommaWarning } from "../../templates/lib/formats.mjs";
 
@@ -115,7 +117,8 @@ function locate(spec, text) {
 }
 
 /** @returns {Promise<{ pages: number, tiles: number, findings: object[] }>} schreibt nichts */
-export async function checkSpecFile(spec, { modelDir, model: given } = {}) {
+/** specDir: Ordner der Spec (Bilder der Kacheln image liegen relativ dazu); ohne Angabe prüft check die Bilddateien nicht */
+export async function checkSpecFile(spec, { modelDir, model: given, specDir = null } = {}) {
     if (!fs.existsSync(path.join(DIST, "dwg-visuals.js"))) { throw new Error("visuals/dist fehlt: erst `node dwg.mjs visuals build`."); }
     const { daxQuery, ROLES } = await import(pathToFileURL(path.join(DIST, "dwg-visuals.js")).href);
     const model = given ?? (modelDir ? readModel(modelDir) : null);
@@ -133,15 +136,32 @@ export async function checkSpecFile(spec, { modelDir, model: given } = {}) {
         }
         for (const tile of Array.isArray(page.tiles) ? page.tiles : []) {
             tiles++;
+            // Kacheln ohne Abfrage: Bilddatei da (mit specDir), Felder im Modell; ein Platzhalter ist ein Hinweis
+            if (tile && isStaticVisual(tile.visual)) {
+                const tat = `${at}, Kachel ${tile.id}`;
+                if (tile.visual === "image" && typeof tile.src === "string" && tile.src && specDir) {
+                    try {
+                        const img = readImage(tile.src, specDir);
+                        if (img.data.length > IMAGE_WARN_BYTES) { findings.push(finding("warn", "IMAGE", pname, tileId(tile), `${tat}: Bild ${tile.src} hat ${Math.round(img.data.length / 1024)} KB; die App lädt es mit dem Seiten-Code.`, "Bild kleiner speichern (Logo: PNG oder SVG unter 100 KB).")); }
+                    } catch (e) { findings.push(finding("error", "IMAGE", pname, tileId(tile), `${tat}: ${e.message}`)); }
+                } else if (tile.visual === "image" && !tile.src) {
+                    findings.push(finding("warn", "IMAGE", pname, tileId(tile), `${tat}: Bild ohne src, App und Bericht zeigen einen beschrifteten Platzhalter.`, "src setzen, Datei relativ zur Spec, z. B. \"assets/logo.png\"."));
+                }
+                if (tile.visual === "placeholder") {
+                    findings.push(finding("info", "PLACEHOLDER", pname, tileId(tile), `${tat}: Platzhalter für „${tile.kind}“${tile.engine ? ` (${tile.engine})` : ""} aus MockupKitchen; App und Bericht zeigen ein beschriftetes Feld.`,
+                        "Bleibt für den nächsten Rundweg erhalten. Für eine echte Kachel die Art in MockupKitchen auf ChartKitchen, P&L, Tabelle, Text oder Bild ändern."));
+                }
+                if (model) { findings.push(...staticFieldProblems(tile, model).map(p => finding("error", p.code, pname, tileId(tile), `${at}, ${p.text}`))); }
+                continue;
+            }
             // Strukturfehler stehen schon in findings; hier nur Kacheln prüfen, die daxQuery nicht an einem TypeError scheitern lassen
-            const roles = ROLES[tile?.visual];
+            const roles = rolesOf(ROLES, tile?.visual);
             if (!tile || !roles || !tile.bindings || typeof tile.bindings !== "object" || Array.isArray(tile.bindings)) { continue; }
             const tat = `${at}, Kachel ${tile.id}`;
             if (!pageFiltersOk || filterProblems(tile.filters, tat).length) { continue; }
             try {
-                daxQuery(tile.visual, tile.bindings, {
-                    filters: [...(page.filters ?? []), ...(tile.filters ?? [])], sortBy: tile.sortBy, showItemsWithNoData: tile.showItemsWithNoData,
-                });
+                const opts = { filters: [...(page.filters ?? []), ...(tile.filters ?? [])], sortBy: tile.sortBy, showItemsWithNoData: tile.showItemsWithNoData };
+                if (tile.visual === "table") { tableQuery(tile.bindings, opts); } else { daxQuery(tile.visual, tile.bindings, opts); }
             } catch (e) { findings.push(finding("error", "SPEC", pname, tileId(tile), `${tat}: ${e.message}`)); continue; }
             for (const [role, refs] of Object.entries(tile.bindings)) {
                 if (roles.kind?.[role] !== "Measure") { continue; }
@@ -156,11 +176,12 @@ export async function checkSpecFile(spec, { modelDir, model: given } = {}) {
             }
             // Visual-Wechsel (nur App): weitere Fassungen wie in dwg app page prüfen
             for (const a of Array.isArray(tile.alternatives) ? tile.alternatives : []) {
-                const aroles = ROLES[a?.visual];
+                const aroles = rolesOf(ROLES, a?.visual);
                 if (!aroles || !a.bindings || typeof a.bindings !== "object" || Array.isArray(a.bindings) || filterProblems(a.filters, tat).length) { continue; }
                 const alt = { ...a, id: `${tile.id} · ${a.label}` };
                 try {
-                    daxQuery(a.visual, a.bindings, { filters: [...(page.filters ?? []), ...(a.filters ?? [])], sortBy: a.sortBy, showItemsWithNoData: a.showItemsWithNoData });
+                    const opts = { filters: [...(page.filters ?? []), ...(a.filters ?? [])], sortBy: a.sortBy, showItemsWithNoData: a.showItemsWithNoData };
+                    if (a.visual === "table") { tableQuery(a.bindings, opts); } else { daxQuery(a.visual, a.bindings, opts); }
                 } catch (e) { findings.push(finding("error", "SPEC", pname, tileId(tile), `${at}, Kachel ${alt.id}: ${e.message}`)); continue; }
                 if (model) { findings.push(...fieldProblems(alt, model, aroles).map(p => finding("error", p.code, pname, tileId(tile), `${at}, ${p.text}`))); }
             }

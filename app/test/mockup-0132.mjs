@@ -92,7 +92,9 @@ async function open(site, viewport, hash = "") {
     page.settle = async () => {
         await page.waitForTimeout(250);
         await page.waitForFunction(() => [...document.querySelectorAll("[data-dwg-tile]")].length > 0
-            && [...document.querySelectorAll("[data-dwg-tile]")].every(t => t.querySelector("svg") || t.querySelector(".pnl-root") || t.querySelector("[role=alert]") || t.querySelector("[data-dwg-empty]")), null, { timeout: 45000 });
+            && [...document.querySelectorAll("[data-dwg-tile]")].every(t => t.querySelector("svg") || t.querySelector(".pnl-root") || t.querySelector("[role=alert]") || t.querySelector("[data-dwg-empty]")
+                // Kacheln ohne Custom Visual: Text, Bild und Platzhalter sofort, Tabelle mit Zeilen
+                || (t.matches("[data-dwg-native]") && (t.dataset.dwgNative !== "table" || t.querySelector("[data-dwg-table]")))), null, { timeout: 45000 });
         await page.waitForTimeout(500);
     };
     page.errors = errors;
@@ -178,7 +180,7 @@ try {
         const { spec, dir } = await build(name, path.join(FIX, "frei.json"));
         sites.set(name, dir);
         const freeTiles = spec.pages.flatMap(p => p.tiles.filter(t => t.pixelFree).map(t => `${p.name}/${t.id}`));
-        const mFree = mockup.pages.flatMap(p => p.visuals.filter(v => v.pixelFree || p.pixelFree).filter(v => v.kind !== "text").map(v => `${p.name}/${v.stableId || v.id.replace(/^mk_/, "")}`));
+        const mFree = mockup.pages.flatMap(p => p.visuals.filter(v => v.pixelFree || p.pixelFree).map(v => `${p.name}/${v.stableId || v.id.replace(/^mk_/, "")}`));
         check(`${name}: pixelFree je Seite und Kachel übernommen`, spec.pages.find(p => p.name === "Monat").pixelFree === true && freeTiles.join() === mFree.join(), freeTiles.join(", "));
         const page = await open(name, { width: 1920, height: 1080 });
         await page.screenshot({ path: path.join(OUT, `${name}-guv-1920.png`) });

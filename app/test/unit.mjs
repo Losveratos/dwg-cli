@@ -835,7 +835,7 @@ await test("Handy und Shell-Felder: Spec-Prüfung meldet Fehler verständlich", 
     bad.pages[0].tiles[0].alternatives = [{ label: "Y", visual: "deneb", bindings: {} }, { visual: "pnl" }];
     const msg = (() => { try { checkSpec(bad); return ""; } catch (e) { return e.message; } })();
     for (const rx of [/navigation „burger“ gibt es nicht/, /crossFilter muss true oder false/, /„X“: filters fehlt oder ist leer/, /Gespeicherter Filter 2: braucht name/,
-        /Handy-Seiten sind 1080 px breit/, /tab muss true oder false/, /Fassung „Y“: visual „deneb“ gibt es nicht/, /Fassung 3: braucht label/]) {
+        /Handy-Seiten sind 1080 px breit/, /tab muss true oder false/, /Fassung „Y“: visual „deneb“ geht hier nicht \(chartkitchen, pnl, table\)/, /Fassung 3: braucht label/]) {
         assert.match(msg, rx);
     }
 });

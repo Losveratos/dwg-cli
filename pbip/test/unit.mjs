@@ -10,7 +10,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { addPages, pageLabel } from "../lib/report.mjs";
 import { queryState, TILE_FRAME, filterLit } from "../lib/pbir.mjs";
-import { surfacePreset, resolveDesign } from "../../app/lib/design.mjs";
+import { surfacePreset, resolveDesign, resolveColors } from "../../app/lib/design.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "../..");
@@ -356,6 +356,57 @@ test("Zonentöne (design): Bänder hinter den Kacheln, Kante bzw. Schatten, Farb
         const r = spawnSync(process.execPath, [path.join(HERE, "validate.mjs"), rd], { encoding: "utf8" });
         assert.equal(r.status, 0, r.stdout + r.stderr);
     }
+});
+
+test("Kacheln ohne Custom Visual: tableEx mit Sortierung, Textfeld, Bild als Ressource, Platzhalter, Theme aus design, Schema", () => {
+    const KACHELN = JSON.parse(fs.readFileSync(path.join(ROOT, "app", "test", "kacheln-spec.json"), "utf8"));
+    const rd = reportCopy();
+    const r = addPages(rd, KACHELN, { specDir: path.join(ROOT, "app", "test") });
+    const lit = v => v?.expr?.Literal?.Value;
+    const vs = pageVisuals(rd, r.created[0].id);
+    const at = (x, y) => vs.find(v => v.position.x === x && v.position.y === y);
+    // Tabelle: Werte in der Reihenfolge der Spec, Anzeigenamen, Sortierung nach Ist absteigend
+    const tab = at(327, 579).visual;
+    assert.equal(tab.visualType, "tableEx");
+    assert.deepEqual(tab.query.queryState.Values.projections.map(p => [p.queryRef, p.displayName ?? null]), [["Sales Demo.Country", null], ["Sales Demo.AC", "Ist"], ["Sales Demo.PY", "Vorjahr"]]);
+    assert.deepEqual(tab.query.sortDefinition.sort.map(s => [s.field.Measure?.Property, s.direction]), [["AC", "Descending"]]);
+    // Text: Markdown light als Absätze mit fett und kursiv, Schrift der Kacheln
+    const text = at(327, 123).visual;
+    const paras = text.objects.general[0].properties.paragraphs;
+    assert.equal(text.visualType, "textbox");
+    assert.deepEqual(paras[0].textRuns.map(x => [x.value, x.textStyle.fontWeight ?? null]), [["Umsatz 2026", "bold"]]);
+    assert.ok(paras[1].textRuns.some(x => x.value === "über Plan" && x.textStyle.fontWeight === "bold"));
+    assert.ok(paras[1].textRuns.some(x => x.value === "zwei" && x.textStyle.fontStyle === "italic"));
+    assert.ok(paras.flatMap(p => p.textRuns).every(x => x.textStyle.color === "#243447"));
+    // Bild: Ressource im Bericht, eingetragen in RegisteredResources
+    const img = at(1119, 123).visual;
+    const item = img.objects.general[0].properties.imageUrl.expr.ResourcePackageItem;
+    assert.equal(img.visualType, "image");
+    assert.equal(lit(img.objects.imageScaling[0].properties.imageScalingType), "'Fit'");
+    assert.ok(fs.existsSync(path.join(rd, "StaticResources", "RegisteredResources", item.ItemName)), item.ItemName);
+    const rj = readJson(path.join(rd, "definition", "report.json"));
+    const reg = rj.resourcePackages.find(p => p.type === "RegisteredResources").items;
+    assert.ok(reg.some(i => i.name === item.ItemName && i.type === "Image"));
+    // Platzhalter: Textfeld mit Art, Titel und Feldern
+    const ph = JSON.stringify(at(1119, 579).visual.objects.general[0].properties.paragraphs);
+    assert.ok(/Gantt · Custom Visual/.test(ph) && /Projektplan/.test(ph) && /'Sales Demo'\[Country\]/.test(ph), ph);
+    // Theme: dwg-theme.json auf dem bisherigen Theme, Datenfarben, gut und schlecht der Palette, Akzent
+    assert.equal(rj.themeCollection.customTheme.name, "dwg-theme.json");
+    const theme = readJson(path.join(rd, "StaticResources", "RegisteredResources", "dwg-theme.json"));
+    const colors = resolveColors(KACHELN.design);
+    assert.deepEqual([theme.dataColors.slice(0, 2), theme.good, theme.bad, theme.tableAccent], [colors.dataColors.slice(0, 2), colors.variance.good, colors.variance.bad, colors.accent.base]);
+    assert.match(theme.name, / · dwg$/);
+    // ChartKitchen auf der zweiten Seite: Abweichungsfarben der Palette als Hex (pbip pages formt sie um)
+    const ck = pageVisuals(rd, r.created[1].id).find(v => v.visual.visualType.startsWith("chartKitchen")).visual;
+    assert.deepEqual([ck.objects.colors[0].properties.goodColor, ck.objects.colors[0].properties.badColor].map(c => c.solid.color.expr.Literal.Value), ["'#3A9A5B'", "'#C8412F'"]);
+    const v = spawnSync(process.execPath, [path.join(HERE, "validate.mjs"), rd], { encoding: "utf8" });
+    assert.equal(v.status, 0, v.stdout + v.stderr);
+    // ohne Farben in der Spec: wieder das bisherige Theme, dwg-theme.json fort
+    const plain = { ...KACHELN, design: undefined };
+    addPages(rd, plain, { specDir: path.join(ROOT, "app", "test") });
+    const rj2 = readJson(path.join(rd, "definition", "report.json"));
+    assert.notEqual(rj2.themeCollection.customTheme.name, "dwg-theme.json");
+    assert.ok(!rj2.resourcePackages.find(p => p.type === "RegisteredResources").items.some(i => i.name === "dwg-theme.json"));
 });
 
 console.log(`pbip unit: ${n} Tests grün`);

@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { exportMockup, stateOf, specOf, nodeIds, mockupKindOf, outputKind, workFileName, SPEC_VERSION, MK_VERSION } from "../lib/export.mjs";
 import { importMockup, buildSpec, runSkill, prepareBase, mergeBase, readMockupInput, readZip } from "../lib/import.mjs";
 import { checkSpec } from "../../app/lib/app.mjs";
-import { surfacePreset } from "../../app/lib/design.mjs";
+import { surfacePreset, hasSurface } from "../../app/lib/design.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "../..");
@@ -32,7 +32,7 @@ if (!["python", "python3", "py"].some(c => spawnSync(c, ["--version"], { encodin
 
 // ---------------------------------------------------------------- Test-Specs
 const SPECS = [...fs.readdirSync(path.join(ROOT, "specs")).filter(f => f.endsWith(".json")).map(f => path.join(ROOT, "specs", f)),
-    path.join(ROOT, "app", "test", "rahmen-spec.json")];
+    path.join(ROOT, "app", "test", "rahmen-spec.json"), path.join(ROOT, "app", "test", "kacheln-spec.json")];
 // App-Specs aus echten MockupKitchen-Exporten (Handy, Tab-Leiste, Burger, Ansichten, Visual-Wechsel, pixelFree, Englisch)
 const GOLDEN = [...fs.readdirSync(path.join(HERE, "contract")).filter(f => f.endsWith(".mockup-spec.json")).map(f => path.join(HERE, "contract", f)),
     ...fs.readdirSync(path.join(HERE, "mk0132")).filter(f => /\.(json|zip)$/.test(f)).map(f => path.join(HERE, "mk0132", f))];
@@ -93,7 +93,7 @@ test("ohne --base: Seiten, Kacheln, Visual, Lage und Bindungen bleiben, bis auf 
                 if (lost.has(role) || role === "forecast" && t.visual === "chartkitchen" && b.bindings.forecast === undefined) { continue; }
                 assert.deepEqual(list(b.bindings[role]), list(refs), `${where}: Rolle ${role}`);
             }
-            for (const role of Object.keys(b.bindings)) { assert.ok(role in (t.bindings ?? {}), `${where}: neue Rolle ${role}`); }
+            for (const role of Object.keys(b.bindings ?? {})) { assert.ok(role in (t.bindings ?? {}), `${where}: neue Rolle ${role}`); }
             assert.equal((b.alternatives ?? []).length, (t.alternatives ?? []).length, `${where}: Fassungen`);
         }
         assert.equal(r.spec.slicers?.length ?? 0, app.slicers?.length ?? 0, `${label(f)}: Slicer`);
@@ -238,7 +238,7 @@ test("Nicht-Abbildbares als Hinweis: crossFilter, Seitengrößen, Feld ohne Tabe
 });
 
 test("Oberflächen-Stil: Zonenfarben in der Export-Spec, design kommt auch ohne --base genau zurück", () => {
-    const styled = RUNS.filter(r => r.app.design);
+    const styled = RUNS.filter(r => hasSurface(r.app.design));
     assert.ok(styled.length >= 5, `gestaltete Specs: ${styled.length}`);   // calm, dark, teil und die Goldens von MockupKitchen 0.15
     for (const { f, app, plain } of styled) {
         const { state } = stateOf(app);
@@ -280,11 +280,57 @@ test("Oberflächen-Stil mit --base: in MockupKitchen geändert → übernommen, 
     app.design = surfacePreset("calm"); delete app.pages[0].background;
     const r2 = roundTrip(app, { base: true, mutate: m => { m.design.colors.footerBackground = "#FFFFFF"; m.design.surface = "custom"; } });
     assert.deepStrictEqual(r2.spec.design, { ...surfacePreset("calm"), surface: "custom", colors: { ...surfacePreset("calm").colors, footerBackground: "#FFFFFF" } });
-    // Akzent geändert: Hinweis, design bleibt
-    const r3 = roundTrip(app, { base: true, mutate: m => { m.design.accent = "#123456"; } });
-    assert.deepStrictEqual(r3.spec.design, app.design);
-    assert.ok(r3.hints.some(h => /Akzent, Palette oder Schriftfarbe/.test(h)), r3.hints.join(" | "));
+    // Akzent, Paletten und Schrift der Kacheln geändert: übernommen (design.accent, variancePalette, nativePalette, colors.tileInk)
+    const r3 = roundTrip(app, { base: true, mutate: m => { m.design.accent = "#123456"; m.design.variancePalette = "ibcs"; m.design.nativePalette = "kitchen"; m.design.colors.ink = "#222222"; } });
+    assert.deepStrictEqual(r3.spec.design, { ...app.design, accent: "#123456", variancePalette: "ibcs", nativePalette: "kitchen", colors: { ...app.design.colors, tileInk: "#222222" } });
+    assert.ok(!r3.hints.some(h => /nicht übernommen/.test(h)), r3.hints.join(" | "));
+    // zurück nach MockupKitchen und wieder her: dieselben Farben
+    const r4 = roundTrip(r3.spec, { base: true });
+    assert.deepStrictEqual(r4.spec.design, r3.spec.design);
     checkSpec(r.spec); checkSpec(r2.spec);
+});
+
+// ---------------------------------------------------------------- Kacheln ohne Custom Visual (Text, Bild, Tabelle, Platzhalter)
+test("Text, Bild, Tabelle, Platzhalter und Farben: Rundweg ohne --base ohne Verlust (außer der Bilddatei)", () => {
+    const app = readJson(path.join(ROOT, "app", "test", "kacheln-spec.json"));
+    const { mockup, spec, hints } = roundTrip(app);
+    const vis = Object.fromEntries(mockup.pages.flatMap(p => p.visuals.map(v => [v.stableId, v])));
+    assert.deepEqual([vis.notiz.kind, vis.notiz.engine, vis.notiz.content], ["text", "native", app.pages[0].tiles[0].text]);
+    assert.deepEqual([vis.logo.kind, vis.logo.content], ["image", "Logo der Demo"]);
+    assert.deepEqual([vis.tabelle.kind, vis.tabelle.engine, vis.tabelle.native.type, Object.keys(vis.tabelle.roles)], ["table", "native", "tableEx", ["rows", "ac", "ref"]]);
+    assert.deepEqual([vis.plan.kind, vis.plan.engine, vis.plan.customVisual.name, Object.keys(vis.plan.roles)], ["gantt", "custom", "dataKitchenGantt", ["category", "start"]]);
+    assert.deepEqual([mockup.design.accent, mockup.design.variancePalette, mockup.design.nativePalette, mockup.design.colors.ink], ["#2F6F85", "ibcs", "kitchen", "#243447"]);
+    const back = Object.fromEntries(spec.pages.flatMap(p => p.tiles.map(t => [t.id, t])));
+    const orig = Object.fromEntries(app.pages.flatMap(p => p.tiles.map(t => [t.id, t])));
+    assert.deepEqual(back.notiz, orig.notiz);
+    assert.deepEqual(back.plan, orig.plan);
+    const { src, fit, ...img } = orig.logo;
+    assert.deepEqual(back.logo, img);
+    // Tabelle: Felder und Titel; Anzeigenamen und Sortierung kommen nur mit --base
+    assert.deepEqual([back.tabelle.visual, back.tabelle.title, back.tabelle.bindings], ["table", orig.tabelle.title, orig.tabelle.bindings]);
+    assert.deepEqual(back.land.alternatives.map(a => [a.label, a.visual, a.bindings]), orig.land.alternatives.map(a => [a.label, a.visual, a.bindings]));
+    assert.deepEqual(spec.design, app.design);
+    assert.ok(hints.some(h => /Bild, MockupKitchen kennt nur die Beschreibung/.test(h)), hints.join(" | "));
+    checkSpec(spec);
+});
+
+test("Text und Platzhalter mit --base: geänderter Inhalt aus MockupKitchen, Bilddatei bleibt, neue Art wird Kachel", () => {
+    const app = readJson(path.join(ROOT, "app", "test", "kacheln-spec.json"));
+    const NEU = ["## Neu", "Text aus MockupKitchen"].join("\n");
+    const r = roundTrip(app, { base: true, mutate: m => {
+        const v = Object.fromEntries(m.pages.flatMap(p => p.visuals.map(x => [x.stableId, x])));
+        v.notiz.content = NEU;
+        v.logo.content = "Neues Logo";
+        v.plan.content = "Notiz geändert";
+        // Platzhalter → native Tabelle: die Kachel wird gebaut
+        Object.assign(v.plan, { kind: "table", engine: "native", roles: { rows: [{ table: "Sales Demo", name: "Country", kind: "column", ref: "Sales Demo.Country" }], ac: [{ table: "Sales Demo", name: "AC", kind: "measure", ref: "Sales Demo.AC" }] } });
+    } });
+    const t = Object.fromEntries(r.spec.pages.flatMap(p => p.tiles.map(x => [x.id, x])));
+    assert.equal(t.notiz.text, NEU);
+    assert.deepEqual([t.logo.alt, t.logo.src, t.logo.fit], ["Neues Logo", "kacheln/logo.png", "contain"]);
+    assert.deepEqual([t.plan.visual, t.plan.bindings], ["table", { rows: ["'Sales Demo'[Country]"], values: ["'Sales Demo'[AC]"] }]);
+    assert.deepEqual(t.tabelle, app.pages[0].tiles[2], "unveränderte Tabelle mit Anzeigenamen und Sortierung aus --base");
+    checkSpec(r.spec);
 });
 
 fs.rmSync(TMP, { recursive: true, force: true });

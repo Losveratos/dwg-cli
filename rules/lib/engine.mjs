@@ -25,7 +25,7 @@ export const RULES_DIR = path.join(HERE, "rules");
 export const LEVELS = ["error", "warn", "info"];
 export const SCOPES = ["spec", "report", "app"];
 /** Codes, die nicht aus Regelmodulen kommen: check selbst, applyNotation, Ausnahmen */
-export const ENGINE_CODES = ["SPEC", "FIELD", "VALUE_TYPE", "DAX_MEASURE", "TIME_FILTER", "FONT", "FORMAT", "NOTATION", "WAIVE_UNUSED"];
+export const ENGINE_CODES = ["SPEC", "FIELD", "VALUE_TYPE", "DAX_MEASURE", "TIME_FILTER", "FONT", "FORMAT", "IMAGE", "PLACEHOLDER", "NOTATION", "WAIVE_UNUSED"];
 const CODE_RX = /^[A-Z][A-Z0-9_]*$/;
 /** Meldungen, die sich nicht ausnehmen lassen: eine kaputte Spec bleibt kaputt, eine Ausnahme nimmt sich nicht selbst aus */
 const NOT_WAIVABLE = new Set(["SPEC", "FIELD", "WAIVE_UNUSED"]);
@@ -208,6 +208,7 @@ export function readInputs({ specFile = null, modelDir = null, reportDir = null,
     const dir = (p, what) => { if (p && !fs.existsSync(p)) { throw new InputError(`${what} ${p} nicht gefunden.`); } return p; };
     return {
         spec: specFile ? wrap(() => readSpec(specFile)) : null,
+        specDir: specFile ? path.dirname(path.resolve(specFile)) : null,
         model: modelDir ? wrap(() => readModel(modelDir)) : null,
         reportDir: dir(reportDir, "Bericht"),
         appDir: dir(appDir, "App"),
@@ -248,10 +249,10 @@ const DEFAULT_SCANNERS = {
  *   eine Spec ohne Notation, die Regeln für die Spec liefen nicht (dwg check --strict endet dann mit Exit 1)
  */
 export async function runCheck({ spec = null, model = null, reportDir = null, appDir = null, notation = false, data = null, only = null,
-    rulesDir = RULES_DIR, scanners = DEFAULT_SCANNERS } = {}) {
-    const base = spec ? await checkSpecFile(spec, { model }) : { pages: null, tiles: null, findings: [] };
+    rulesDir = RULES_DIR, scanners = DEFAULT_SCANNERS, specDir = null } = {}) {
+    const base = spec ? await checkSpecFile(spec, { model, specDir }) : { pages: null, tiles: null, findings: [] };
     let findings = [...base.findings];
-    const evaluated = new Set(spec ? ["SPEC", "FIELD", "VALUE_TYPE", "DAX_MEASURE", "TIME_FILTER", "FORMAT"] : []);
+    const evaluated = new Set(spec ? ["SPEC", "FIELD", "VALUE_TYPE", "DAX_MEASURE", "TIME_FILTER", "FORMAT", "IMAGE", "PLACEHOLDER"] : []);
     if (appDir && isRayfinApp(appDir)) {
         try { findings.push(...fontFindings(appDir)); } catch (e) { throw new InputError(e.message); }
         evaluated.add("FONT");

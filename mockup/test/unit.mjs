@@ -216,10 +216,13 @@ if (!python) {
         assert.deepEqual(tile("Umsatz und Absatz", "kpiU").rect, [327, 123, 510, 210]);
     });
 
-    test("import: Nicht Abbildbares als Hinweis (natives Visual, Text, KPI-Karte, Mockup-Warnung)", () => {
-        assert.equal(page("GuV").tiles.length, 1);
-        assert.ok(hints.some(h => /EBIT: natives Power-BI-Visual \(card\) gibt es in dwg nicht/.test(h)), hints.join("\n"));
-        assert.ok(hints.some(h => /Kernaussage: Text-Kachel .*Kosten über Plan/.test(h)));
+    test("import: natives Visual als Platzhalter, Text als Text-Kachel, KPI-Karte, Mockup-Warnung", () => {
+        assert.equal(page("GuV").tiles.length, 3);
+        const ebit = tile("GuV", "ebit"), msg = tile("GuV", "msg");
+        assert.deepEqual({ ...ebit, rect: null, roles: null }, { id: "ebit", rect: null, visual: "placeholder", title: "EBIT", kind: "card", engine: "native", roles: null });
+        assert.match(ebit.roles.indicator[0], /^'[^']+'\[[^\]]+\]$/);
+        assert.ok(hints.some(h => /EBIT: card \(native\) baut dwg nicht, als Platzhalter/.test(h)), hints.join("\n"));
+        assert.deepEqual({ visual: msg.visual, title: msg.title, text: msg.text }, { visual: "text", title: "Kernaussage", text: "Kosten über Plan, Umsatz knapp darunter." });
         assert.ok(!hints.some(h => /ibcsKpiCard/.test(h)), "KPI kommt vom Konverter als ChartKitchen-Karte");
         assert.ok(hints.some(h => /Mockup „GuV“/.test(h)), "Warnung aus dem Mockup-Export");
         assert.ok(!hints.some(h => /fehlt im Modell|kein Measure/.test(h)), "alle Felder im Modell");
@@ -370,12 +373,12 @@ if (!python) {
             }
         }
         assert.ok(![...en.hints, ...hints, ...handy.hints].some(h => /Abweichungsfarben/.test(h)), "Vorgabefarben: kein Hinweis");
-        // andere Palette (MockupKitchen „ibcs“): weggelassen, ein Hinweis für das ganze Mockup
+        // andere Palette (MockupKitchen „ibcs“): steht als design.variancePalette in der Spec (App: Füllform je Kachel beim
+        // Zeichnen, PBIP: Hex in objects), nicht in den objects der Kacheln; kein Hinweis
         const other = variant(m => { m.design.variancePalette = "ibcs"; m.design.varianceColors = { good: "#3A9A5B", bad: "#C8412F" }; });
         assert.ok(ckTiles(other.spec).every(t => t.objects.colors === undefined));
-        const colorHints = other.hints.filter(h => /Abweichungsfarben/.test(h));
-        assert.equal(colorHints.length, 1, other.hints.join("\n"));
-        assert.match(colorHints[0], /gut #3A9A5B, schlecht #C8412F\) nicht übernommen.*Vorgabe des Visuals \(#1E8F9E, #D64541\)/);
+        assert.equal(other.spec.design?.variancePalette, "ibcs");
+        assert.ok(!other.hints.some(h => /Abweichungsfarben/.test(h)), other.hints.join("\n"));
     });
 
     test("import: Slicer-Etikett aus dem Feld-Alias (fields[].alias), sonst Spaltenname mit Hinweis bei englischem Mockup", () => {
@@ -607,13 +610,13 @@ if (!python) {
         assert.equal(hc.chipRow, false);
         assert.equal(hc.savedFilters.length, 2);
         assert.equal(cimp["app-quer-burger"].spec.chipRow, undefined);
-        // Ansichten und Visual-Wechsel (Tabelle nativ entfällt mit Hinweis, Balken bleibt als Fassung)
+        // Ansichten und Visual-Wechsel (Tabelle nativ ist jetzt eine Fassung visual "table", Balken bleibt)
         const q = cimp["pbi-quer-ansichten-wechsel"].spec;
         assert.ok(q.pages.filter(p => p.viewGroup).length >= 2);
         const sw = q.pages[0].tiles.find(t => t.alternatives);
         assert.equal(sw.switchLabel, "Säulen");
-        assert.deepEqual(sw.alternatives.map(a => a.label), ["Balken"]);
-        assert.ok(cimp["pbi-quer-ansichten-wechsel"].hints.some(h => /Fassung „Tabelle“: Typ table gibt es in dwg nicht/.test(h)));
+        assert.deepEqual(sw.alternatives.map(a => [a.label, a.visual]), [["Tabelle", "table"], ["Balken", "chartkitchen"]]);
+        assert.ok(sw.alternatives[0].bindings.rows.length && sw.alternatives[0].bindings.values.length, JSON.stringify(sw.alternatives[0]));
         // frei
         const fm = con("pbi-raster-frei-en"), fs4 = cimp["pbi-raster-frei-en"].spec;
         for (const mp of fm.pages.filter(p => p.pixelFree)) { assert.equal(fs4.pages.find(p => p.name === mp.name).pixelFree, true); }

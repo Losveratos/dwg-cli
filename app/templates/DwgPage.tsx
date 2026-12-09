@@ -10,6 +10,8 @@
 // Visuals `locale` (Standard aus lang). Kacheln mit Skalengruppe (Notation, Feld `scale`) bekommen einen gemeinsamen
 // Maßstab je Einheit (dwg-scale.ts, docs/notation.md 4.4). Liefert eine Abfrage null Zeilen, zeichnet die Kachel das
 // Visual nicht (dessen Startseite richtet sich an Berichtsautoren), sondern einen Satz für Leser und „Filter zurücksetzen“.
+// Kacheln ohne Custom Visual (table, text, image, placeholder) zeichnet DwgNative; Abweichungsfarben der App-Spec
+// (specColors.variance) bekommen ChartKitchen und P&L, wenn die Kachel keine eigenen setzt.
 // Von `dwg app page` geschrieben, wird bei jedem Lauf ersetzt.
 
 import { useEffect, useMemo, useReducer, useRef, useState, type CSSProperties } from 'react';
@@ -23,6 +25,7 @@ import {
   fixedChipText,
   fixedFilterChips,
   fitToTile,
+  isNativeKind,
   pageHeight,
   pageRegion,
   persistedChoices,
@@ -36,7 +39,10 @@ import {
   variantLabels,
   visualLocale,
   withoutHeaders,
+  withVariance,
   type DwgBox,
+  type DwgColors,
+  type DwgCustomTileSpec,
   type DwgFixedChip,
   type DwgLang,
   type DwgPageSpec,
@@ -45,6 +51,7 @@ import {
   type DwgUiText,
 } from './dwg-page';
 import { ScaleCoordinator, type ScaleAxes } from './dwg-scale';
+import { DwgNative } from './DwgNative';
 import { DwgVisual } from './DwgVisual';
 
 const FONT = "'Geist', 'Segoe UI', system-ui, sans-serif";
@@ -215,7 +222,7 @@ function OptionsPanel({ tile, shown, choose, open, setOpen, c, k, t }: OptionsPa
 }
 
 interface TileProps {
-  tile: DwgTileSpec;
+  tile: DwgCustomTileSpec;
   page: DwgPageSpec;
   connection: string;
   selection: DwgSelection | null;
@@ -236,6 +243,8 @@ interface TileProps {
   phone: boolean;
   /** Leerzustand: Filter zurücksetzen (Slicer der Shell auf die Vorgabe, Querfilter weg); ohne: kein Knopf */
   onReset?: () => void;
+  /** Abweichungsfarben der App-Spec, wenn die Kachel keine eigenen setzt */
+  variance?: DwgColors['variance'];
 }
 
 /** Zustand der Skala als Text am DOM (Tests, Fehlersuche): Phase, Messungen, Runde, Befunde */
@@ -257,7 +266,7 @@ function withScale(objects: VisualObjects | undefined, patch: VisualObjects): Vi
   return out;
 }
 
-function DwgTile({ tile, page, connection, selection, extraFilters, clearToken, isDark, hideHeaders, fit, onSelect, onNeed, c, k, t, locale, scale, phone, onReset }: TileProps) {
+function DwgTile({ tile, page, connection, selection, extraFilters, clearToken, isDark, hideHeaders, fit, onSelect, onNeed, c, k, t, locale, scale, phone, onReset, variance }: TileProps) {
   const wrap = useRef<HTMLDivElement>(null);
   // Skala: Runde der Injektion, mit der das Visual gerade rendert, und die Skalen-Objekte (als Text verglichen, damit
   // ein Neuzeichnen der Seite ohne neue Werte das Visual nicht neu rendert)
@@ -339,14 +348,15 @@ function DwgTile({ tile, page, connection, selection, extraFilters, clearToken, 
   });
   const [optionsOpen, setOptionsOpen] = useState(true);
   const objects = useMemo(() => {
-    const withOptions = tile.options?.length ? applyOptions(tile.objects, tile.options, choices.applied) : tile.objects;
+    const own = withVariance(tile.visual, tile.objects, variance);
+    const withOptions = tile.options?.length ? applyOptions(own, tile.options, choices.applied) : own;
     const o0 = hideHeaders ? withoutHeaders(tile.visual, withOptions) : withOptions;
     const o = phone ? phoneFonts(tile.visual, o0) : o0;
     // Handy: P&L ohne layout.maximize, sonst schrumpft es den Text bis 9 Seitenpixel (auf dem Gerät gut 3 px) und hebt
     // den Schriftfaktor auf; die Zeilen laufen dann in der Kachel
     const fitted = fit && !(phone && tile.visual === 'pnl') ? fitToTile(tile.visual, o) : o;
     return withScale(fitted, JSON.parse(scaleKey) as VisualObjects);
-  }, [hideHeaders, fit, phone, tile.visual, tile.objects, tile.options, choices.applied, scaleKey]);
+  }, [hideHeaders, fit, phone, tile.visual, tile.objects, tile.options, choices.applied, scaleKey, variance]);
   const choose = (option: number, choice: number) =>
     setChoices((prev) => ({
       applied: prev.applied.map((x, n) => (n === option ? choice : x)),
@@ -567,6 +577,8 @@ interface PageProps {
   locale?: string;
   /** Farben und Maßstab der Bedienelemente in den Kacheln (Optionen-Panel), z. B. aus DwgShell */
   colors?: DwgTileColors;
+  /** Farben der App-Spec (Akzent, Abweichungsfarben, Schrift der Kacheln), z. B. aus DwgShell (app.colors) */
+  specColors?: DwgColors;
   uiScale?: number;
   /** Querfilter per Klick in ein Visual (Standard: an) */
   crossFilter?: boolean;
@@ -649,6 +661,7 @@ export function DwgPage({
   lang = 'de',
   locale,
   colors,
+  specColors,
   uiScale = 1,
   crossFilter = true,
   phone = false,
@@ -753,7 +766,7 @@ export function DwgPage({
       >
         {w > 0 &&
           page.tiles.map((tile) => {
-            const labels = variantLabels(tile, tile.visual === 'pnl' ? 'P&L' : 'ChartKitchen');
+            const labels = variantLabels(tile, tile.visual === 'pnl' ? 'P&L' : tile.visual === 'table' ? t.table : 'ChartKitchen');
             const index = Math.min(variants[tile.id] ?? switchIndexOf(tile), Math.max(0, labels.length - 1));
             const shown = tileVariant(tile, index);
             return (
@@ -779,9 +792,27 @@ export function DwgPage({
                   t={t}
                 />
               )}
-              <DwgTile
+              {isNativeKind(shown.visual) ? (
+              <DwgNative
                 key={`${tile.id}:${index}`}
                 tile={shown}
+                page={page}
+                connection={connection}
+                selection={selection}
+                extraFilters={filters}
+                hideHeaders={hideVisualHeaders}
+                c={c}
+                k={uiScale}
+                t={t}
+                lang={lang}
+                locale={loc}
+                colors={specColors}
+                onReset={resetAll}
+              />
+              ) : (
+              <DwgTile
+                key={`${tile.id}:${index}`}
+                tile={shown as DwgCustomTileSpec}
                 page={page}
                 connection={connection}
                 selection={selection}
@@ -799,7 +830,9 @@ export function DwgPage({
                 scale={scale}
                 phone={phone}
                 onReset={resetAll}
+                variance={specColors?.variance}
               />
+              )}
             </section>
             );
           })}

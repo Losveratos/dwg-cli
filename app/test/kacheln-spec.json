@@ -1,0 +1,153 @@
+{
+  "name": "dwg Kacheln Test",
+  "about": "Kacheln ohne Custom Visual: Text, Bild, Tabelle und Platzhalter, dazu Akzent und Paletten aus design. Felder aus dem Modell ChartKitchen byDatenWG Demo, im Browser-Test mit synthetischen Daten (datasets/rahmen.mjs).",
+  "resolution": "fullhd",
+  "visualHeaders": false,
+  "footer": "Demodaten.",
+  "design": {
+    "accent": "#2F6F85",
+    "variancePalette": "ibcs",
+    "nativePalette": "kitchen",
+    "colors": {
+      "tileInk": "#243447"
+    }
+  },
+  "slicers": [
+    {
+      "column": "'Calender'[Year]",
+      "label": "Jahr",
+      "default": [
+        2026
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "Kacheln",
+      "group": "Native Kacheln",
+      "description": "Text, Bild, Tabelle und Platzhalter auf einer Seite.",
+      "width": 1920,
+      "height": 1080,
+      "tiles": [
+        {
+          "id": "notiz",
+          "visual": "text",
+          "rect": [
+            327,
+            123,
+            774,
+            438
+          ],
+          "title": "Notiz",
+          "text": "# Umsatz 2026\nDer Umsatz liegt **über Plan**, getragen von *zwei* Ländern.\n\n- Deutschland wächst\n- Frankreich stabil"
+        },
+        {
+          "id": "logo",
+          "visual": "image",
+          "rect": [
+            1119,
+            123,
+            774,
+            438
+          ],
+          "src": "kacheln/logo.png",
+          "alt": "Logo der Demo",
+          "fit": "contain"
+        },
+        {
+          "id": "tabelle",
+          "visual": "table",
+          "rect": [
+            327,
+            579,
+            774,
+            438
+          ],
+          "title": "Umsatz nach Land",
+          "bindings": {
+            "rows": [
+              "'Sales Demo'[Country]"
+            ],
+            "values": [
+              "'Sales Demo'[AC]",
+              "'Sales Demo'[PY]"
+            ]
+          },
+          "displayNames": {
+            "[v1]": "Ist",
+            "[v2]": "Vorjahr"
+          },
+          "sortBy": {
+            "'Sales Demo'[Country]": {
+              "measure": "'Sales Demo'[AC]",
+              "desc": true
+            }
+          }
+        },
+        {
+          "id": "plan",
+          "visual": "placeholder",
+          "rect": [
+            1119,
+            579,
+            774,
+            438
+          ],
+          "kind": "gantt",
+          "engine": "custom",
+          "title": "Projektplan",
+          "roles": {
+            "category": [
+              "'Sales Demo'[Country]"
+            ],
+            "start": [
+              "'Calender'[Date]"
+            ]
+          },
+          "text": "Gantt aus dem Mockup, in dwg nicht gebaut"
+        }
+      ]
+    },
+    {
+      "name": "Wechsel",
+      "group": "Native Kacheln",
+      "description": "ChartKitchen mit Tabelle als zweiter Fassung.",
+      "width": 1920,
+      "height": 1080,
+      "tiles": [
+        {
+          "id": "land",
+          "visual": "chartkitchen",
+          "rect": [
+            327,
+            123,
+            1566,
+            894
+          ],
+          "title": "Umsatz nach Land",
+          "bindings": {
+            "category": "'Sales Demo'[Country]",
+            "actual": "'Sales Demo'[AC]",
+            "plan": "'Sales Demo'[PL]"
+          },
+          "switchLabel": "Ansicht",
+          "alternatives": [
+            {
+              "label": "Tabelle",
+              "visual": "table",
+              "bindings": {
+                "rows": [
+                  "'Sales Demo'[Country]"
+                ],
+                "values": [
+                  "'Sales Demo'[AC]",
+                  "'Sales Demo'[PL]"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

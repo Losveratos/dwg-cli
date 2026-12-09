@@ -37,7 +37,7 @@ Navigation `specs/showcase.json` (Abschnitt „App-Rahmen“ unten).
 | --- | --- |
 | `pages[].width/height` | Seitengröße in Pixeln wie in Power BI; die App skaliert auf die Breite, unter 900 px stapelt sie |
 | `pages[].filters` | feste Seitenfilter (`TREATAS` in der App, Seitenfilter in Power BI). Die App zeigt feste Filter als nicht klickbare Chips im Seitenkopf. Für wählbare Zeiträume besser ein Slicer mit `default`; `dwg check` weist auf feste Jahres-, Monats- und Datumswerte hin. Optional `label`: Beschriftung im Chip und auf der Filterkarte in Power BI (Standard: Spaltenname, z. B. für englische Apps auf einem deutschen Modell) |
-| `tiles[].visual` | `chartkitchen` oder `pnl` |
+| `tiles[].visual` | `chartkitchen` oder `pnl`; ohne Custom Visual `table`, `text`, `image`, `placeholder` (Abschnitt „Kacheln ohne Custom Visual“) |
 | `tiles[].rect` | `[x, y, Breite, Höhe]` in Seitenpixeln |
 | `tiles[].bindings` | Rolle → Feld. Spalten immer mit Tabelle: `'Tabelle'[Spalte]`. Kennzahlen: Modell-Measure `'Tabelle'[Measure]` (Pflicht für Power BI) oder ein DAX-Ausdruck (nur App; `dwg check` meldet ihn als Hinweis `DAX_MEASURE`, `pbip pages` lehnt ab) |
 | `tiles[].filters` | feste Filter nur dieser Kachel, zusätzlich zu den Seitenfiltern (App: TREATAS in dieser Abfrage, Chip im Seitenkopf mit „nur <Kachel>“; Power BI: Visual-Filter), z. B. nur die echten GuV-Blöcke einer Kontendimension |
@@ -271,6 +271,37 @@ setzen es; in der Spec wie alle Template-Schalter explizit übernehmen:
 }
 ```
 
+## Kacheln ohne Custom Visual: `table`, `text`, `image`, `placeholder`
+
+Für alles, was MockupKitchen neben ChartKitchen und P&L skizziert. Je Art gelten `id`, `rect`, `title`, `subtitle`;
+`title` zeigt die App über der Kachel, solange die Kopfzeilen an sind (Platzhalter immer).
+
+```json
+{ "id": "tab", "visual": "table", "rect": [327, 579, 774, 438], "title": "Umsatz nach Land",
+  "bindings": { "rows": ["'Sales Demo'[Country]"], "values": ["'Sales Demo'[AC]", "'Sales Demo'[PY]"] },
+  "displayNames": { "[v1]": "Ist" }, "sortBy": { "'Sales Demo'[Country]": { "measure": "'Sales Demo'[AC]", "desc": true } } }
+{ "id": "notiz", "visual": "text", "rect": […], "text": "# Umsatz
+Liegt **über Plan**.
+
+- Deutschland wächst" }
+{ "id": "logo", "visual": "image", "rect": […], "src": "bilder/logo.png", "alt": "Logo", "fit": "contain" }
+{ "id": "plan", "visual": "placeholder", "rect": […], "kind": "gantt", "engine": "custom",
+  "roles": { "category": ["'Sales Demo'[Country]"] }, "text": "Notiz aus dem Mockup" }
+```
+
+| Art | App | Power BI |
+| --- | --- | --- |
+| `table` | Tabelle mit eigener Abfrage (`SUMMARIZECOLUMNS` über `rows`, je Wert `[v1]`, `[v2]` …), Kopf im Akzent, Zahlen nach dem Formatstring des Measures bzw. `formats` (`{ "[v1]": "0.0 %" }`); Filter wie jede Kachel, sie filtert selbst nicht | `tableEx` mit `Values`-Projektionen, `displayNames`, Sortierung nach einem Wert als `sortDefinition` (Sortierspalten nur mit Hinweis), Kopf in Akzent und Schrift der Kacheln |
+| `text` | Markdown light: `#`, `##`, `###`, Absätze (Leerzeile), Aufzählung `-`, `**fett**`, `*kursiv*`; kein HTML, keine Links | Textfeld mit denselben Absätzen. `field` (an den Text gebundenes Feld aus MockupKitchen) bleibt in der Spec, gezeigt wird es nicht |
+| `image` | `src` relativ zur Spec (png, jpg, gif, svg, webp; auch Data-URL), `app page` bettet es als Data-URL ein (Hinweis ab 512 KB); `fit` `contain` (Standard) oder `cover`; `alt` ist der Alternativtext | Bild in `StaticResources/RegisteredResources` (Name mit Prüfsumme), Visual `image` mit Fit bzw. Fill, `alt` als Alternativtext |
+| `placeholder` | gestricheltes Feld mit Art, Feldern der Rollen und Notiz | Textfeld mit denselben Angaben |
+
+`table` geht auch als Fassung im Visual-Wechsel (`alternatives`), `text`, `image` und `placeholder` nicht. Rollen der
+Tabelle: `rows` höchstens 8 Spalten, `values` höchstens 12 Measures. Ein `placeholder` steht für eine Art, die dwg nicht
+baut (Gantt, Deneb, native Karten, Matrix, Tacho …): `dwg check` meldet ihn als Hinweis `PLACEHOLDER`, der Rundweg über
+MockupKitchen behält Art, Engine und Rollen. Wird die Art in MockupKitchen zu ChartKitchen, P&L, Tabelle, Text oder
+Bild, entsteht beim nächsten Import die echte Kachel. `dwg check --model` prüft auch die Felder von Text und Platzhalter.
+
 ## Gestaltung: `design` (Oberflächen-Stil wie MockupKitchen ab 0.15)
 
 Optional. Ohne `design` gelten die festen Farben der Shell wie bisher. Mit `design` bekommen App und Bericht die
@@ -298,6 +329,23 @@ Zonentöne eines Stils aus MockupKitchen: Kopfband, Filterbereich, Navigation, F
 | `colors.footerBackground`, `footerInk` | Fußleiste; Tab-Leiste behält den Kachelgrund mit Kante in `rule` | Fläche mit Kante, Fußtext |
 | `colors.pageBackground`, `tileBackground`, `tileBorder`, `rule` | Seitengrund, Kachelgrund, Kachelrahmen, Trennlinien | Seitenhintergrund (vor `pages[].background`), Kachelcontainer, Kanten |
 
+**Farben** gelten auch ohne Oberflächen-Stil (eine Spec nur mit `accent` behält die Zonen der Shell):
+
+```json
+"design": { "accent": "#2F6F85", "variancePalette": "ibcs", "nativePalette": "kitchen", "colors": { "tileInk": "#243447" } }
+```
+
+| Feld | App | Power BI |
+| --- | --- | --- |
+| `accent` | Akzent der Shell (Linien, aktive Slicer, Seitengruppe) und Tabellenkopf, nur im hellen Modus | Seitengruppe im Kopf, Tabellenkopf, `tableAccent` im Theme |
+| `variancePalette` | `teal` (Vorgabe von MockupKitchen) oder `ibcs`: gut und schlecht für ChartKitchen (`colors.goodColor/badColor`) und P&L (`style.…`) als Füllform, wenn die Kachel keine eigenen setzt | dieselben Farben in den Objekten der Kachel, `good`/`bad` im Theme |
+| `nativePalette`, `brand` | `neutral`, `kitchen`, `pbi` oder `brand` (`brand: { "name", "colors": ["#…", …] }`, 1 bis 8 Farben) | `dataColors` im Theme |
+| `colors.tileInk` | Schrift in Text, Tabelle und Platzhalter | Schrift in Textfeld, Tabelle, Platzhalter; `foreground` im Theme |
+
+Alle vier stehen in der App auch als CSS-Variablen am Rahmen (`--dwg-accent`, `--dwg-good`, `--dwg-bad`,
+`--dwg-tile-ink`, `--dwg-data-1` …). Im Bericht schreibt `pbip pages` ein Theme `dwg-theme.json` auf Basis des
+bisherigen Themes (Name `… · dwg`) und setzt es; ohne Farben in der Spec gilt wieder das bisherige.
+
 Fehlende Farben füllt die Shell-Palette; eine Fläche ohne eigene Schrift bekommt die lesbarere (wie MockupKitchen).
 Die Zonentöne gelten im hellen Modus und auf der Bühne (Full HD, HD, Handy); responsiv steht der Seitentitel auf dem
 Seitengrund. `dwg check` prüft Schlüssel, Werte und Farben. Eine Stil-Vorlage als Spec: `surfacePreset("calm")` in
@@ -320,6 +368,11 @@ Seitengrund. `dwg check` prüft Schlüssel, Werte und Farben. Eine Stil-Vorlage 
 | `name`, `about`, `lang`, `footer` | Kopftitel, Zweck, Sprache, Fußtext | gleich, `footer` nur mit `--base` |
 | `design` | Oberflächen-Stil: Zonen, Kopfband, Kachel, Schrift (`design.surface`, `headerRule`, `colors.panelInk`, `footerInk`, `navBackground`, `navInk`, `typography.mode`) | gleich (alle Farben aufgelöst; die Kachel-Schrift `visuals[].typography` mit `auto: true` rechnet MockupKitchen aus der Größe, ein eigener Faktor je Kachel hat keinen Platz) |
 | `pages[].background` | Seitenhintergrund (`design`) | nur mit `--base`; mit Stil gilt `design.colors.pageBackground` |
+| `design.accent`, `variancePalette`, `nativePalette`, `brand`, `colors.tileInk` | Akzent, Abweichungsfarben, Palette nativer Visuals, Markenpalette, Schrift der Kacheln (`colors.ink`) | gleich; Vorgaben von MockupKitchen bzw. der Shell fallen weg |
+| `table` | native Tabelle (`tableEx`): `rows` → Zeilen, `values[0]` → Ist, `values[1..2]` → Bezug | gleich, ohne `displayNames`, `sortBy`, `formats` (die kommen mit `--base`); mehr als 4 Zeilen oder 3 Werte mit Hinweis |
+| `text` | Text (nativ), Inhalt `content`, gebundenes Feld als Rolle | gleich |
+| `image` | Bild (nativ), `alt` als Inhalt | ohne Datei (`src`, `fit` kommen mit `--base`) |
+| `placeholder` | die Art aus `kind` mit Engine und Rollen (Gantt, Deneb, Karte, Matrix …) | gleich; jede Art, die dwg nicht baut, kommt als Platzhalter |
 | `objects`, `sortBy`, `displayNames`, `filters`, `formats`, `measure`, `options`, `group`, `template`, `notation`, `visualHeaders`, `specVersion`, `crossFilter: false`, Seitengrößen je Seite | kein Platz | nur mit `--base` |
 
 ## Was daraus wird
