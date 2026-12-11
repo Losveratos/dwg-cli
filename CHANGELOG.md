@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Column formats in the Power BI report (11.12.2026).** `dwg pbip pages` now writes the conditional formatting of a
+  native table into `tableEx`: data bars (`columnFormatting`), colour scale (`backColor` with `linearGradient2`), sign
+  colour (`fontColor`, red below 0, green above), threshold from the note (`backColor` rule) and accent background.
+  Icons, bold, thresholds without a number and Δ columns stay a hint to set by hand. Checked against the PBIR schemas.
+
 - **Column formats from MockupKitchen (11.12.2026).** MockupKitchen 0.15.2 lets you set conditional formatting per
   table column (`analysis.columnFormats`). dwg now carries it through:
   - App spec: `columnFormats` on a `table` tile (`field` from `rows`/`values`, `rule` one of dataBars, colorScale,

@@ -7,7 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { resolveField } from "./tmdl.mjs";
 import { SCHEMA, lit, objects, queryState, fieldExpr, categoricalFilter, visualContainer } from "./pbir.mjs";
-import { markdownBlocks, placeholderLabel, valueColumn, bareName } from "../../app/lib/native.mjs";
+import { markdownBlocks, placeholderLabel, valueColumn, bareName, columnFormatOf, thresholdOf } from "../../app/lib/native.mjs";
 import { readImage } from "../../app/lib/app.mjs";
 
 const solid = color => ({ solid: { color: lit(color) } });
@@ -66,6 +66,54 @@ export function imageItemName(img) {
     return `${base}-${crypto.createHash("sha1").update(img.data).digest("hex").slice(0, 10)}${ext.toLowerCase()}`;
 }
 
+// ---------------------------------------------------------------------------------------------------- Spaltenformate
+const COMPARE = { "<": 4, ">": 1 };
+const litX = v => ({ Literal: { Value: typeof v === "number" ? `${v}D` : `'${v}'` } });
+const colorRule = expr => ({ solid: { color: { expr } } });
+const cases = list => ({ Conditional: { Cases: list.map(([kind, left, right, value]) => ({ Condition: { Comparison: { ComparisonKind: kind, Left: left, Right: litX(right) } }, Value: litX(value) })) } });
+
+/**
+ * Bedingte Formatierung der nativen Tabelle (tableEx) aus tile.columnFormats, wie Desktop sie speichert: Datenbalken in
+ * columnFormatting (Selektor metadata), Farbskala, Vorzeichen, Schwellwert und Hintergrund in values (backColor,
+ * fontColor; datenabhängig mit dataViewWildcard). Nur Kennzahlen bekommen Datenregeln; Symbole, Fett und Δ-Spalten
+ * bleiben Handarbeit und kommen als Warnung. Farben: Abweichung gut/schlecht aus design, sonst IBCS-Grün/Rot.
+ */
+export function tableColumnFormats(tile, fields, colors, at, warnings) {
+    const out = { values: [], columnFormatting: [] };
+    const list = (tile.columnFormats ?? []).filter(f => f?.field && f?.rule);
+    if (!list.length) { return out; }
+    const good = colors?.variance?.good ?? "#2E7D32", bad = colors?.variance?.bad ?? "#C62828";
+    const accent = colors?.accent?.base ?? "#1B9AA8", soft = colors?.accent?.soft ?? "#E3F1F3";
+    const manual = [];
+    const used = new Set();
+    for (const f of fields) {
+        const fmt = columnFormatOf(tile, f);
+        if (!fmt) { continue; }
+        used.add(fmt);
+        const ref = `${f.table}.${f.name}`, input = fieldExpr(f);
+        const data = { data: [{ dataViewWildcard: { matchingOption: 1 } }], metadata: ref };
+        const isMeasure = f.kind === "Measure";
+        if (fmt.rule === "background") { out.values.push({ properties: { backColor: solid(soft) }, selector: { metadata: ref } }); continue; }
+        if (!isMeasure || fmt.rule === "bold" || fmt.rule === "icons") { manual.push(fmt); continue; }
+        if (fmt.rule === "dataBars") {
+            out.columnFormatting.push({ properties: { dataBars: { positiveColor: solid(accent), negativeColor: solid(bad), axisColor: solid("#FFFFFF"), reverseDirection: lit(false), hideText: lit(false) } }, selector: { metadata: ref } });
+        } else if (fmt.rule === "colorScale") {
+            out.values.push({ properties: { backColor: colorRule({ FillRule: { Input: input, FillRule: { linearGradient2: { min: { color: litX("#FFFFFF") }, max: { color: litX(accent) }, nullColoringStrategy: { strategy: litX("asZero") } } } } }) }, selector: data });
+        } else if (fmt.rule === "signColor") {
+            out.values.push({ properties: { fontColor: colorRule(cases([[4, input, 0, bad], [1, input, 0, good]])) }, selector: data });
+        } else if (fmt.rule === "threshold") {
+            const th = thresholdOf(fmt.note);
+            if (!th) { manual.push(fmt); continue; }
+            out.values.push({ properties: { backColor: colorRule(cases([[COMPARE[th.op], input, th.value, th.op === "<" ? bad : good]])) }, selector: data });
+        }
+    }
+    for (const f of list) { if (!used.has(f) && !manual.includes(f)) { manual.push(f); } }
+    if (manual.length) {
+        warnings.push(`${at}: Spaltenformate ${manual.map(f => `${f.field} ${f.rule}${f.note ? ` (${f.note})` : ""}`).join("; ")} setzt dwg nicht (Symbole, Fett, Schwellwert ohne Zahl, Δ- oder nicht gebundene Spalten); in Power BI im Format-Bereich unter Zellelemente der Spalte von Hand setzen.`);
+    }
+    return out;
+}
+
 /**
  * Visual für eine Kachel table, text, image oder placeholder. ctx: { model, frame, colors (resolveColors), specDir,
  * page, warnings }. Gibt { json, resources } zurück (resources: [{ kind: "image", name, data }]).
@@ -107,14 +155,12 @@ export function nativeVisual(tile, { name, z, tabOrder }, ctx) {
             }
         }
         if (tile.formats && Object.keys(tile.formats).length) { warnings.push(`${at}: formats gilt nur in der App; die Tabelle in Power BI nimmt die Formatstrings des Modells.`); }
-        if (tile.columnFormats?.length) {
-            const cf = tile.columnFormats.map(f => `${f.field} ${f.rule}${f.note ? ` (${f.note})` : ""}`).join("; ");
-            warnings.push(`${at}: Spaltenformate (${cf}) zeichnet die App; in Power BI im Format-Bereich unter Zellelemente der Spalte von Hand setzen.`);
-        }
+        const cf = tableColumnFormats(tile, fields, colors, at, warnings);
         const own = objects(tile.objects ?? {});
         const objs = {
             columnHeaders: [{ properties: { fontColor: solid(ink), bold: lit(true), ...(colors?.accent ? { backColor: solid(colors.accent.soft) } : {}) } }],
-            values: [{ properties: { fontColorPrimary: solid(ink), fontColorSecondary: solid(ink) } }],
+            values: [{ properties: { fontColorPrimary: solid(ink), fontColorSecondary: solid(ink) } }, ...cf.values],
+            ...(cf.columnFormatting.length ? { columnFormatting: cf.columnFormatting } : {}),
             ...own,
         };
         return {
