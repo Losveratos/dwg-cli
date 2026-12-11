@@ -370,6 +370,9 @@ test("Kacheln ohne Custom Visual: tableEx mit Sortierung, Textfeld, Bild als Res
     assert.equal(tab.visualType, "tableEx");
     assert.deepEqual(tab.query.queryState.Values.projections.map(p => [p.queryRef, p.displayName ?? null]), [["Sales Demo.Country", null], ["Sales Demo.AC", "Ist"], ["Sales Demo.PY", "Vorjahr"]]);
     assert.deepEqual(tab.query.sortDefinition.sort.map(s => [s.field.Measure?.Property, s.direction]), [["AC", "Descending"]]);
+    // Spaltenformate: Datenbalken an Ist in columnFormatting, Symbol und Fett bleiben Warnung
+    assert.deepEqual(tab.objects.columnFormatting.map(c => [c.selector.metadata, Object.keys(c.properties)]), [["Sales Demo.AC", ["dataBars"]]]);
+    assert.ok(r.warnings.some(w => /Kachel tabelle: Spaltenformate .*Country\] bold; .*PY\] icons setzt dwg nicht/.test(w)), r.warnings.join(" | "));
     // Text: Markdown light als Absätze mit fett und kursiv, Schrift der Kacheln
     const text = at(327, 123).visual;
     const paras = text.objects.general[0].properties.paragraphs;
@@ -401,6 +404,23 @@ test("Kacheln ohne Custom Visual: tableEx mit Sortierung, Textfeld, Bild als Res
     assert.deepEqual([ck.objects.colors[0].properties.goodColor, ck.objects.colors[0].properties.badColor].map(c => c.solid.color.expr.Literal.Value), ["'#3A9A5B'", "'#C8412F'"]);
     const v = spawnSync(process.execPath, [path.join(HERE, "validate.mjs"), rd], { encoding: "utf8" });
     assert.equal(v.status, 0, v.stdout + v.stderr);
+    // alle Datenregeln an Ist und Vorjahr: Farbskala, Vorzeichen, Schwellwert, Hintergrund; gegen das Schema
+    const rules = structuredClone(KACHELN);
+    const t2 = rules.pages[0].tiles.find(t => t.id === "tabelle");
+    t2.columnFormats = [{ field: "'Sales Demo'[AC]", rule: "colorScale" }, { field: "'Sales Demo'[PY]", rule: "threshold", note: "unter -5 %" }, { field: "'Sales Demo'[Country]", rule: "background" }];
+    const r2 = addPages(rd, rules, { specDir: path.join(ROOT, "app", "test") });
+    const tab2 = pageVisuals(rd, r2.created[0].id).find(v => v.visual.visualType === "tableEx").visual;
+    const vals = tab2.objects.values.slice(1);
+    assert.deepEqual(vals.map(x => [x.selector.metadata, Object.keys(x.properties)[0], Boolean(x.selector.data)]), [["Sales Demo.Country", "backColor", false], ["Sales Demo.AC", "backColor", true], ["Sales Demo.PY", "backColor", true]]);
+    assert.ok(vals[1].properties.backColor.solid.color.expr.FillRule.FillRule.linearGradient2);
+    const c3 = vals[2].properties.backColor.solid.color.expr.Conditional.Cases[0];
+    assert.deepEqual([c3.Condition.Comparison.ComparisonKind, c3.Condition.Comparison.Right.Literal.Value], [4, "-0.05D"]);
+    t2.columnFormats = [{ field: "'Sales Demo'[AC]", rule: "signColor" }];
+    const r3 = addPages(rd, rules, { specDir: path.join(ROOT, "app", "test") });
+    const tab3 = pageVisuals(rd, r3.created[0].id).find(v => v.visual.visualType === "tableEx").visual;
+    assert.deepEqual(tab3.objects.values[1].properties.fontColor.solid.color.expr.Conditional.Cases.map(c => c.Condition.Comparison.ComparisonKind), [4, 1]);
+    const v2 = spawnSync(process.execPath, [path.join(HERE, "validate.mjs"), rd], { encoding: "utf8" });
+    assert.equal(v2.status, 0, v2.stdout + v2.stderr);
     // ohne Farben in der Spec: wieder das bisherige Theme, dwg-theme.json fort
     const plain = { ...KACHELN, design: undefined };
     addPages(rd, plain, { specDir: path.join(ROOT, "app", "test") });

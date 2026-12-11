@@ -321,7 +321,9 @@ Was MockupKitchen neben ChartKitchen und P&L skizziert, kommt nicht mehr als blo
   `values`, `rule` ist eine von `dataBars` (Balken nach Betrag), `colorScale` (Grund nach Wert), `icons` (● gut, schlecht,
   neutral nach Vorzeichen), `signColor` (Schrift gut/schlecht), `threshold` (Schwelle aus `note`, z. B. „unter -5 %“ oder
   „> 1.000“), `background` (Grund im Akzent), `bold`. Farben aus `design` (Akzent, Abweichungsfarben). App: zeichnet
-  die Regel je Zelle. PBIP: Hinweis mit den Regeln, im Format-Bereich unter Zellelemente von Hand setzen. `dwg check`
+  die Regel je Zelle. PBIP: `tableEx` bekommt Datenbalken, Farbskala, Vorzeichenfarbe, Schwellwert (Zahl aus `note`) und Hintergrund
+  so, wie Desktop sie speichert; Symbole, Fett und Δ-Spalten kommen als Hinweis, im Format-Bereich unter Zellelemente
+  von Hand setzen. `dwg check`
   prüft Feld und Regel.
 - **`text`**: Markdown light (Überschriften, Absätze, Aufzählung, fett, kursiv). PBIP: Textfeld.
 - **`image`**: Datei relativ zur Spec. App: Data-URL im Seiten-Code; PBIP: Bild in `RegisteredResources`.

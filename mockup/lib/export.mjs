@@ -153,7 +153,7 @@ function OTHER_KINDS() {
     };
 }
 /** Typen ohne Darstellungsvarianten (Small Multiples, Feldparameter), catalog.js NO_VARIANTS */
-const NO_VARIANTS = new Set(["scatpath", "pnlmega", "pnlbs", "pnltree"]);
+const NO_VARIANTS = new Set(["multiples", "map", "treemap", "decomp", "pie", "gauge", "ndonut", "scatpath", "pnlmega", "pnlbs", "pnltree"]);
 /** Rollen einer Kachel wie CAT.rolesFor: Small Multiples bringt die Rolle multiples */
 export function rolesFor(kind, v) {
     const def = KINDS[kind];
