@@ -26,6 +26,7 @@ import { layoutOf, isPhone, navigationOf, PHONE, checkSpec } from "../../app/lib
 import { readModel } from "../../pbip/lib/tmdl.mjs";
 import { shellPalette } from "./lint.mjs";
 import { linkTarget, drillFieldsOf, normRef } from "../../app/lib/drill.mjs";
+import { normRef as kitchenRef } from "../../app/lib/native.mjs";
 import { resolveDesign, mkZoneColors, mkSurfaceOut, mkTypo, mkTileScale, pageBgOf, tileInkOf, isDarkHex, KITCHEN_DEFAULTS } from "../../app/lib/design.mjs";
 
 const TOOL = "MockupKitchen byDatenWG";
@@ -322,7 +323,11 @@ function nativeKindOf(tile) {
         if (values.length) { roles.ac = [values[0]]; }
         if (values.length > 1) { roles.ref = values.slice(1, 3); }
         if (values.length > 3) { lost.push(`Werte ab dem vierten (${values.length - 3})`); }
-        return out("table", "native");
+        const r = out("table", "native");
+        // Spaltenformate: in MockupKitchen analysis.columnFormats mit field „Tabelle[Feld]“
+        const cf = list(tile.columnFormats).filter(f => f?.field && f.rule).map(f => ({ field: kitchenRef(f.field), rule: f.rule, ...(f.note ? { note: f.note } : {}) }));
+        if (cf.length) { r.analysis = { columnFormats: cf }; }
+        return r;
     }
     if (tile.visual === "text") {
         if (tile.field) { roles.text = [tile.field]; }
@@ -677,6 +682,7 @@ function analysisOf(v, def) {
     if (hasMeasure) { a.polarity = "higher"; a.polarityAuto = true; }
     if (hasRef) { a.deltaKind = ["abs", "rel"]; }
     if (v.analysis?.smallMultiples) { a.smallMultiples = { field: v.roles?.multiples?.[0] ? fieldRef(v.roles.multiples[0]) : null }; }
+    if (v.analysis?.columnFormats?.length) { a.columnFormats = v.analysis.columnFormats; }
     return a;
 }
 // FNV-1a über die kanonische Form (export.js fnv/canon, mockup_spec.spec_hash)

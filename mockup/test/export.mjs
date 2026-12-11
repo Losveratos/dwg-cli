@@ -308,6 +308,9 @@ test("Text, Bild, Tabelle, Platzhalter und Farben: Rundweg ohne --base ohne Verl
     assert.deepEqual(back.logo, img);
     // Tabelle: Felder und Titel; Anzeigenamen und Sortierung kommen nur mit --base
     assert.deepEqual([back.tabelle.visual, back.tabelle.title, back.tabelle.bindings], ["table", orig.tabelle.title, orig.tabelle.bindings]);
+    // Spaltenformate: in MockupKitchen analysis.columnFormats (Tabelle[Feld]) und zurück als columnFormats der Tabelle
+    assert.deepEqual(vis.tabelle.analysis.columnFormats.map(f => f.field), ["Sales Demo[AC]", "Sales Demo[PY]", "Sales Demo[Country]"]);
+    assert.deepEqual(back.tabelle.columnFormats, orig.tabelle.columnFormats);
     assert.deepEqual(back.land.alternatives.map(a => [a.label, a.visual, a.bindings]), orig.land.alternatives.map(a => [a.label, a.visual, a.bindings]));
     assert.deepEqual(spec.design, app.design);
     assert.ok(hints.some(h => /Bild, MockupKitchen kennt nur die Beschreibung/.test(h)), hints.join(" | "));

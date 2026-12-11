@@ -604,11 +604,13 @@ export async function generateAppPages({ appDir, spec, connector, model: modelDi
                 // Visual-Wechsel: weitere Fassungen am selben Platz, je mit eigenen Formaten aus dem Modell
                 const alternatives = t.alternatives?.map(a => pick({ label: a.label, visual: a.visual, title: a.title, subtitle: a.subtitle, bindings: a.bindings,
                     filters: a.filters, objects: a.objects, sortBy: a.sortBy, showItemsWithNoData: a.showItemsWithNoData, displayNames: a.displayNames,
-                    formats: fmt({ ...a, id: `${id} · ${a.label}` }) }));
+                    formats: fmt({ ...a, id: `${id} · ${a.label}` }), columnFormats: a.visual === "table" && a.columnFormats?.length ? a.columnFormats : undefined }));
                 // scale: Skalengruppe aus applyNotation (nur mit Notation, nur App)
                 // link: Kennung der Drill-through-Seite (Rechtsklick bzw. Knopf am Filter-Chip öffnet sie)
                 const link = appLink(spec, t);
-                return pick({ id, visual, rect, title, subtitle, bindings, filters, objects, sortBy, showItemsWithNoData, displayNames, formats, options, scale, link,
+                // columnFormats: bedingte Formatierung je Spalte der Tabelle (MockupKitchen analysis.columnFormats)
+                const columnFormats = visual === "table" && t.columnFormats?.length ? t.columnFormats : undefined;
+                return pick({ id, visual, rect, title, subtitle, bindings, filters, objects, sortBy, showItemsWithNoData, displayNames, formats, options, scale, link, columnFormats,
                     ...(alternatives?.length ? { switchLabel: switchLabel ?? "", ...(switchIndex ? { switchIndex } : {}), alternatives } : {}) });
             }),
         };

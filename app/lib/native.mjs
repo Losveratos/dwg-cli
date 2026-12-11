@@ -20,7 +20,7 @@ export const isStaticVisual = v => STATIC_VISUALS.includes(v);
 export const TABLE_ROLES = { kind: { rows: "Grouping", values: "Measure" }, order: ["rows", "values"], max: { rows: 8, values: 12 } };
 /** Felder einer Kachel ohne Custom Visual, die die Spec kennt (außer id, visual, rect, title, subtitle, filters) */
 const KEYS = {
-    table: ["bindings", "sortBy", "displayNames", "formats", "showItemsWithNoData", "objects"],
+    table: ["bindings", "sortBy", "displayNames", "formats", "showItemsWithNoData", "columnFormats", "objects"],
     text: ["text", "field", "objects"],
     image: ["src", "alt", "fit", "objects"],
     placeholder: ["kind", "engine", "roles", "text", "objects"],
@@ -48,6 +48,18 @@ export function nativeProblems(t, at) {
         if (rows.some(r => typeof r !== "string" || !COLUMN_RX.test(r))) { out.push(`${at}: rows nimmt Spalten mit Tabelle ('Tabelle'[Spalte]).`); }
         if (values.some(r => typeof r !== "string" || !r.trim())) { out.push(`${at}: values nimmt Measures ('Tabelle'[Measure]) oder DAX-Ausdrücke.`); }
         for (const [role, max] of Object.entries(TABLE_ROLES.max)) { if (list(t.bindings[role]).length > max) { out.push(`${at}: ${role} nimmt höchstens ${max} Felder.`); } }
+        if (t.columnFormats != null) {
+            if (!Array.isArray(t.columnFormats)) { out.push(`${at}: columnFormats muss eine Liste sein ([{ "field": "'T'[Feld]", "rule": "dataBars" }]).`); }
+            else {
+                const refs = [...rows, ...values].map(normRef);
+                for (const [i, f] of t.columnFormats.entries()) {
+                    if (!isObject(f) || typeof f.field !== "string") { out.push(`${at}: columnFormats[${i}] braucht field ('Tabelle'[Feld] aus rows oder values).`); continue; }
+                    if (!COLUMN_FORMAT_RULES.includes(f.rule)) { out.push(`${at}: columnFormats[${i}].rule „${f.rule}“ gibt es nicht (${COLUMN_FORMAT_RULES.join(", ")}).`); }
+                    if (!refs.includes(normRef(f.field))) { out.push(`${at}: columnFormats[${i}].field ${f.field} steht nicht in rows oder values.`); }
+                    if (f.note != null && typeof f.note !== "string") { out.push(`${at}: columnFormats[${i}].note muss ein Text sein.`); }
+                }
+            }
+        }
     } else if (t.visual === "text") {
         if (typeof t.text !== "string") { out.push(`${at}: text fehlt (Markdown light: # Überschrift, **fett**, *kursiv*, - Punkt).`); }
         if (t.field != null && (typeof t.field !== "string" || !MEASURE_RX.test(t.field))) { out.push(`${at}: field muss ein Feld sein ('Tabelle'[Feld]).`); }
@@ -159,6 +171,63 @@ export function formatValue(v, fmt, locale = "de-DE") {
     const before = f.slice(0, num.index).replace(/"([^"]*)"/g, "$1").replace(/\\(.)/g, "$1");
     const after = f.slice(num.index + num[0].length).replace(/"([^"]*)"/g, "$1").replace(/\\(.)/g, "$1");
     return `${before}${text}${after}`.trim();
+}
+
+// ---------------------------------------------------------------------------------------------------- Spaltenformate
+/** Regeln der bedingten Formatierung je Spalte (MockupKitchen analysis.columnFormats, Spec: Kachel table columnFormats) */
+export const COLUMN_FORMAT_RULES = ["dataBars", "colorScale", "icons", "signColor", "threshold", "background", "bold"];
+/** Feldverweis ohne Anführungszeichen um den Tabellennamen und ohne Leerraum: 'Sales Demo'[AC] und Sales Demo[AC] gleich */
+export const normRef = r => String(r ?? "").trim().replace(/^'((?:[^']|'')*)'(?=\s*\[)/, (_m, n) => n.replace(/''/g, "'")).replace(/\s+(?=\[)/, "");
+/** Regel einer Spalte der Tabelle (tableColumns) oder null */
+export function columnFormatOf(tile, col) {
+    return list(tile?.columnFormats).find(f => f && normRef(f.field) === normRef(col.ref) && COLUMN_FORMAT_RULES.includes(f.rule)) ?? null;
+}
+/** Kennzahlen einer Spalte für Balken und Farbskala: { min, max, absMax } über die Zahlen */
+export function columnStats(values) {
+    const nums = values.filter(v => typeof v === "number" && Number.isFinite(v));
+    if (!nums.length) { return { min: 0, max: 0, absMax: 0 }; }
+    return { min: Math.min(...nums), max: Math.max(...nums), absMax: Math.max(...nums.map(Math.abs)) };
+}
+/** Schwelle aus dem Detail („rot unter -5 %“, „> 1.000“, „below 0“): { op: "<" | ">", value } oder null; Prozent → Anteil */
+export function thresholdOf(note) {
+    const m = /(-?\d+(?:[.,]\d+)?)\s*(%)?/.exec(String(note ?? "").replace(/(\d)\.(?=\d{3}\b)/g, "$1"));
+    if (!m) { return null; }
+    const value = Number(m[1].replace(",", ".")) / (m[2] ? 100 : 1);
+    return { op: /unter|kleiner|below|under|less|<|niedriger/i.test(note) ? "<" : ">", value };
+}
+/**
+ * Darstellung einer Zelle nach ihrer Regel: { background?, color?, fontWeight?, icon? } (icon: "●" mit color).
+ * Farben: good/bad/neutral/accent aus der App (IBCS: gut grün, schlecht rot). Zahlen, sonst nur bold und background.
+ */
+export function columnFormatStyle(fmt, v, stats, c = {}) {
+    if (!fmt) { return {}; }
+    const good = c.good ?? "#2E7D32", bad = c.bad ?? "#C62828", neutral = c.neutral ?? "#8A8F98", accent = c.accent ?? "#1B9AA8";
+    const alpha = (hex, a) => { const h = String(hex).replace("#", ""); const n = parseInt(h.length === 3 ? h.split("").map(x => x + x).join("") : h.slice(0, 6), 16); return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`; };
+    const num = typeof v === "number" && Number.isFinite(v);
+    switch (fmt.rule) {
+        case "bold": return { fontWeight: 700 };
+        case "background": return { background: alpha(accent, 0.12) };
+        case "signColor": return num && v !== 0 ? { color: v > 0 ? good : bad } : {};
+        case "icons": return num ? { icon: "●", iconColor: v > 0 ? good : v < 0 ? bad : neutral } : {};
+        case "dataBars": {
+            if (!num || !stats?.absMax) { return {}; }
+            const pct = Math.round(Math.abs(v) / stats.absMax * 100);
+            const col = alpha(v < 0 ? bad : accent, 0.28);
+            return { background: `linear-gradient(to left, ${col} ${pct}%, transparent ${pct}%)` };
+        }
+        case "colorScale": {
+            if (!num || stats?.max === stats?.min) { return {}; }
+            const t = (v - stats.min) / (stats.max - stats.min);
+            return { background: alpha(accent, (0.06 + 0.34 * t).toFixed(3)) };
+        }
+        case "threshold": {
+            const th = thresholdOf(fmt.note);
+            if (!num || !th) { return {}; }
+            const hit = th.op === "<" ? v < th.value : v > th.value;
+            return hit ? { background: alpha(th.op === "<" ? bad : good, 0.16), fontWeight: 600 } : {};
+        }
+        default: return {};
+    }
 }
 
 // ---------------------------------------------------------------------------------------------------- Text

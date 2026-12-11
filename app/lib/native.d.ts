@@ -29,6 +29,32 @@ export function tableQuery(
 ): { query: string };
 export function formatValue(v: unknown, fmt?: string, locale?: string): string;
 
+export const COLUMN_FORMAT_RULES: readonly ['dataBars', 'colorScale', 'icons', 'signColor', 'threshold', 'background', 'bold'];
+export interface ColumnFormat {
+  /** 'Tabelle'[Feld] aus rows oder values */
+  field: string;
+  rule: (typeof COLUMN_FORMAT_RULES)[number];
+  /** Detail, z. B. Schwelle „unter -5 %“ */
+  note?: string;
+}
+export interface ColumnStats {
+  min: number;
+  max: number;
+  absMax: number;
+}
+export interface ColumnFormatStyle {
+  background?: string;
+  color?: string;
+  fontWeight?: number;
+  icon?: string;
+  iconColor?: string;
+}
+export function normRef(r: string): string;
+export function columnFormatOf(tile: { columnFormats?: ColumnFormat[] }, col: TableColumn): ColumnFormat | null;
+export function columnStats(values: unknown[]): ColumnStats;
+export function thresholdOf(note?: string): { op: '<' | '>'; value: number } | null;
+export function columnFormatStyle(fmt: ColumnFormat | null, v: unknown, stats?: ColumnStats, c?: { good?: string; bad?: string; neutral?: string; accent?: string }): ColumnFormatStyle;
+
 export interface TextRun {
   text: string;
   bold?: true;

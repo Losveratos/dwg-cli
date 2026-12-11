@@ -9,7 +9,7 @@ import { Fragment, useMemo, type CSSProperties, type ReactNode } from 'react';
 
 import { useSemanticModelQuery } from '@/hooks/use-semantic-model-query';
 
-import { formatValue, markdownBlocks, placeholderLabel, bareName, tableColumns, tableQuery, type TextRun } from '../vendor/dwg-native/native.js';
+import { formatValue, markdownBlocks, placeholderLabel, bareName, tableColumns, tableQuery, columnFormatOf, columnStats, columnFormatStyle, type ColumnFormat, type TextRun } from '../vendor/dwg-native/native.js';
 import { daxLiteral, type DaxFilter } from '../vendor/dwg-visuals/dwg-visuals.js';
 import { tileFilters, type DwgColors, type DwgLang, type DwgPageSpec, type DwgSelection, type DwgTileSpec, type DwgUiText } from './dwg-page';
 import type { DwgTileColors } from './DwgPage';
@@ -80,6 +80,10 @@ function NativeTable({ tile, page, connection, selection, extraFilters, c, k, t,
       return at >= 0 ? at : i;
     });
   }, [table, cols]);
+  // Bedingte Formatierung je Spalte (columnFormats): Regel und Kennzahlen der Spalte für Balken und Farbskala
+  const fmts = useMemo(() => cols.map((col) => columnFormatOf(tile as { columnFormats?: ColumnFormat[] }, col)), [tile, cols]);
+  const stats = useMemo(() => (table ? fmts.map((f, i) => (f ? columnStats(table.rows.map((row) => row[index[i]])) : undefined)) : []), [table, fmts, index]);
+  const cfColors = { good: colors?.variance?.good, bad: colors?.variance?.bad, accent: colors?.accent?.base };
   const line = Math.max(1, Math.round(k));
   const head: CSSProperties = {
     position: 'sticky',
@@ -108,11 +112,23 @@ function NativeTable({ tile, page, connection, selection, extraFilters, c, k, t,
           <tbody>
             {table.rows.map((row, r) => (
               <tr key={r}>
-                {cols.map((col, i) => (
-                  <td key={col.key} style={{ ...cell, textAlign: col.measure ? 'right' : 'left' }}>
-                    {formatValue(row[index[i]], col.measure ? tile.formats?.[col.key] : undefined, locale)}
-                  </td>
-                ))}
+                {cols.map((col, i) => {
+                  const cf = fmts[i] ? columnFormatStyle(fmts[i], row[index[i]], stats[i], cfColors) : {};
+                  return (
+                    <td
+                      key={col.key}
+                      data-dwg-cf={fmts[i]?.rule}
+                      style={{ ...cell, textAlign: col.measure ? 'right' : 'left', ...(cf.background ? { background: cf.background } : {}), ...(cf.color ? { color: cf.color } : {}), ...(cf.fontWeight ? { fontWeight: cf.fontWeight } : {}) }}
+                    >
+                      {cf.icon && (
+                        <span aria-hidden="true" style={{ color: cf.iconColor, marginRight: Math.round(4 * k) }}>
+                          {cf.icon}
+                        </span>
+                      )}
+                      {formatValue(row[index[i]], col.measure ? tile.formats?.[col.key] : undefined, locale)}
+                    </td>
+                  );
+                })}
               </tr>
             ))}
           </tbody>

@@ -115,6 +115,16 @@ check("Tabelle: Abfrage mit TREATAS auf das Jahr und ORDER BY [v1] DESC", /TREAT
     (await tableQuery()).replace(/\s+/g, " "));
 check("Titel der Kacheln aus (visualHeaders: false)", t1.title === null);
 
+// Bedingte Formatierung je Spalte (columnFormats aus MockupKitchen): Balken an Ist, Ampel an Vorjahr, Land fett
+const cf = await page.evaluate(() => {
+    const tr = document.querySelector('[data-dwg-table="tabelle"] tbody tr');
+    const [land, ist, vj] = tr.children;
+    return { rules: [...tr.children].map(c => c.dataset.dwgCf ?? ""), bar: getComputedStyle(ist).backgroundImage, icon: vj.querySelector("span")?.textContent ?? null,
+        bold: getComputedStyle(land).fontWeight };
+});
+check("Spaltenformate: Datenbalken an Ist, Symbol an Vorjahr, Land fett", cf.rules.join("|") === "bold|dataBars|icons" && /linear-gradient/.test(cf.bar) && cf.icon === "●" && Number(cf.bold) >= 700,
+    JSON.stringify(cf));
+
 // Slicer 2025: Tabelle fragt neu ab, Poland erscheint
 await page.click('[data-dwg-slicer="Jahr"] button[data-value="2025"]');
 await page.waitForFunction(() => [...document.querySelectorAll('[data-dwg-table="tabelle"] tbody tr')].some(r => r.firstElementChild?.textContent === "Poland"), null, { timeout: 15000 }).catch(() => {});
