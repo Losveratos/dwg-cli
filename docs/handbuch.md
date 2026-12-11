@@ -316,6 +316,13 @@ Was MockupKitchen neben ChartKitchen und P&L skizziert, kommt nicht mehr als blo
 - **`table`**: native Tabelle. App: eigene Abfrage (`tableQuery` in `app/lib/native.mjs`, `SUMMARIZECOLUMNS` über
   `rows`, Werte als `[v1]` …), Kopf im Akzent, Formate aus dem Modell. PBIP: `tableEx` mit Anzeigenamen und Sortierung
   nach einem Wert. Auch als Fassung im Visual-Wechsel.
+- **`columnFormats`** (an `table`, ab MockupKitchen 0.15.2 aus `analysis.columnFormats`): bedingte Formatierung je
+  Spalte, `[{ "field": "'T'[Feld]", "rule": "dataBars", "note": "unter -5 %" }]`. `field` steht in `rows` oder
+  `values`, `rule` ist eine von `dataBars` (Balken nach Betrag), `colorScale` (Grund nach Wert), `icons` (● gut, schlecht,
+  neutral nach Vorzeichen), `signColor` (Schrift gut/schlecht), `threshold` (Schwelle aus `note`, z. B. „unter -5 %“ oder
+  „> 1.000“), `background` (Grund im Akzent), `bold`. Farben aus `design` (Akzent, Abweichungsfarben). App: zeichnet
+  die Regel je Zelle. PBIP: Hinweis mit den Regeln, im Format-Bereich unter Zellelemente von Hand setzen. `dwg check`
+  prüft Feld und Regel.
 - **`text`**: Markdown light (Überschriften, Absätze, Aufzählung, fett, kursiv). PBIP: Textfeld.
 - **`image`**: Datei relativ zur Spec. App: Data-URL im Seiten-Code; PBIP: Bild in `RegisteredResources`.
 - **`placeholder`**: jede andere Art aus MockupKitchen (Gantt, Deneb, native Karte, Matrix …) mit Art, Engine und
@@ -436,6 +443,7 @@ dessen Ergebnis je Kachel, statt die Zuordnung nachzubauen:
 | ChartKitchen-Kachel | `chartkitchen` mit Rollen und Formatbereich aus `chartkitchen-slots.json` (Szenario aus dem Feldnamen, Modus, Top-N, Polarität); ohne Hell/Dunkel und Schriftgrößen, die setzt die App, und ohne Abweichungsfarben (`colors.goodColor`, `badColor`): die Vorgabe von MockupKitchen ist die Vorgabe des Visuals, eine andere Palette steht als Hinweis da |
 | KPI-Kachel | in Power BI `ibcsKpiCard`, in dwg ChartKitchen-Karte (`cards`), Hinweis |
 | GuV-Kachel (P&L) | `pnl` mit den Buckets aus `custom-visuals.json`; mit Zeilentyp `showItemsWithNoData` |
+| Spaltenformate (`analysis.columnFormats`) | native Tabelle: `columnFormats` der Kachel (Δ-Spalten hat sie nicht, Hinweis); ChartKitchen- und P&L-Kachel: Hinweis mit den Regeln. Rückweg mit `dwg mockup export` bringt sie wieder als `analysis.columnFormats` |
 | Lage | im Pixelraster: mit Rastermodus im Mockup exakt über die Brüche (`visuals[].cell`), sonst über die Lage im Inhalt, auf 1/24 gerundet (Hinweis bei mehr als 3 px) |
 | Pixelraster je Seite und Kachel (ab 0.12.1: `pages[].pixelFree`, `visuals[].pixelFree`) | `pixelFree` an Seite bzw. Kachel; Lage weiter aus `cell` (bündig mit den Nachbarn), ohne `cell` aus `rect` statt gerundet; `dwg lint` ohne Rasterprüfung dort |
 | Sortierung nach Spalte (Modell) | `sortBy` je Kachel |

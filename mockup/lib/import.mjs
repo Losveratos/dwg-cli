@@ -37,7 +37,7 @@ import zlib from "node:zlib";
 import { PG, SKILL_SCRIPTS } from "./shared.mjs";
 import { readJsonFile } from "../../templates/lib/readspec.mjs";
 import { checkSpec, layoutOf, PHONE, LANGS, staticFieldProblems } from "../../app/lib/app.mjs";
-import { isStaticVisual } from "../../app/lib/native.mjs";
+import { isStaticVisual, normRef } from "../../app/lib/native.mjs";
 import { VISUAL_DEFAULTS } from "../../notation/lib/apply.mjs";
 import { readModel, resolveField } from "../../pbip/lib/tmdl.mjs";
 import { stateOf, specOf, signature, sameFrac, canon, mockupKindOf } from "./export.mjs";
@@ -221,6 +221,11 @@ export const isPhoneMockup = m => m.canvas?.form === "phone" || (m.canvas?.base 
  * custom sammelt Abweichungsfarben, die nicht die Vorgabe des Visuals sind (ein Hinweis für das ganze Mockup).
  */
 function tileOf(v, found, label, hints, what = "Kachel", custom = new Set()) {
+    const tile = tileOfRaw(v, found, label, hints, what, custom);
+    columnFormatHint(v, tile, label, hints);
+    return tile;
+}
+function tileOfRaw(v, found, label, hints, what = "Kachel", custom = new Set()) {
     if (found?.type === "ck") {
         const s = found.slot;
         const flat = { ...(s.ckSettings ?? { "chart.orientation": s.orientation }) };
@@ -256,6 +261,25 @@ function tileOf(v, found, label, hints, what = "Kachel", custom = new Set()) {
     return nativeTileOf(v, label, hints);
 }
 
+/** Spaltenformate des Mockups (analysis.columnFormats, field „Tabelle[Feld]“) als columnFormats der Tabelle; Δ-Spalten hat sie nicht */
+const mkRefToDax = f => { const m = /^'?(.+?)'?\[(.+)\]$/.exec(String(f).trim()); return m ? daxRef(`${m[1]}.${m[2]}`) : null; };
+function tableColumnFormats(v, refs, label, hints) {
+    const out = [];
+    for (const f of v.analysis?.columnFormats ?? []) {
+        const dax = mkRefToDax(f.field);
+        if (!dax || !refs.some(r => normRef(r) === normRef(dax))) { hints.push(`${label}: Spaltenformat ${f.field} (${f.rule}) hat in der Tabelle keine Spalte, weggelassen (Δ-Spalten zeigt die dwg-Tabelle nicht).`); continue; }
+        out.push({ field: dax, rule: f.rule, ...(f.note ? { note: f.note } : {}) });
+    }
+    return out;
+}
+/** Spaltenformate, die eine Kachel mit Custom Visual nicht trägt: als Hinweis, damit nichts still verloren geht */
+function columnFormatHint(v, tile, label, hints) {
+    const cf = v.analysis?.columnFormats ?? [];
+    if (!cf.length || tile.visual === "table") { return; }
+    const list = cf.map(f => `${f.field} ${f.rule}${f.note ? ` (${f.note})` : ""}`).join("; ");
+    hints.push(`${label}: Spaltenformate (${list}) zeichnet dwg nur in der nativen Tabelle; bei ${tile.visual} im Visual bzw. Bericht von Hand setzen.`);
+}
+
 /** Felder einer Rolle aus dem Mockup (Export-Spec: { ref: "T.F" } bzw. im Visual-Wechsel "T.F") als DAX-Verweise */
 const mockRefs = l => (l ?? []).map(f => (typeof f === "string" ? f : f.ref ?? `${f.table}.${f.name}`)).filter(Boolean).map(daxRef);
 
@@ -276,7 +300,8 @@ function nativeTileOf(v, label, hints) {
     }
     if (v.kind === "table" && v.engine === "native") {
         const rows = mockRefs(roles.rows), values = [...mockRefs(roles.ac), ...mockRefs(roles.ref)];
-        return { visual: "table", ...title, bindings: { ...(rows.length ? { rows } : {}), ...(values.length ? { values } : {}) } };
+        const columnFormats = tableColumnFormats(v, [...rows, ...values], label, hints);
+        return { visual: "table", ...title, bindings: { ...(rows.length ? { rows } : {}), ...(values.length ? { values } : {}) }, ...(columnFormats.length ? { columnFormats } : {}) };
     }
     const r = Object.fromEntries(Object.entries(roles).map(([k, l]) => [k, mockRefs(l)]).filter(([, l]) => l.length));
     hints.push(`${label}: ${v.kind}${v.engine ? ` (${v.engine})` : ""} baut dwg nicht, als Platzhalter übernommen (App und Bericht zeigen ein beschriftetes Feld).`);

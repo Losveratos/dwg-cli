@@ -82,7 +82,12 @@
               "measure": "'Sales Demo'[AC]",
               "desc": true
             }
-          }
+          },
+          "columnFormats": [
+            { "field": "'Sales Demo'[AC]", "rule": "dataBars" },
+            { "field": "'Sales Demo'[PY]", "rule": "icons" },
+            { "field": "'Sales Demo'[Country]", "rule": "bold" }
+          ]
         },
         {
           "id": "plan",

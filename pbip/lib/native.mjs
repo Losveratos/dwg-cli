@@ -107,6 +107,10 @@ export function nativeVisual(tile, { name, z, tabOrder }, ctx) {
             }
         }
         if (tile.formats && Object.keys(tile.formats).length) { warnings.push(`${at}: formats gilt nur in der App; die Tabelle in Power BI nimmt die Formatstrings des Modells.`); }
+        if (tile.columnFormats?.length) {
+            const cf = tile.columnFormats.map(f => `${f.field} ${f.rule}${f.note ? ` (${f.note})` : ""}`).join("; ");
+            warnings.push(`${at}: Spaltenformate (${cf}) zeichnet die App; in Power BI im Format-Bereich unter Zellelemente der Spalte von Hand setzen.`);
+        }
         const own = objects(tile.objects ?? {});
         const objs = {
             columnHeaders: [{ properties: { fontColor: solid(ink), bold: lit(true), ...(colors?.accent ? { backColor: solid(colors.accent.soft) } : {}) } }],

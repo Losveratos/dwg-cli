@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **Column formats from MockupKitchen (11.12.2026).** MockupKitchen 0.15.2 lets you set conditional formatting per
+  table column (`analysis.columnFormats`). dwg now carries it through:
+  - App spec: `columnFormats` on a `table` tile (`field` from `rows`/`values`, `rule` one of dataBars, colorScale,
+    icons, signColor, threshold, background, bold, optional `note`). `dwg check` validates field and rule.
+  - App: the native table draws each rule per cell (bars by magnitude, colour scale, ● icons by sign, sign colour,
+    threshold from the note such as "unter -5 %", accent background, bold), colours from `design`.
+  - `mockup import`: native tables take the formats; Δ columns and ChartKitchen/P&L tiles get a hint listing the
+    rules. `mockup export` brings them back as `analysis.columnFormats`. PBIP: a hint to set them in Power BI.
+  - Vendored skill and schema refreshed with `dwg mockup build` (MockupKitchen branch with the new field).
+
 - **dwg as a Claude Code plugin (09.12.2026).** Another Claude Code gets dwg with two lines:
   `/plugin marketplace add Losveratos/dwg-cli`, then `/plugin install dwg@dwg-cli`.
   - `.claude-plugin/marketplace.json` (marketplace `dwg-cli`, plugin from the repo root) and `plugin.json`: skill from

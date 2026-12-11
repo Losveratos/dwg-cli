@@ -50,6 +50,8 @@ export interface DwgTileSpec {
   displayNames?: Record<string, string>;
   /** Formatstring je Ergebnisspalte, z. B. { "[actual]": "0.0 %" } (nur App; Power BI nimmt den Formatstring des Measures) */
   formats?: Record<string, string>;
+  /** Bedingte Formatierung je Spalte (nur visual table, MockupKitchen analysis.columnFormats): Feld, Regel, Detail */
+  columnFormats?: { field: string; rule: string; note?: string }[];
   /** Live-Optionen (nur App): einklappbares Panel neben dem Visual, jede Wahl setzt Formatbereich-Objekte ohne neue Abfrage */
   options?: DwgTileOption[];
   /**
@@ -83,6 +85,7 @@ export interface DwgTileAlternative {
   showItemsWithNoData?: boolean;
   displayNames?: Record<string, string>;
   formats?: Record<string, string>;
+  columnFormats?: DwgTileSpec['columnFormats'];
 }
 
 /** Eine Live-Option: Knöpfe, jede Wahl überschreibt Teile von `objects` (Reihenfolge der Optionen = Reihenfolge des Mischens) */
