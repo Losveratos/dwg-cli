@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **`dwg fabric serve`: semantic models with the Fabric CLI sign-in (13.12.2026).** A small read-only MCP server over
+  stdio for StoryKitchen and other agents. Every request runs as `fab api -A powerbi …`, so it reuses `fab auth login`
+  and never sees a token: `find_models` (semantic models in the workspaces you can access, by name and workspace),
+  `execute_dax` (DAX via the `executeQueries` REST API, works without capacity, i.e. with Pro) and `fab_status`.
+  `dwg fabric check` tests the sign-in in the terminal. Claude Desktop entry: server `dwg-fabric`, command `node`,
+  args `[<dwg>/dwg.mjs, fabric, serve]`. Test: `fabric/test/serve.mjs` with a stand-in `fab`.
+
 - **Column formats in the Power BI report (11.12.2026).** `dwg pbip pages` now writes the conditional formatting of a
   native table into `tableEx`: data bars (`columnFormatting`), colour scale (`backColor` with `linearGradient2`), sign
   colour (`fontColor`, red below 0, green above), threshold from the note (`backColor` rule) and accent background.
