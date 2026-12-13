@@ -114,6 +114,9 @@ const HELP = `dwg · eine App-Spec für Fabric App und Power BI
   mockup push --in <app-spec.json> [--port <n> | --spec <app-spec.json>] [--if-rev <n>]
                                          App-Spec in die offene Seite schieben, sie übernimmt sie sofort (Rückgängig geht);
                                          --if-rev nur, wenn sich der Stand seit dem pull nicht geändert hat
+  fabric serve                           MCP-Server über stdio: Semantikmodelle mit der Anmeldung der Fabric CLI lesen
+                                         (find_models, execute_dax über executeQueries), z. B. für StoryKitchen
+  fabric check                           prüft, ob fab angemeldet ist und die Power-BI-API erreicht
   mcp [--kitchen <Klon> | --live]        MCP-Server über stdio für Claude und andere Agenten: MockupKitchen im Chat
                                          (MCP Apps) oder als Adresse auf 127.0.0.1, Werkzeuge kitchen_open,
                                          kitchen_attach, kitchen_get_state, kitchen_apply, kitchen_wait, kitchen_handover,
@@ -343,6 +346,11 @@ try {
         }
     } else if (cmd === "mockup" && sub === "open") {
         process.exit(await mockupOpen(rest));
+    } else if (cmd === "fabric" && (sub === "serve" || sub === "check")) {
+        // serve: MCP-Server über stdio (stdout gehört dem Protokoll), check: Anmeldung der Fabric CLI prüfen
+        const m = await import("./fabric/serve.mjs");
+        if (sub === "serve") { await m.main(rest); process.exit(0); }
+        process.exit(await m.check());
     } else if (cmd === "mcp") {
         // stdout gehört dem Protokoll; läuft, bis der Client stdin schließt
         const { main } = await import("./mcp/server.mjs");
