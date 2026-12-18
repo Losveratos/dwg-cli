@@ -1,0 +1,33 @@
+table Kunde
+
+	column KundeID
+		dataType: string
+		sourceColumn: KundeID
+
+	column Kunde
+		dataType: string
+		sourceColumn: Kunde
+
+	/// Ansprechpartner im Vertrieb
+	column Betreuer
+		dataType: string
+		sourceColumn: Betreuer
+
+	column Email
+		dataType: string
+		sourceColumn: Email
+
+	column IBAN
+		dataType: string
+		sourceColumn: IBAN
+
+	partition Kunde = m
+		mode: import
+		source =
+				let
+				    Quelle = Sql.Database("sqlprod-vertrieb.database.windows.net", "Vertrieb_DWH"),
+				    Kunde = Quelle{[Schema="dbo", Item="Kunde"]}[Data]
+				in
+				    Kunde
+
+	annotation Owner = thomas.beispiel@brauhaus-muster.test

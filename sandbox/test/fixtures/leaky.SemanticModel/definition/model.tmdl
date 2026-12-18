@@ -1,0 +1,6 @@
+model Model
+	culture: de-DE
+
+ref table Kalender
+ref table Kunde
+ref table Fakten

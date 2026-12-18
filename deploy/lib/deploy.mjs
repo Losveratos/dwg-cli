@@ -157,6 +157,15 @@ export async function planDeploy(o) {
     }
     if (localModel && !fs.existsSync(path.join(localModel, "definition"))) { problems.push(`Lokales Modell ${localModel} nicht gefunden (definition fehlt).`); localModel = null; }
     plan.localModel = localModel;
+    // Modell mit synthetischen Daten (dwg sandbox, Tabelle _Sandbox) nur in einen Sandbox-Workspace
+    plan.warnings = [];
+    if (localModel && !/sandbox/i.test(workspace)) {
+        try {
+            if (readModel(localModel).tables.has("_Sandbox")) {
+                plan.warnings.push({ code: "SANDBOX_DATA", text: `Das lokale Modell trägt die Tabelle _Sandbox (synthetische Daten), der Workspace „${workspace}“ nicht „sandbox“ im Namen. Vorher dwg sandbox swap --to real, oder einen Sandbox-Workspace nehmen.` });
+            }
+        } catch { /* Lesefehler meldet dwg check */ }
+    }
 
     if (o.app && o.noApp) { notes.push("--no-app: keine App."); }
     if (o.app && !o.noApp) {
@@ -266,6 +275,7 @@ export function formatPlan(plan, { yes = false } = {}) {
     L.push(`Refresh des Modells: ${plan.refresh ? (plan.model ? "ja" : "ja, aber ohne --model nicht möglich") : "nein (--refresh schaltet ein)"}`);
     L.push("", "Schritte:");
     plan.steps.forEach((st, i) => L.push(`  ${i + 1}. ${st.title}: ${st.show}`));
+    if (plan.warnings?.length) { L.push("", "Warnungen:", ...plan.warnings.map(w => `  ${w.code}: ${w.text}`)); }
     if (plan.notes.length) { L.push("", "Hinweise:", ...plan.notes.map(n => `  ${n}`)); }
     if (plan.problems.length) { L.push("", `Probleme (${plan.problems.length}, so läuft nichts):`, ...plan.problems.map(n => `  ${n}`)); }
     else if (!yes) { L.push("", "Bereit. Ausführen: derselbe Befehl mit --yes."); }

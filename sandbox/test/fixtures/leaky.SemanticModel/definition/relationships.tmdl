@@ -1,0 +1,15 @@
+relationship a1
+	fromColumn: Fakten.Datum
+	toColumn: Kalender.Datum
+
+relationship a2
+	fromColumn: Kunde.KundeID
+	toColumn: Fakten.KundeID
+	fromCardinality: one
+	toCardinality: many
+	crossFilteringBehavior: bothDirections
+
+relationship a3
+	isActive: false
+	fromColumn: Fakten.Lieferdatum
+	toColumn: Kalender.Datum

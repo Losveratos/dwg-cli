@@ -117,6 +117,19 @@ const tmpDeployDirs = () => new Set(fs.readdirSync(os.tmpdir()).filter(n => /^dw
     check("Aufruffehler: Exit 2 (--plan mit --yes, unbekannte Option)", r3.status === 2 && /schließen sich aus/.test(r3.stderr) && r4.status === 2 && /--gibtsnicht gibt es bei deploy nicht/.test(r4.stderr), r3.stderr + r4.stderr);
 }
 
+// ------------------------------------------------------------------ 1b. Sandbox-Modell (dwg sandbox, Tabelle _Sandbox)
+{
+    const f = fixture("sandbox-warnung");
+    const clean = await planDeploy({ spec: f.spec, workspace: "Test WS", model: MODEL, pbip: f.pbip });
+    check("Plan: ohne _Sandbox keine Warnung SANDBOX_DATA", clean.warnings.length === 0 && !/SANDBOX_DATA/.test(formatPlan(clean)));
+    fs.writeFileSync(path.join(f.model, "definition", "tables", "_Sandbox.tmdl"), "table _Sandbox\n\tisHidden\n\n\tcolumn Hinweis\n\t\tdataType: string\n\t\tsourceColumn: [Hinweis]\n");
+    const warn = await planDeploy({ spec: f.spec, workspace: "Test WS", model: MODEL, pbip: f.pbip });
+    check("Plan: Modell mit _Sandbox in Workspace ohne „sandbox“ warnt (SANDBOX_DATA), sperrt aber nicht", warn.warnings.some(w => w.code === "SANDBOX_DATA")
+        && /Warnungen:\n  SANDBOX_DATA: .*„Test WS“/.test(formatPlan(warn)) && !warn.problems.some(p => /_Sandbox/.test(p)), JSON.stringify(warn.warnings) + warn.problems.join(" | "));
+    const ok = await planDeploy({ spec: f.spec, workspace: "Vertrieb SANDBOX", model: MODEL, pbip: f.pbip });
+    check("Plan: Modell mit _Sandbox in Sandbox-Workspace ohne Warnung", ok.warnings.length === 0);
+}
+
 // ------------------------------------------------------------------ 2. Lauf mit Attrappe
 {
     const f = fixture("lauf");

@@ -145,10 +145,35 @@ oder eine Szenario-Spalte mit diesen Werten. AC nur bis `actualTo` (danach leer)
 
 ## Tausch
 
-- Direct Lake: das Modell bleibt gleich, nur `expression DatabaseQuery` (`Sql.Database("<endpoint>", "<id>")`)
-  zeigt auf das Sandbox-Lakehouse bzw. das echte. `swap` ändert nur diese Zeile und merkt den Stand in
-  `<X.SemanticModel>/.dwg-sandbox.json` (ohne Endpunkt des echten Lakehouse, nur `target: sandbox|real`).
+- Direct Lake: das Modell bleibt gleich, nur `expression DatabaseQuery` (`Sql.Database("<endpoint>", "<id>")` oder
+  `AzureStorage.DataLake`) zeigt auf das Sandbox-Lakehouse bzw. das echte. `swap --to sandbox` sichert beim ersten
+  Wechsel die ursprüngliche Verbindung lokal in `<X.SemanticModel>/.dwg-sandbox.json` (gehört in `.gitignore`);
+  `swap --to real` ohne weitere Angaben stellt sie wieder her, `--endpoint/--database` gehen vor.
 - Import (Power BI ohne Fabric): Partitionen lesen über den Parameter `SandboxFolder` die CSV; `swap --to real`
   schreibt die ursprünglichen Partitionen zurück, die `model`/`up` vorher in `.dwg-sandbox.json` gesichert hat.
 - Kennzeichnung: Tabelle `_Sandbox` (ausgeblendet) im Modell solange `target: sandbox`; `swap --to real` entfernt sie.
   `dwg deploy` warnt, wenn ein Modell mit `_Sandbox` in einen Workspace ohne „sandbox“ im Namen geht.
+
+## Einstellungen (Block "sandbox")
+
+Vorgaben, dann `--config <datei>` oder `DWG_PROFILE` (Ordner mit `profile.json` oder Datei; gelesen wird der Block
+`sandbox`, sonst die ganze Datei), dann Flags. Eigene CLIs auf dwg rufen `main(argv, { settings })` mit einem Objekt.
+
+```json
+{
+  "sandbox": {
+    "data": { "locale": "de", "seed": 1882, "from": "2025-01", "to": "2026-12", "actualTo": "2026-08",
+              "years": null, "rows": { "Fakten": 60000 }, "rowsPerFact": null, "maxRows": 200000 },
+    "neverGenerateFrom": ["'Kunde'[IBAN]"],
+    "scan": { "failOn": "red", "allow": ["META_GUID"] },
+    "model": { "mode": "directlake" },
+    "up": { "workspace": "Finance Sandbox", "lakehouse": null, "allowAnyWorkspace": false }
+  }
+}
+```
+
+- `years` gilt, wenn `from`/`to` fehlen (letzte n Kalenderjahre bis heute). `rowsPerFact` gilt für jede Faktentabelle
+  ohne eigenen Wert in `rows`. `locale` `de-DE` wird zu `de`.
+- `neverGenerateFrom`: Literale dieser Spalten aus DAX fallen aus schema.json, die Spalten bleiben im Profil leer
+  (Schlüssel ausgenommen).
+- `scan.allow`: diese Befundcodes werden Hinweise. `scan.failOn: "yellow"` wirkt wie `--strict`.

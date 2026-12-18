@@ -4,7 +4,7 @@
 //
 // Die Bühne passt in die Fensterhöhe (ganze Seite ohne senkrechtes Scrollen), P&L-Tabellen laufen nicht über ihre Kachel.
 //
-//   node app/test/showcase-e2e.mjs [--only C03,T03A] [--width 1440 --height 900] [--panel closed] [--dark] [--out <ordner>]
+//   node app/test/showcase-e2e.mjs [--data <dataset.mjs>] [--only C03,T03A] [--width 1440 --height 900] [--panel closed] [--dark] [--out <ordner>]
 import esbuild from "esbuild";
 import fs from "node:fs";
 import http from "node:http";
@@ -18,6 +18,8 @@ const ROOT = path.resolve(HERE, "../..");
 // --spec: eine andere Spec auf dem Showcase-Modell (z. B. aus `dwg mockup import`), --name: Ordner unter out/
 const argOf = k => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : null; };
 const SPEC_FILE = path.resolve(argOf("spec") ?? path.join(ROOT, "specs", "showcase.json"));
+// --data: anderer Datensatz im selben Format (z. B. dataset.mjs aus dwg sandbox generate auf dem Showcase-Modell)
+const DATA = path.resolve(argOf("data") ?? path.join(HERE, "datasets", "showcase.mjs"));
 const PANEL = argOf("panel") === "closed" ? "closed" : "open";
 const DARK = process.argv.includes("--dark");
 // --out: Ausgabeordner außerhalb von app/test/out (z. B. ein Scratch-Ordner), sonst out/<name>
@@ -40,7 +42,7 @@ const harnessResolve = {
         build.onResolve({ filter: /^@\/hooks\/use-semantic-model-query$/ }, () => ({ path: path.join(HERE, "harness", "mock-minidax.ts") }));
         build.onResolve({ filter: /^@app\// }, a => ({ path: withExt(path.join(SRC, a.path.slice(5))) }));
         build.onResolve({ filter: /^@shell$/ }, () => ({ path: path.join(SRC, "dwg", "apps", appFile) }));
-        build.onResolve({ filter: /^@dataset$/ }, () => ({ path: path.join(HERE, "datasets", "showcase.mjs") }));
+        build.onResolve({ filter: /^@dataset$/ }, () => ({ path: DATA }));
     },
 };
 const reactBase = [path.join(APP, "node_modules"), path.join(HERE, "..", "..", "node_modules")]
