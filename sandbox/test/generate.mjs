@@ -6,6 +6,9 @@
 //      Pflichtwerte tragen Werte, AC leer nach actualTo, PY/PL/FC plausibel, Pareto, Preis × Menge = Umsatz, Saison
 //   4. Ausgabe: Dateien, CSV-Rundlauf, byte-gleich, dataset.mjs importierbar und Mini-DAX summiert eine Spalte
 //   5. check: Sandbox ohne rote Befunde, Measures aus dem TMDL in Mini-DAX, erkennt Waisen, Lücken, echte Daten
+//   6. englisches Schema und gekürztes Profil
+//   7. Rechenwerke (finance.schema.json): GuV-Kontenstruktur nach Spaltenvertrag, Bilanz ausgeglichen, Kapitalfluss
+//      schließt an die Kasse an, Liquidität, Rendite je Jahr, Determinismus, check ohne Rot und Gelb
 //
 //   node sandbox/test/generate.mjs
 import assert from "node:assert/strict";
@@ -538,6 +541,199 @@ ok("Profil von Hand gekürzt: fehlende Spalten und Tabellen kommen aus dem Vorsc
     assert.ok(r.tables.Kunde.rows.every(x => ["Handel", "Online", "Großhandel"].includes(x[2])));
     assert.ok(r.control.notes.some(s => /'Vertreter': nicht im Profil/.test(s)));
     assert.ok(r.control.notes.some(s => /'Kunde'\[Region\]: nicht im Profil/.test(s)));
+});
+
+// ---- 7 · Rechenwerke: GuV-Kontenstruktur nach Spaltenvertrag, Bilanz, Kapitalfluss, Liquidität, Rendite (Fixture finance.schema.json)
+const FIN = JSON.parse(fs.readFileSync(path.join(HERE, "fixtures", "finance.schema.json"), "utf8"));
+const FOPTS = { from: "2025-01", to: "2026-12", actualTo: "2026-08", seed: 4711 };
+const fp = proposeProfile(FIN, FOPTS);
+const fr = generate(FIN, fp.profile);
+const frows = (r, name) => { const t = r.tables[name]; return t.rows.map(x => Object.fromEntries(t.columns.map((c, i) => [c, x[i]]))); };
+const SCN = ["AC", "PY", "PL", "FC"];
+/** Wert je Monat, Konto und Szenario einer Rechenwerk-Faktentabelle */
+const byMonth = (r, name, key = "KontoID") => {
+    const m = new Map();
+    for (const x of frows(r, name)) { m.set(`${ymOf(x.Datum)}|${x[key]}`, x); }
+    return (ym, k, s) => m.get(`${ym}|${k}`)?.[s] ?? null;
+};
+const prevYm = ym => { const [y, m] = ym.split("-").map(Number); return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`; };
+const finMonths = months("2025-01", "2026-12");
+const leafIds = (r, dim, l1) => frows(r, dim).filter(x => x.L1 === l1 && x.RowType === "Account stock").map(x => x.KontoID);
+
+ok("Rechenwerke: Profil erkennt GuV, Bilanz, Kapitalfluss, Rendite, Liquidität, Stichtag und Jahresraster", () => {
+    const tb = fp.profile.tables;
+    assert.deepEqual(["Konto", "Bilanzkonto", "Cashflowkonto", "Renditekonto", "Liquiditaetsart"].map(n => tb[n].structure),
+        ["pnl", "balance", "cashflow", "roi", "liquidity"]);
+    assert.deepEqual(["Bilanz", "Cashflow", "Rendite", "Liquiditaet"].map(n => tb[n].statement), ["balance", "cashflow", "roi", "liquidity"]);
+    assert.equal(tb.Fakten.statement, undefined);
+    assert.deepEqual(tb.Bilanz.columns.Stichtag, { role: "datepart", part: "isClosing" });
+    assert.deepEqual(tb.Rendite.grain, ["Jahr", "KontoID"]);
+    assert.equal(tb.Rendite.columns.Jahr.part, "year");
+    assert.equal(tb.Liquiditaetsart.columns.Fluss.attr, "flow");
+    assert.equal(tb.Konto.columns.FormulaDef.attr, "formula");
+    assert.equal(tb.Konto.columns.SortOrder.attr, "sortOrder");
+    assert.ok(fp.notes.some(s => /'Bilanz': Werte aus der Finanzsimulation .*Aktiva = Passiva/.test(s)));
+});
+ok("Rechenwerke: GuV-Konten nach Spaltenvertrag (SortOrder, ParentID, L1/L2, Formeln, Vorzeichen-Trio, Brückentyp)", () => {
+    const k = frows(fr, "Konto");
+    const so = k.map(x => x.SortOrder);
+    assert.ok(so.every((v, i) => i === 0 || v > so[i - 1]), "SortOrder eindeutig und aufsteigend in Zeilenfolge");
+    const byId = new Map(k.map(x => [x.KontoID, x]));
+    const subs = k.filter(x => x.RowType === "Subtotal"), accs = k.filter(x => x.RowType === "Account");
+    assert.ok(subs.length >= 4 && accs.length > subs.length);
+    // Zwischensummen nur für Parent-Child, im Ebenenmodus übersprungen (L1 leer)
+    assert.ok(subs.every(x => x.L1 == null && x.L2 == null && x.ParentID == null && x.SignConvention === 1));
+    assert.ok(accs.every(x => byId.get(x.ParentID)?.RowType === "Subtotal" && byId.get(x.ParentID).Konto === x.L1 && x.L2 === x.Konto));
+    // sortBy eindeutig: je L1 eine L1 Sort, je L2 eine SortOrder
+    for (const [a, b] of [["L1", "L1 Sort"], ["L2", "SortOrder"]]) {
+        const m = new Map();
+        for (const x of k.filter(x => x[a] != null)) { assert.ok(!m.has(x[a]) || m.get(x[a]) === x[b], `${a} '${x[a]}' mit zwei Sortwerten`); m.set(x[a], x[b]); }
+    }
+    assert.equal(new Set(k.filter(x => x.L1 == null).map(x => x["L1 Sort"])).size, 1, "leere L1 mit einer L1 Sort");
+    // Formeln und KPIs: Name in L1, Verweise lösen auf frühere Zeilen auf
+    const calc = k.filter(x => x.RowType === "Formula" || x.RowType === "KPI");
+    assert.deepEqual(calc.filter(x => x.RowType === "Formula").map(x => x.Konto), ["Rohertrag", "EBITDA", "EBIT"]);
+    for (const x of calc) {
+        assert.equal(x.L1, x.Konto);
+        const refs = [...x.FormulaDef.matchAll(/\[([^\]]+)\]/g)].map(m => m[1]);
+        assert.ok(refs.length >= 2, x.FormulaDef);
+        for (const r of refs) {
+            const hit = k.filter(y => y.KontoID === r || y.Konto === r);
+            assert.equal(hit.length, 1, `Verweis [${r}] nicht eindeutig`);
+            assert.ok(hit[0].SortOrder < x.SortOrder, `Verweis [${r}] nach ${x.Konto}`);
+        }
+        if (x.RowType === "KPI") { assert.match(x.FormulaDef, /^\[[^\]]+\] \/ \[Umsatzerlöse\]$/); }
+    }
+    // Vorzeichen-Trio: Erlöse +1/false, Erlösminderungen −1/false, Kosten −1/true, nie −1 mit VarianceInvert
+    for (const x of accs) {
+        const cost = x.Bereich === "Kosten";
+        assert.equal(x.DisplayInvert, String(cost), x.Konto);
+        assert.equal(x.Brückentyp, cost ? "delta" : "sum", x.Konto);
+        if (cost) { assert.equal(x.SignConvention, -1, x.Konto); }
+    }
+    assert.ok(k.every(x => !(x.SignConvention === -1 && x.VarianceInvert === "true")));
+    assert.ok(subs.every(x => x.DisplayInvert === String(byId.get(accs.find(a => a.ParentID === x.KontoID).KontoID).DisplayInvert === "true")));
+    // Pflichtwerte
+    for (const v of ["Umsatzerlöse", "Materialaufwand"]) { assert.ok(k.some(x => x.L1 === v), v); }
+    assert.ok(k.some(x => x.Bereich === "Kosten"));
+    // Treppe: EBIT aus den Formeln = Summe aller Konten mit Vorzeichen
+    const f = frows(fr, "Fakten").filter(x => x.AC != null);
+    const blockVal = new Map();
+    for (const x of f) { const a = byId.get(x.KontoID); blockVal.set(a.L1, (blockVal.get(a.L1) ?? 0) + x.AC * a.SignConvention); }
+    const val = new Map(blockVal);
+    for (const x of calc.filter(x => x.RowType === "Formula")) {
+        val.set(x.Konto, [...x.FormulaDef.matchAll(/\[([^\]]+)\]/g)].reduce((s, m) => s + val.get(m[1]), 0));
+    }
+    const all = f.reduce((s, x) => s + x.AC * byId.get(x.KontoID).SignConvention, 0);
+    assert.ok(Math.abs(val.get("EBIT") - all) < 0.01 && all > 0, `EBIT ${val.get("EBIT")} vs ${all}`);
+    assert.ok(val.get("Rohertrag") > val.get("EBITDA") && val.get("EBITDA") > val.get("EBIT"));
+});
+ok("Rechenwerke: Bilanz ausgeglichen je Monat und Szenario, AC nur bis actualTo, Stichtag, PY = Vorjahres-Ist", () => {
+    const v = byMonth(fr, "Bilanz");
+    const akt = leafIds(fr, "Bilanzkonto", "Aktiva"), pas = leafIds(fr, "Bilanzkonto", "Passiva");
+    assert.deepEqual(akt, ["A-SACH", "A-VORR", "A-FORD", "A-KASSE"]);
+    assert.equal(pas.length, 4);
+    for (const ym of finMonths) {
+        for (const s of SCN) {
+            const a = akt.map(k => v(ym, k, s)), p = pas.map(k => v(ym, k, s));
+            if (s === "AC" && ym > "2026-08") { assert.ok([...a, ...p].every(x => x == null), `AC ${ym}`); continue; }
+            assert.ok([...a, ...p].every(x => Number.isInteger(x)), `${s} ${ym} ganzzahlig`);
+            assert.equal(sum(a), sum(p), `Aktiva ≠ Passiva ${s} ${ym}`);
+            assert.ok(v(ym, "A-KASSE", s) > 0 && v(ym, "P-EK", s) > 0, `${s} ${ym}`);
+        }
+        if (ym <= "2026-08") { assert.equal(v(ym, "A-KASSE", "FC"), v(ym, "A-KASSE", "AC")); }
+        if (ym >= "2026-01") { for (const k of akt) { assert.equal(v(ym, k, "PY"), v(`2025${ym.slice(4)}`, k, "AC")); } }
+    }
+    const b = frows(fr, "Bilanz");
+    assert.ok(!b.some(x => x.KontoID === "K-EKQ"), "KPI-Zeile ohne Fakten");
+    assert.deepEqual([...new Set(b.filter(x => x.Stichtag).map(x => ymOf(x.Datum)))], ["2025-12", "2026-08"]);
+    const ekq = frows(fr, "Bilanzkonto").find(x => x.RowType === "KPI");
+    assert.equal(ekq.FormulaDef, "[Eigenkapital] / [Passiva]");
+    const q = v("2026-08", "P-EK", "AC") / sum(pas.map(k => v("2026-08", k, "AC")));
+    assert.ok(q > 0.2 && q < 0.7, `Eigenkapitalquote ${q}`);
+});
+ok("Rechenwerke: Kapitalfluss Anfangsbestand + Flüsse = Kasse der Bilanz, Anfangsbestand = Kasse des Vormonats", () => {
+    const cf = byMonth(fr, "Cashflow"), b = byMonth(fr, "Bilanz");
+    const dim = frows(fr, "Cashflowkonto");
+    const flows = dim.filter(x => x.RowType === "Account").map(x => x.KontoID);
+    assert.deepEqual(dim.find(x => x.KontoID === "CF-END").FormulaDef,
+        "[Anfangsbestand Zahlungsmittel] + [Operativer Cashflow] + [Investiver Cashflow] + [Finanzierungs-Cashflow]");
+    assert.ok(!frows(fr, "Cashflow").some(x => x.KontoID === "CF-END"), "Endbestand nur als Formel");
+    for (const ym of finMonths) {
+        for (const s of SCN) {
+            const end = b(ym, "A-KASSE", s);
+            if (end == null) { assert.equal(cf(ym, "CF-ANF", s), null); continue; }
+            assert.equal(cf(ym, "CF-ANF", s) + sum(flows.map(k => cf(ym, k, s))), end, `${s} ${ym}`);
+            // PL startet jedes Jahr vom Stand des Vorjahres (Ist oder Forecast)
+            const p = prevYm(ym);
+            if (p >= "2025-01" && (s !== "PL" || p.slice(0, 4) === ym.slice(0, 4))) { assert.equal(cf(ym, "CF-ANF", s), b(p, "A-KASSE", s), `ANF ${s} ${ym}`); }
+        }
+    }
+    assert.ok(finMonths.filter(ym => ym <= "2026-08").some(ym => cf(ym, "CF-INV", "AC") < 0) && finMonths.some(ym => cf(ym, "CF-AUF", "AC") > 0));
+    assert.ok(finMonths.every(ym => cf(ym, "CF-DIV", "PL") <= 0 && cf(ym, "CF-TIL", "PL") <= 0));
+});
+ok("Rechenwerke: Liquidität (Kasse = Bilanz, Zufluss ≥ 0, Abfluss ≤ 0, Änderung = Summe der Flüsse)", () => {
+    const l = byMonth(fr, "Liquiditaet", "ArtID"), b = byMonth(fr, "Bilanz");
+    const arts = frows(fr, "Liquiditaetsart");
+    assert.deepEqual(arts.map(x => x.Fluss), [null, "outflow", "inflow", "outflow", "stock"]);
+    const flows = arts.filter(x => x.Fluss !== "stock").map(x => x.ArtID);
+    for (const ym of finMonths) {
+        for (const s of SCN) {
+            assert.equal(l(ym, "L-KASSE", s), b(ym, "A-KASSE", s), `${s} ${ym}`);
+            for (const a of arts) {
+                const x = l(ym, a.ArtID, s);
+                if (x == null) { continue; }
+                if (a.Fluss === "inflow") { assert.ok(x >= 0, `${a.ArtID} ${s} ${ym}`); }
+                if (a.Fluss === "outflow") { assert.ok(x <= 0, `${a.ArtID} ${s} ${ym}`); }
+            }
+        }
+        const p = prevYm(ym);
+        if (p >= "2025-01" && ym <= "2026-08") { assert.equal(l(ym, "L-KASSE", "AC") - l(p, "L-KASSE", "AC"), sum(flows.map(k => l(ym, k, "AC"))), ym); }
+    }
+});
+ok("Rechenwerke: Rendite je Jahr (AC nur für geschlossene Jahre, PY = Vorjahr, EBIT und Umsatz wie GuV, Kapital = Aktiva)", () => {
+    const r = frows(fr, "Rendite");
+    const v = (y, k, s) => r.find(x => x.Jahr === y && x.KontoID === k)?.[s] ?? null;
+    assert.deepEqual([...new Set(r.map(x => x.KontoID))], ["R-EBIT", "R-UMS", "R-KAP"]);
+    for (const k of ["R-EBIT", "R-UMS", "R-KAP"]) {
+        assert.ok(v(2025, k, "AC") > 0 && v(2026, k, "AC") == null, k);
+        assert.equal(v(2026, k, "PY"), v(2025, k, "AC"), k);
+        assert.ok(v(2025, k, "PY") > 0 && v(2026, k, "PL") > 0 && v(2026, k, "FC") > 0, k);
+    }
+    const dim = frows(fr, "Renditekonto");
+    assert.equal(dim.find(x => x.KontoID === "R-ROI").FormulaDef, "[Umsatzrendite] * [Kapitalumschlag]");
+    assert.equal(dim.find(x => x.KontoID === "R-KU").RowType, "KPI factor");
+    // GuV 2025 aus den Fakten (Ganzzahl-Rundung der Simulation je Monat)
+    const k = new Map(frows(fr, "Konto").map(x => [x.KontoID, x]));
+    const f = frows(fr, "Fakten").filter(x => year(x.Datum) === "2025");
+    const ebit = f.reduce((s, x) => s + x.AC * k.get(x.KontoID).SignConvention, 0);
+    const rev = f.filter(x => k.get(x.KontoID).L1 === "Umsatzerlöse").reduce((s, x) => s + x.AC * k.get(x.KontoID).SignConvention, 0);
+    assert.ok(Math.abs(v(2025, "R-EBIT", "AC") - ebit) <= 12, `EBIT ${v(2025, "R-EBIT", "AC")} vs ${ebit}`);
+    assert.ok(Math.abs(v(2025, "R-UMS", "AC") - rev) <= 12, `Umsatz ${v(2025, "R-UMS", "AC")} vs ${rev}`);
+    const b = byMonth(fr, "Bilanz");
+    assert.equal(v(2025, "R-KAP", "AC"), sum(leafIds(fr, "Bilanzkonto", "Aktiva").map(a => b("2025-12", a, "AC"))));
+});
+ok("Rechenwerke: deterministisch, anderer Seed anders, check ohne Rot und Gelb", async () => {
+    const again = generate(FIN, proposeProfile(FIN, FOPTS).profile);
+    for (const n of ["Konto", "Bilanz", "Cashflow", "Liquiditaet", "Rendite"]) { assert.deepEqual(again.tables[n], fr.tables[n], n); }
+    const other = generate(FIN, proposeProfile(FIN, { ...FOPTS, seed: 4712 }).profile);
+    assert.notDeepEqual(other.tables.Bilanz.rows, fr.tables.Bilanz.rows);
+    const out = path.join(TMP, "finance");
+    writeOutput(out, fr, FIN, { profile: fp.profile });
+    const c = await checkData({ schema: FIN, dataDir: out });
+    assert.equal(c.counts.red, 0, formatCheck(c));
+    assert.equal(c.counts.yellow, 0, formatCheck(c));
+});
+ok("Rechenwerke ohne GuV-Fakten: synthetische Treiber, Bilanz trotzdem ausgeglichen", () => {
+    const s = structuredClone(FIN);
+    s.tables = s.tables.filter(t => !["Konto", "Fakten"].includes(t.name));
+    s.relationships = s.relationships.filter(r => ![r.from[0], r.to[0]].some(n => ["Konto", "Fakten"].includes(n)));
+    delete s.usage?.requiredValues?.Konto;
+    const r = generate(s, proposeProfile(s, FOPTS).profile);
+    const v = byMonth(r, "Bilanz");
+    const akt = leafIds(r, "Bilanzkonto", "Aktiva"), pas = leafIds(r, "Bilanzkonto", "Passiva");
+    for (const ym of finMonths.filter(ym => ym <= "2026-08")) { assert.equal(sum(akt.map(k => v(ym, k, "AC"))), sum(pas.map(k => v(ym, k, "AC"))), ym); }
+    assert.ok(frows(r, "Rendite").find(x => x.Jahr === 2025 && x.KontoID === "R-EBIT").AC > 0);
 });
 
 for (const [label, fn] of pending) {

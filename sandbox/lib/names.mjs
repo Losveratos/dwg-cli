@@ -7,6 +7,8 @@
 //   monthNames, weekdayNames    je Sprache
 //   categoryDefaults(topic, lang)   Werte und Gewichte für bekannte Kategorien (Kanal, Segment …)
 //   pnlTemplate(lang)           GuV: Block, Gruppe, Konto mit Klasse, Anteil am Umsatz, fix/variabel
+//   pnlFormulas(lang)           Rechenzeilen der GuV (Staffelform) und Margen
+//   statementTemplate(kind, lang)   Bilanz, Kapitalflussrechnung, Rendite (DuPont), Liquiditätsarten
 //   slug(text)                  Kleinbuchstaben, Umlaute ausgeschrieben, nur a-z 0-9 . -
 
 export const LANGS = ["de", "en"];
@@ -134,7 +136,8 @@ export function categoryDefaults(topic, lang) {
 
 /**
  * GuV-Vorlage: Blöcke (Ebene 1) mit Gruppen (Ebene 2) und Konten (Ebene 3).
- * cls: revenue, deduction (Erlösminderung), cost. ratio: Anteil am Bruttoumsatz. fixed: ohne Saison.
+ * cls: revenue, deduction (Erlösminderung), cost. ratio: Anteil am Bruttoumsatz. fixed: ohne Saison. tag: Rolle des Blocks
+ * in der Finanzsimulation (material, depreciation).
  * Das erste Konto (Bruttoumsatz) trägt Menge, Preis und Umsatz der Faktentabelle.
  */
 export function pnlTemplate(lang) {
@@ -149,7 +152,7 @@ export function pnlTemplate(lang) {
             ] },
             { name: t("Sonstige Erlöse", "Other revenue"), accounts: [{ name: t("Sonstige Erlöse", "Other revenue"), ratio: 0.015 }] },
         ] },
-        { name: t("Materialaufwand", "Cost of materials"), cls: "cost", groups: [
+        { name: t("Materialaufwand", "Cost of materials"), cls: "cost", tag: "material", groups: [
             { name: t("Rohstoffe", "Raw materials"), accounts: [
                 { name: t("Rohstoffe", "Raw materials"), ratio: 0.3 },
                 { name: t("Hilfsstoffe", "Supplies"), ratio: 0.04 },
@@ -175,10 +178,92 @@ export function pnlTemplate(lang) {
                 { name: t("Beratung", "Consulting"), ratio: 0.008 },
             ] },
         ] },
-        { name: t("Abschreibungen", "Depreciation"), cls: "cost", groups: [
+        { name: t("Abschreibungen", "Depreciation"), cls: "cost", tag: "depreciation", groups: [
             { name: t("Abschreibungen", "Depreciation"), accounts: [{ name: t("Abschreibungen Sachanlagen", "Depreciation of fixed assets"), ratio: 0.03, fixed: true }] },
         ] },
     ];
+}
+
+/**
+ * Rechenzeilen der GuV in Staffelform: je Eintrag nach dem Block an Position `after` (Index in pnlTemplate) eine
+ * Formel (laufende Summe: vorige Formel plus die Blöcke seither) und eine Marge (Formel / Umsatzblock).
+ */
+export function pnlFormulas(lang) {
+    const de = L(lang) === "de";
+    const t = (deName, enName) => (de ? deName : enName);
+    return [
+        { after: 1, code: "ROH", name: t("Rohertrag", "Gross profit"), kpi: t("Rohertragsmarge", "Gross margin") },
+        { after: 3, code: "EBITDA", name: "EBITDA", kpi: t("EBITDA-Marge", "EBITDA margin") },
+        { after: 4, code: "EBIT", name: "EBIT", kpi: t("EBIT-Marge", "EBIT margin") },
+        // nur, wenn Pflichtwerte Blöcke hinter die Abschreibungen setzen
+        { after: null, code: "ERG", name: t("Ergebnis", "Result"), kpi: t("Ergebnismarge", "Result margin") },
+    ];
+}
+
+/**
+ * Vorlagen für Bestands- und Rechenwerke (Kontenrahmen nach HGB-Gliederung, generisch). Je Zeile:
+ * code (Schlüssel), name, l1 (Block; fehlt = eigene Wurzel), type (RowType mit Token), formula, sign, vi (VarianceInvert),
+ * item (Größe aus der Finanzsimulation), flow (Token für ChartKitchen stockflow).
+ *   balance   Bilanz: Aktiva und Passiva als Monatsendstände, Eigenkapitalquote
+ *   cashflow  Kapitalflussrechnung (indirekt): Anfangsbestand, drei Bereiche, Endbestand als Formel
+ *   roi       Rendite nach DuPont: EBIT, Umsatz, Kapital je Jahr, Umsatzrendite × Kapitalumschlag
+ *   liquidity Liquiditätsarten für Bestand und Fluss: Flüsse mit Richtung, Kasse als Bestand
+ */
+export function statementTemplate(kind, lang) {
+    const de = L(lang) === "de";
+    const t = (deName, enName) => (de ? deName : enName);
+    if (kind === "balance") {
+        const A = t("Aktiva", "Assets"), P = t("Passiva", "Equity and liabilities");
+        return [
+            { code: "A-SACH", name: t("Sachanlagen", "Property, plant and equipment"), l1: A, type: "Account stock", item: "fixedAssets" },
+            { code: "A-VORR", name: t("Vorräte", "Inventories"), l1: A, type: "Account stock", vi: true, item: "inventory" },
+            { code: "A-FORD", name: t("Forderungen LuL", "Trade receivables"), l1: A, type: "Account stock", vi: true, item: "receivables" },
+            { code: "A-KASSE", name: t("Kasse und Bank", "Cash and cash equivalents"), l1: A, type: "Account stock", item: "cash" },
+            { code: "P-EK", name: t("Eigenkapital", "Equity"), l1: P, type: "Account stock", item: "equity" },
+            { code: "P-RUECK", name: t("Rückstellungen", "Provisions"), l1: P, type: "Account stock", vi: true, item: "provisions" },
+            { code: "P-BANK", name: t("Verbindlichkeiten Kreditinstitute", "Bank loans"), l1: P, type: "Account stock", vi: true, item: "bankDebt" },
+            { code: "P-VLL", name: t("Verbindlichkeiten LuL", "Trade payables"), l1: P, type: "Account stock", vi: true, item: "payables" },
+            { code: "K-EKQ", name: t("Eigenkapitalquote", "Equity ratio"), type: "KPI", formula: `[${t("Eigenkapital", "Equity")}] / [${P}]` },
+        ];
+    }
+    if (kind === "cashflow") {
+        const OP = t("Operativer Cashflow", "Operating cash flow"), INV = t("Investiver Cashflow", "Investing cash flow"),
+            FIN = t("Finanzierungs-Cashflow", "Financing cash flow"), ANF = t("Anfangsbestand Zahlungsmittel", "Opening cash");
+        return [
+            { code: "CF-ANF", name: ANF, type: "Account opening", item: "cashOpening" },
+            { code: "CF-JUE", name: t("Jahresüberschuss", "Net income"), l1: OP, type: "Account", item: "netIncome" },
+            { code: "CF-AFA", name: t("Abschreibungen", "Depreciation"), l1: OP, type: "Account", item: "depreciation" },
+            { code: "CF-WC", name: t("Veränderung Working Capital", "Change in working capital"), l1: OP, type: "Account", item: "wcChange" },
+            { code: "CF-INV", name: t("Investitionen Sachanlagen", "Capital expenditure"), l1: INV, type: "Account", item: "capex" },
+            { code: "CF-ABG", name: t("Anlagenabgänge", "Asset disposals"), l1: INV, type: "Account", item: "disposals" },
+            { code: "CF-AUF", name: t("Aufnahme Darlehen", "Loan proceeds"), l1: FIN, type: "Account", item: "loanIn" },
+            { code: "CF-TIL", name: t("Tilgung Darlehen", "Loan repayment"), l1: FIN, type: "Account", item: "repayment" },
+            { code: "CF-DIV", name: t("Dividende", "Dividend"), l1: FIN, type: "Account", item: "dividend" },
+            { code: "CF-END", name: t("Endbestand Zahlungsmittel", "Closing cash"), type: "Formula stock", formula: `[${ANF}] + [${OP}] + [${INV}] + [${FIN}]` },
+        ];
+    }
+    if (kind === "roi") {
+        const E = "EBIT", U = t("Nettoumsatz", "Net sales"), K = t("Investiertes Kapital", "Capital employed"),
+            UR = t("Umsatzrendite", "Return on sales"), KU = t("Kapitalumschlag", "Capital turnover");
+        return [
+            { code: "R-EBIT", name: E, type: "Account", item: "ebit" },
+            { code: "R-UMS", name: U, type: "Account", item: "revenue" },
+            { code: "R-KAP", name: K, type: "Account stock", vi: true, item: "capital" },
+            { code: "R-UR", name: UR, type: "KPI", formula: `[${E}] / [${U}]` },
+            { code: "R-KU", name: KU, type: "KPI factor", formula: `[${U}] / [${K}]` },
+            { code: "R-ROI", name: "ROI", type: "KPI", formula: `[${UR}] * [${KU}]` },
+        ];
+    }
+    if (kind === "liquidity") {
+        return [
+            { code: "L-OP", name: t("Operativer Cashflow", "Operating cash flow"), flow: null, item: "cfOperating" },
+            { code: "L-INV", name: t("Investitionen", "Investments"), flow: "outflow", item: "cfInvesting" },
+            { code: "L-DAR", name: t("Darlehensaufnahme", "New borrowing"), flow: "inflow", item: "loanIn" },
+            { code: "L-AUS", name: t("Tilgung und Dividende", "Repayment and dividend"), flow: "outflow", item: "payout" },
+            { code: "L-KASSE", name: t("Kasse und Bank", "Cash and cash equivalents"), flow: "stock", item: "cash" },
+        ];
+    }
+    return [];
 }
 
 /** Klasse eines GuV-Namens: revenue, deduction, cost oder null */

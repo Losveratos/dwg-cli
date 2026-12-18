@@ -6,13 +6,15 @@
 //   ROLE_DEFAULTS, SCENARIOS   Standardwerte je Rolle und Szenario
 //   scenarioOf(name)           "Umsatz PY" → { code: "PY", family: "umsatz" }
 //   scenarioCode(text)         "Vorjahr" → "PY"
-//   accountStructure(tp, lang) Konten (GuV-Vorlage mit Pflichtwerten) oder generische Ebenen für eine Tabelle
+//   accountStructure(tp, lang) Konten (GuV-Vorlage mit Pflichtwerten, Zwischensummen, Formel- und KPI-Zeilen nach
+//                              Spaltenvertrag), Rechenwerke aus der Vorlage oder generische Ebenen für eine Tabelle
+//   STATEMENTS                 Rechenwerke mit Werten aus der Finanzsimulation: balance, cashflow, roi, liquidity
 //   months(from, to)           ["2025-01", …]
 //
 // Rollen: key, foreignKey, date, datepart, amount, quantity, price, percent, scenario, category, level, name, email,
 // phone, code, text, bool, sortOf, constant, null.
 import { createRng } from "./rng.mjs";
-import { categoryDefaults, pnlTemplate, pnlClass } from "./names.mjs";
+import { categoryDefaults, pnlTemplate, pnlFormulas, pnlClass, statementTemplate } from "./names.mjs";
 
 export const PROFILE_VERSION = 1;
 export const DEFAULT_MAX_ROWS = 200000;
@@ -137,6 +139,12 @@ const RX = {
     rowType: /^(rowtype|row type|zeilentyp|kontotyp|account type|knotentyp|node type)$/,
     area: /^(bereich|area|kontoart|kontenart|account class|kontenklasse|kategorie)$/,
     sortOrder: /^(sortorder|sort order|sortierung|reihenfolge|sort|order)$/,
+    formulaDef: /^(formuladef|formula def|formula|formel|formeldef|formel def|berechnung|definition)$/,
+    displayInvert: /^(displayinvert|display invert|anzeige invertiert|anzeige umkehren|invert display)$/,
+    varianceInvert: /^(varianceinvert|variance invert|abweichung invertiert|abweichung umkehren|invert variance)$/,
+    bridge: /(brückentyp|brueckentyp|brücke|bruecke|bridge|bridge type|bridgetype|ck rowtype|ck row type)/,
+    flow: /^(fluss|flow|flusstyp|flow type|flowtype|richtung|direction|zeilentyp|row type|rowtype|token)$/,
+    closing: /^(stichtag|ist stichtag|bilanzstichtag|reporting date|closing|closing date|is closing|isclosing|period end|periodenende|ultimo)$/,
 };
 
 const TOPIC = [
@@ -213,11 +221,17 @@ function guessLang(schema) {
 const stems = s => words(s).split(" ").filter(w => w.length >= 4).map(w => w.slice(0, 5));
 const shareStem = (a, b) => { const sa = stems(a), sb = stems(b); return sa.some(x => sb.some(y => x === y)); };
 
+/** Strukturen mit eigener Vorlage und Werten aus der Finanzsimulation (Bestände und Rechenwerke) */
+export const STATEMENTS = new Set(["balance", "cashflow", "roi", "liquidity"]);
+
 /**
- * Konten einer Tabelle mit GuV-Struktur oder generische Ebenen.
+ * Konten einer Tabelle: GuV-Vorlage, Bilanz, Kapitalflussrechnung, Rendite, Liquiditätsarten oder generische Ebenen.
  * @param tp     Tabellenprofil (columns mit Rollen; level: k, attr, parent; values = Pflichtwerte)
- * @returns {{ structure, leaves: Node[], nodes: Node[], depthOf(k) }}
- *   Node: { path: [Block, Gruppe, Konto], cls, ratio, fixed, revenueLeaf, sign, block, isLeaf, sortOrder, required }
+ * @returns {{ structure, rows: Node[], leaves: Node[], nodes: Node[], depthOf(k), levels }}
+ *   rows: alle Zeilen der Dimension in Reihenfolge (Zwischensummen nur mit Parent-Spalte, Rechenzeilen nur mit
+ *   RowType und FormulaDef); leaves: Konten mit Fakten; nodes: Zwischensummen (Blöcke)
+ *   Node: { kind: account|subtotal|formula|kpi, name, path, code, rowType, formula, sign, di, vi, cls, tag, item, flow,
+ *           block, parent, isLeaf, sortOrder, blockSort, ratio, fixed, revenueLeaf }
  */
 export function accountStructure(tp, lang) {
     const cols = Object.entries(tp.columns ?? {});
@@ -225,6 +239,10 @@ export function accountStructure(tp, lang) {
         .sort((a, b) => a.k - b.k);
     const n = Math.max(1, ...levels.map(l => l.k));
     const nameCol = cols.find(([, s]) => s.role === "name" && s.kind === "account");
+    const has = attr => cols.some(([, s]) => s.role === "level" && s.attr === attr);
+    const parentChild = cols.some(([, s]) => s.role === "level" && s.parent);
+    const calcRows = has("rowType") && has("formula");
+    if (STATEMENTS.has(tp.structure)) { return statementStructure(tp, lang, levels, n, nameCol, { parentChild, calcRows }); }
     if (tp.structure !== "pnl") { return genericLevels(tp, lang, levels, n); }
     const depthOf = k => (n === 1 ? 0 : n === 2 ? (k === 1 ? 0 : 2) : Math.min(k - 1, 2));
     // Vorlage flach: je Konto Pfad [Block, Gruppe, Konto]
@@ -232,7 +250,7 @@ export function accountStructure(tp, lang) {
     for (const b of pnlTemplate(lang)) {
         for (const g of b.groups) {
             for (const a of g.accounts) {
-                leaves.push({ path: [b.name, g.name, a.name], cls: g.cls ?? b.cls, ratio: a.ratio, fixed: Boolean(a.fixed), revenueLeaf: Boolean(a.revenueLeaf) });
+                leaves.push({ path: [b.name, g.name, a.name], cls: g.cls ?? b.cls, tag: b.tag ?? null, ratio: a.ratio, fixed: Boolean(a.fixed), revenueLeaf: Boolean(a.revenueLeaf) });
             }
         }
     }
@@ -262,27 +280,156 @@ export function accountStructure(tp, lang) {
         }
         const c = cls ?? "cost";
         const block = d === 0 ? v : blockOf(c);
-        const leaf = { path: [block, v, v], cls: c, ratio: c === "revenue" ? 0.03 : 0.02, fixed: false, revenueLeaf: false, added: true };
+        const leaf = { path: [block, v, v], cls: c, tag: null, ratio: c === "revenue" ? 0.03 : 0.02, fixed: false, revenueLeaf: false, added: true };
         // eigene Gruppe, hinter das letzte Konto desselben Blocks
         let at = -1;
         leaves.forEach((l, i) => { if (l.path[0] === block) { at = i; } });
         leaves = at < 0 ? [...leaves, leaf] : [...leaves.slice(0, at + 1), leaf, ...leaves.slice(at + 1)];
         claimed[d].add(v);
     }
-    // Blöcke, Sortierung, Vorzeichen
+    // Blöcke, Vorzeichen: Erlöse +1, Erlösminderungen -1 (gezeigt mit Minus), Kosten -1 positiv gezeigt
     const blocks = [...new Set(leaves.map(l => l.path[0]))];
     const perBlock = new Map();
     for (const l of leaves) {
         const b = blocks.indexOf(l.path[0]);
         const j = perBlock.get(b) ?? 0;
         perBlock.set(b, j + 1);
-        Object.assign(l, { block: b, isLeaf: true, sign: l.cls === "revenue" ? 1 : -1, sortOrder: (b + 1) * 10 + j + 1, blockSort: (b + 1) * 10, index: j });
+        Object.assign(l, { kind: "account", name: l.path[2] ?? l.path[l.path.length - 1], rowType: "Account", block: b, parent: b, isLeaf: true,
+            sign: l.cls === "revenue" ? 1 : -1, di: l.cls === "cost", vi: false, index: j });
     }
-    const nodes = blocks.map((name, b) => ({ path: [name, null, null], cls: leaves.find(l => l.block === b).cls, isLeaf: false, block: b,
-        sign: leaves.find(l => l.block === b).cls === "revenue" ? 1 : -1, sortOrder: (b + 1) * 10, blockSort: (b + 1) * 10 }));
+    const nodes = blocks.map((name, b) => {
+        const kids = leaves.filter(l => l.block === b);
+        const cls = kids.every(l => l.cls === "cost") ? "cost" : kids[0].cls;
+        // Zwischensumme +1: die Kinder sind schon mit ihrem Vorzeichen gerechnet; Kostenblock positiv gezeigt
+        return { kind: "subtotal", name, path: [name, null, null], cls, tag: kids[0].tag, block: b, blockId: b, parent: null, isLeaf: false,
+            rowType: "Subtotal", sign: 1, di: kids.every(l => l.di), vi: false };
+    });
     if (!leaves.some(l => l.revenueLeaf)) { const r = leaves.find(l => l.cls === "revenue"); if (r) { r.revenueLeaf = true; r.ratio = 1; } }
-    return { structure: "pnl", leaves, nodes, depthOf, levels: n };
+    // Reihenfolge: Block (Zwischensumme, Konten), nach den Blöcken der Vorlage die Rechenzeilen in Staffelform
+    const order = [];
+    const after = new Map();
+    if (calcRows) {
+        const revBlock = nodes.find(nd => nd.cls === "revenue")?.name ?? blocks[0];
+        let prev = null, from = 0;
+        for (const f of pnlFormulas(lang)) {
+            const at = f.after ?? (blocks.length > 5 ? blocks.length - 1 : null);
+            if (at == null || at >= blocks.length || at < from) { continue; }
+            const terms = [...(prev ? [prev] : []), ...blocks.slice(from, at + 1)];
+            const fx = { kind: "formula", code: f.code, name: f.name, path: [f.name, null, null], rowType: "Formula",
+                formula: terms.map(x => `[${x}]`).join(" + "), sign: 1, di: false, vi: false, isLeaf: false, block: null, parent: null };
+            const kx = { kind: "kpi", code: f.code, name: f.kpi, path: [f.kpi, null, null], rowType: "KPI",
+                formula: `[${f.name}] / [${revBlock}]`, sign: 1, di: false, vi: false, isLeaf: false, block: null, parent: null };
+            after.set(at, [fx, kx]);
+            prev = f.name;
+            from = at + 1;
+        }
+    }
+    blocks.forEach((_, b) => {
+        order.push(nodes[b], ...leaves.filter(l => l.block === b), ...(after.get(b) ?? []));
+    });
+    numberRows(order);
+    const rows = order.filter(nd => (nd.kind !== "subtotal" || parentChild));
+    return { structure: "pnl", rows, leaves, nodes, depthOf, levels: n };
 }
+
+/**
+ * SortOrder eindeutig und aufsteigend: je Block oder Wurzelzeile ein Zehnerschritt (10, 20 …), Kinder 11, 12 …;
+ * mehr als neun Kinder schieben den nächsten Block weiter. blockSort = SortOrder des Blocks (für L1 Sort).
+ */
+function numberRows(order) {
+    let cursor = 10;
+    const next10 = v => Math.ceil(v / 10) * 10;
+    let blockSort = null, open = null;
+    let prev = null;
+    for (const nd of order) {
+        if (nd.kind === "kpi" && prev?.kind === "formula") {
+            // Marge direkt hinter ihrer Formel
+            nd.sortOrder = cursor++;
+            nd.blockSort = nd.sortOrder;
+            prev = nd;
+            continue;
+        }
+        prev = nd;
+        if (nd.kind === "subtotal" || nd.parent == null) {
+            cursor = next10(cursor);
+            nd.sortOrder = cursor;
+            nd.blockSort = cursor;
+            blockSort = cursor;
+            open = nd.kind === "subtotal" ? nd.blockId : null;
+            cursor++;
+            continue;
+        }
+        if (nd.parent !== open) {
+            // Kind ohne vorausgehende Zwischensumme (Vorlage ohne Block-Zeile): neuer Zehnerschritt
+            cursor = next10(cursor);
+            blockSort = cursor;
+            open = nd.parent;
+            cursor++;
+        }
+        nd.sortOrder = cursor++;
+        nd.blockSort = blockSort;
+    }
+}
+
+/** Bilanz, Kapitalflussrechnung, Rendite, Liquiditätsarten aus der Vorlage; Pflichtwerte ersetzen Namen in Reihenfolge */
+function statementStructure(tp, lang, levels, n, nameCol, { parentChild, calcRows }) {
+    const kind = tp.structure;
+    const tpl = statementTemplate(kind, lang).map(r => ({ ...r }));
+    // Pflichtwerte: Ebene 1 auf Blöcke, Namen auf Konten (gleich ohne Groß und Klein, sonst die ersten freien)
+    const renames = new Map();
+    const apply = (list, values, get, set) => {
+        const taken = new Set();
+        const open = [];
+        for (const v of values ?? []) {
+            const hit = list.find(x => get(x).toLowerCase() === String(v).toLowerCase());
+            if (hit) { taken.add(get(hit)); if (get(hit) !== v) { renames.set(get(hit), v); set(get(hit), v); } } else { open.push(v); }
+        }
+        for (const v of open) {
+            const free = [...new Set(list.map(get))].find(h => !taken.has(h));
+            if (!free) { break; }
+            taken.add(v);
+            renames.set(free, v);
+            set(free, v);
+        }
+    };
+    const l1Vals = levels.find(l => l.k === 1)?.values ?? [];
+    const blockRows = tpl.filter(r => r.l1);
+    apply(blockRows, l1Vals, r => r.l1, (from, to) => { for (const r of tpl) { if (r.l1 === from) { r.l1 = to; } } });
+    const leafVals = [...(nameCol?.[1].values ?? []), ...(levels.find(l => l.k === 2)?.values ?? [])];
+    apply(tpl.filter(r => !r.formula), leafVals, r => r.name, (from, to) => { for (const r of tpl) { if (r.name === from) { r.name = to; } } });
+    for (const r of tpl) {
+        if (r.formula) { for (const [from, to] of renames) { r.formula = r.formula.split(`[${from}]`).join(`[${to}]`); } }
+    }
+    const blocks = [...new Set(tpl.filter(r => r.l1).map(r => r.l1))];
+    const leaves = [], rows = [], nodes = [];
+    const order = [];
+    const seen = new Set();
+    for (const r of tpl) {
+        if (r.formula && !calcRows) { continue; }
+        const b = r.l1 ? blocks.indexOf(r.l1) : null;
+        if (b != null && !seen.has(b)) {
+            seen.add(b);
+            const kids = tpl.filter(x => x.l1 === r.l1);
+            const stock = kids.every(x => /stock/.test(x.type ?? ""));
+            const sub = { kind: "subtotal", name: r.l1, path: [r.l1, null], code: `S-${slugCode(r.l1)}`, rowType: `Subtotal${stock ? " stock" : ""}`,
+                sign: 1, di: false, vi: false, isLeaf: false, block: b, blockId: b, parent: null };
+            nodes.push(sub);
+            order.push(sub);
+        }
+        const isCalc = Boolean(r.formula);
+        const type = r.type ?? (isCalc ? "Formula" : "Account");
+        const nd = { kind: isCalc ? (/^kpi/i.test(type) ? "kpi" : "formula") : "account", name: r.name, path: r.l1 ? [r.l1, r.name] : [r.name, null],
+            code: r.code, rowType: type, formula: r.formula ?? null, sign: 1, di: false, vi: Boolean(r.vi), item: r.item ?? null,
+            flow: r.flow ?? null, isLeaf: !isCalc, block: b, parent: b, stock: /stock/.test(type), opening: /opening/.test(type) };
+        if (nd.isLeaf) { leaves.push(nd); }
+        order.push(nd);
+    }
+    numberRows(order);
+    for (const nd of order) { if (nd.kind !== "subtotal" || parentChild) { rows.push(nd); } }
+    return { structure: kind, rows, leaves, nodes, depthOf: k => k - 1, levels: n };
+}
+
+const slugCode = s => String(s).normalize("NFD").replace(/[^A-Za-z]/g, "").slice(0, 6).toUpperCase() || "X";
 
 /** generische Ebenen: Bereich A, Gruppe A1, Untergruppe A1a …; Pflichtwerte ersetzen die ersten erzeugten Namen */
 function genericLevels(tp, lang, levels, n) {
@@ -312,7 +459,27 @@ function genericLevels(tp, lang, levels, n) {
         paths = next;
     }
     const leaves = paths.map((p, i) => ({ path: p.slice(), cls: null, isLeaf: true, block: 0, sign: 1, sortOrder: i + 1, blockSort: 1, index: i }));
-    return { structure: "generic", leaves, nodes: [], depthOf: k => k - 1, levels: n };
+    return { structure: "generic", rows: leaves, leaves, nodes: [], depthOf: k => k - 1, levels: n };
+}
+
+/** Art eines Rechenwerks aus Tabellen- und Spaltennamen der Kontentabelle, ihrer Fakten und den Pflichtwerten */
+function statementKind(t, refFacts, reqVals) {
+    const own = words(t.name);
+    const facts = refFacts.map(f => words(f.name)).join(" ");
+    const text = `${own} ${facts}`;
+    if (/cash ?flow|kapitalfluss|geldfluss|mittelfluss|finanzfluss|zahlungsstrom/.test(text)) { return "cashflow"; }
+    if (/bilanz|balance|aktiva|passiva|vermögen|vermoegen/.test(text) || reqVals.some(v => /^(aktiva|passiva|assets|liabilities|equity and liabilities)$/i.test(String(v)))
+        || refFacts.some(f => f.columns.some(c => c.dataType === "boolean" && RX.closing.test(words(c.name))))) { return "balance"; }
+    if (/rendite|(^| )roi( |$)|roce|dupont|kapitalrendite|return on/.test(text)) { return "roi"; }
+    return null;
+}
+
+/** Liquiditätsarten: Tabellenname mit Liquidität, oder Richtungsspalte und Fakten mit Liquidität/Kasse im Namen */
+function liquidityLike(t, refFacts) {
+    const own = words(t.name);
+    if (/liquidit|zahlungsmittelart|cash ?(type|kind|art)/.test(own)) { return true; }
+    const flowCol = t.columns.some(c => c.dataType === "string" && RX.flow.test(words(c.name)));
+    return flowCol && refFacts.some(f => /liquidit|cash|kasse|zahlungsmittel/.test(words(f.name)));
 }
 
 // ---------------------------------------------------------------- Vorschlag
@@ -420,7 +587,13 @@ export function proposeProfile(schema, { rows: rowsOpt = {}, from, to, actualTo,
     }
 
     // ---- Dimensionen, Brücken, Fakten: Rollen je Spalte
-    const accountTables = new Set();
+    const accountTables = new Set(), statementTables = new Set();
+    // Tabellen, die per Fremdschlüssel auf eine Tabelle zeigen (Fakten einer Kontentabelle)
+    const refBy = new Map();
+    for (const [k, fk] of fks) {
+        const from = byName.get(k.split("\u0000")[0]);
+        if (from) { refBy.set(fk.to[0], [...(refBy.get(fk.to[0]) ?? []), from]); }
+    }
     for (const t of tables.filter(t => !dateTables.has(t.name))) {
         const topic = tableTopic(t);
         const st = sortTargets(t);
@@ -429,6 +602,7 @@ export function proposeProfile(schema, { rows: rowsOpt = {}, from, to, actualTo,
         const isFact = t.kind === "fact";
         const levelCols = t.columns.filter(c => RX.level.test(words(c.name)) || RX.parent.test(words(c.name)));
         const isAccount = !isFact && (topic === "account" || levelCols.length > 0);
+        const liquidity = !isFact && !isAccount && liquidityLike(t, refBy.get(t.name) ?? []);
         const scen = new Map();
         // Familien der Szenario-Spalten
         if (isFact) {
@@ -464,6 +638,9 @@ export function proposeProfile(schema, { rows: rowsOpt = {}, from, to, actualTo,
                 cols[c.name] = spec;
                 continue;
             }
+            // SortOrder der Kontentabelle: eindeutig je Zeile, auch wenn eine Ebene danach sortiert
+            if (isAccount && topic === "account" && RX.sortOrder.test(w) && isNum(c.dataType)) { cols[c.name] = { role: "level", attr: "sortOrder" }; continue; }
+            if (liquidity && c.dataType === "string" && RX.flow.test(w)) { cols[c.name] = { role: "level", attr: "flow", ...(values ? { values } : {}) }; continue; }
             if (st.has(c.name)) { cols[c.name] = { role: "sortOf", of: st.get(c.name) }; continue; }
             // ohne sortBy (Lakehouse): "KanalSort", "Kanal_Sort", "Kanal Reihenfolge" sortiert die Spalte "Kanal"
             const so = isNum(c.dataType) && /^(.+?) ?(sort|sortierung|order|reihenfolge|sortorder|sort order)$/.exec(w);
@@ -476,8 +653,13 @@ export function proposeProfile(schema, { rows: rowsOpt = {}, from, to, actualTo,
                 if (topic === "account") {
                     if (RX.sign.test(w)) { cols[c.name] = { role: "level", attr: "sign" }; continue; }
                     if (RX.rowType.test(w)) { cols[c.name] = { role: "level", attr: "rowType" }; continue; }
-                    if (RX.area.test(w) && c.dataType === "string") { cols[c.name] = { role: "level", attr: "area" }; continue; }
+                    if (RX.area.test(w) && c.dataType === "string") { cols[c.name] = { role: "level", attr: "area", ...(values ? { values } : {}) }; continue; }
                     if (RX.sortOrder.test(w) && isNum(c.dataType)) { cols[c.name] = { role: "level", attr: "sortOrder" }; continue; }
+                    if (RX.formulaDef.test(w) && c.dataType === "string") { cols[c.name] = { role: "level", attr: "formula" }; continue; }
+                    if (RX.displayInvert.test(w)) { cols[c.name] = { role: "level", attr: "displayInvert" }; continue; }
+                    if (RX.varianceInvert.test(w)) { cols[c.name] = { role: "level", attr: "varianceInvert" }; continue; }
+                    if (RX.bridge.test(w) && c.dataType === "string") { cols[c.name] = { role: "level", attr: "bridge" }; continue; }
+                    if (RX.unit.test(w) && c.dataType === "string") { cols[c.name] = { role: "level", attr: "unit" }; continue; }
                     if (RX.comment.test(w) || /invert|brücke|bruecke|bridge/.test(w)) { cols[c.name] = { role: "null" }; continue; }
                     if (c.dataType === "string" && (w === words(t.name) || /^(konto|account|kontoname|account name|bezeichnung|name|kontobezeichnung|position)$/.test(w))) {
                         cols[c.name] = { role: "name", kind: "account", ...(values ? { values } : {}) };
@@ -501,13 +683,30 @@ export function proposeProfile(schema, { rows: rowsOpt = {}, from, to, actualTo,
             cols[c.name] = spec;
         }
         const tp = { rows: 0, columns: cols };
+        if (liquidity) {
+            // Liquiditätsarten: Name (sortierte oder erste Textspalte), Richtung als Token für ChartKitchen stockflow
+            const sorted = [...st.values()].find(n => cols[n] && t.columns.find(c => c.name === n)?.dataType === "string");
+            const nameCol = sorted ?? Object.entries(cols).find(([n, s]) => s.role !== "key" && s.role !== "level" && t.columns.find(c => c.name === n)?.dataType === "string")?.[0];
+            const nameReq = nameCol ? req.get(`${t.name}\u0000${nameCol}`) : null;
+            if (nameCol) { cols[nameCol] = { role: "name", kind: "account", ...(nameReq ? { values: nameReq } : {}) }; }
+            for (const spec of Object.values(cols)) { if (spec.role === "key") { delete spec.pattern; } }
+            tp.structure = "liquidity";
+            statementTables.add(t.name);
+            note(`'${t.name}': Liquiditätsarten aus der Vorlage (Flüsse und Kassenbestand, Werte aus der Finanzsimulation).`);
+        }
         if (isAccount) {
             const hasLevels = Object.values(cols).some(s => s.role === "level" && s.level != null);
             const reqVals = Object.values(cols).flatMap(s => (s.role === "level" || s.role === "name" ? s.values ?? [] : []));
+            const stmt = statementKind(t, refBy.get(t.name) ?? [], reqVals);
             const pnlLike = reqVals.length ? reqVals.some(v => pnlClass(v)) : topic === "account";
-            tp.structure = pnlLike ? "pnl" : "generic";
+            tp.structure = stmt ?? (pnlLike ? "pnl" : "generic");
             if (!hasLevels && tp.structure === "generic") { delete tp.structure; }
-            if (tp.structure === "pnl") {
+            if (stmt) {
+                for (const spec of Object.values(cols)) { if (spec.role === "key") { delete spec.pattern; } }
+                statementTables.add(t.name);
+                const label = { balance: "Bilanz (Aktiva, Passiva, Monatsendstände)", cashflow: "Kapitalflussrechnung (Anfangsbestand, Flüsse, Endbestand)", roi: "Rendite nach DuPont (Jahreswerte)" }[stmt];
+                note(`'${t.name}': ${label} aus der Vorlage, Werte aus der Finanzsimulation.`);
+            } else if (tp.structure === "pnl") {
                 const hasSign = Object.values(cols).some(s => s.attr === "sign");
                 tp.costSign = hasSign ? "positive" : "negative";
                 for (const spec of Object.values(cols)) { if (spec.role === "key") { delete spec.pattern; } }
@@ -583,6 +782,22 @@ export function proposeProfile(schema, { rows: rowsOpt = {}, from, to, actualTo,
         }
         const dc = cols.find(([, s]) => s.role === "foreignKey" && dateTables.has(s.to[0]) && !s.offset)?.[0]
             ?? Object.entries(tp.columns).find(([, s]) => s.role === "date")?.[0] ?? null;
+        // Fakten eines Rechenwerks (Bilanz, Kapitalfluss, Rendite, Liquidität): je Periode und Konto eine Zeile aus der
+        // Finanzsimulation, ohne Kombinationen und Geschichten
+        const stmtCol = cols.find(([, s]) => s.role === "foreignKey" && statementTables.has(s.to[0]));
+        if (stmtCol) {
+            const target = profile.tables[stmtCol[1].to[0]];
+            const yearCol = !dc ? cols.find(([, s]) => s.role === "datepart" && s.part === "year")?.[0] ?? null : null;
+            const periods = dc ? all.length : yearCol ? new Set(all.map(m => m.slice(0, 4))).size : 1;
+            tp.statement = target.structure;
+            tp.grain = [dc ?? yearCol, stmtCol[0]].filter(Boolean);
+            tp.rows = rowsOpt[t.name] != null ? Number(rowsOpt[t.name]) : periods * accountStructure(target, locale).leaves.length;
+            if (!dc && yearCol) { note(`'${t.name}': Jahreswerte je ${yearCol} ohne Datumstabelle.`); }
+            const how = { balance: "Monatsendstände, Aktiva = Passiva", cashflow: "Endbestand = Kasse der Bilanz, Anfangsbestand = Endbestand des Vormonats",
+                roi: "Flüsse als Jahressumme, Kapital zum Jahresende", liquidity: "Kassenbestand = Kasse der Bilanz" }[target.structure];
+            note(`'${t.name}': Werte aus der Finanzsimulation (${tp.rows} Zeilen), ${how}.`);
+            continue;
+        }
         const accountCol = cols.find(([, s]) => s.role === "foreignKey" && accountTables.has(s.to[0]))?.[0] ?? null;
         const scenarioFk = cols.find(([, s]) => s.role === "foreignKey" && profile.tables[s.to[0]]?.scenarios)?.[0] ?? null;
         const axisCol = cols.find(([, s]) => s.scenarioAxis)?.[0] ?? null;
@@ -626,11 +841,9 @@ export function proposeProfile(schema, { rows: rowsOpt = {}, from, to, actualTo,
     return { profile, notes };
 }
 
-/** Zeilen einer Kontentabelle aus der Struktur (Konten, bei Parent-Child dazu die Blöcke) */
+/** Zeilen einer Kontentabelle aus der Struktur (Konten, bei Parent-Child dazu die Blöcke, mit RowType die Rechenzeilen) */
 function accountRows(tp, lang) {
-    const s = accountStructure(tp, lang);
-    const parentChild = Object.values(tp.columns).some(c => c.role === "level" && c.parent);
-    return s.leaves.length + (parentChild ? s.nodes.length : 0);
+    return accountStructure(tp, lang).rows.length;
 }
 
 /** Anzahl der Werte, auf die ein Fremdschlüssel zeigt (Zeilen der Zieltabelle) */
@@ -646,7 +859,7 @@ function daysBetween(fromYm, toYm) {
 /** Teil eines Datums aus Spaltenname und Typ, null wenn keiner passt */
 function datePart(c, w, filtered) {
     const num = isNum(c.dataType), str = c.dataType === "string";
-    if (c.dataType === "boolean") { return RX.isActual.test(w) || filtered ? "isActual" : null; }
+    if (c.dataType === "boolean") { return RX.closing.test(w) ? "isClosing" : RX.isActual.test(w) || filtered ? "isActual" : null; }
     if (c.dataType === "dateTime") { return "date"; }
     if (RX.yearQuarter.test(w)) { return "yearQuarter"; }
     if (RX.monthLong.test(w)) { return "monthLong"; }
@@ -723,6 +936,7 @@ function categoryTopic(w, topic) {
 function columnSpec(t, c, w, { values, topic, isFact, locale, aggregated, filteredBool, note }) {
     const tname = words(t.name);
     if (c.dataType === "boolean") {
+        if (RX.closing.test(w)) { return { role: "datepart", part: "isClosing" }; }
         if (filteredBool || RX.isActual.test(w)) { return { role: "datepart", part: "isActual" }; }
         return RX.active.test(w) ? { role: "bool", p: 0.9 } : { role: "bool" };
     }
