@@ -3,14 +3,16 @@
 //   2. TMDL: Showcase (15 Tabellen, kind, Beziehungen, Sortierung, usage, nichts Geheimes im Text), Demo-Modell
 //      (Parameter, Calculation Group, berechneter Kalender, functions.tmdl), Kardinalität und Filterrichtung
 //   3. Lakehouse über Runner-Attrappe: JSON-Ausgabe, Textausgabe, Lakehouse mit Schemas, Beziehungen abgeleitet
-//   4. Notebook-Export (schema_export.py) und inferRelationships direkt
+//   4. Notebook-Export (schema_export.py) und inferRelationships direkt (Schlüssel in jeder Schreibweise)
+//   5. neverGenerateFrom zentral auflösen, maskDax, Spark-Typen ohne CSV-Form
 //
 //   node sandbox/test/schema.mjs
 import assert from "node:assert/strict";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { analyzeDax, tokenizeDax, readSchemaFromTmdl, readSchemaFromLakehouse, readSchemaFromExport, inferRelationships,
-    parseTableSchema, parseLs, sparkType } from "../lib/schema.mjs";
+    parseTableSchema, parseLs, sparkType, unsupportedSpark, maskDax, keyStem, resolveNeverGenerate, applyNeverToSchema, requiredSummary } from "../lib/schema.mjs";
+import { UsageError } from "../lib/errors.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "../..");
@@ -47,11 +49,34 @@ ok("DAX: Aggregationen, Pflichtwerte (=, IN, TREATAS, umgekehrt), Wahrheitswerte
     assert.deepEqual(a.bools.map(x => x.column), ["Ist"]);
     assert.deepEqual(a.boolCandidates.map(x => x.column), ["Offen"]);
 });
+ok("DAX: SELECTEDVALUE, SWITCH, FILTER mit [Spalte], NOT … IN, <> und CONTAINSSTRING binden Werte; Pflichtwerte nur, wo verlangt", () => {
+    const a = analyzeDax(`
+        IF ( SELECTEDVALUE ( 'Kunde'[Region] ) = "Nord", 1,
+            SWITCH ( SELECTEDVALUE ( Konto[L1] ), "Umsatz", 1, "Kosten", 2, 0 ) )
+        + CALCULATE ( 1, FILTER ( ALL ( 'Kunde' ), [Kanal] = "Online" ), FILTER ( Produkt, [Marke] IN { "Nova" } ),
+            NOT 'Kunde'[Typ] IN { "Intern" }, NOT ( 'Kunde'[Land] = "XX" ), 'Kunde'[Status] <> "alt",
+            "Gold" IN VALUES ( 'Kunde'[Stufe] ), CONTAINSSTRING ( 'Kunde'[Name], "GmbH" ), 'Kunde'[Offen] )`);
+    assert.deepEqual(a.required.map(x => `${x.table}.${x.column}=${x.value}`),
+        ["Kunde.Region=Nord", "Konto.L1=Umsatz", "Konto.L1=Kosten", "Kunde.Kanal=Online", "Produkt.Marke=Nova", "Kunde.Stufe=Gold"]);
+    assert.deepEqual(a.literals.map(l => `${l.column ?? "-"}=${l.value}`),
+        ["Region=Nord", "L1=Umsatz", "L1=Kosten", "Kanal=Online", "Marke=Nova", "Typ=Intern", "Land=XX", "Status=alt", "Stufe=Gold", "Name=GmbH"]);
+    assert.deepEqual(a.boolCandidates.map(x => x.column), ["Offen"], "[Spalte] in FILTER ist kein Wahrheitswert-Kandidat");
+});
+ok("maskDax: Kommentare weg, Literale gesperrter Spalten ersetzt (auch ungebunden), Rest unverändert", () => {
+    const e = `CALCULATE ( [Umsatz], 'Kunde'[Name] = "Brauhaus Muster GmbH" ) // nur der eine\n + IF ( "Brauhaus Muster GmbH" = "x", 1 ) /* Notiz */ + CALCULATE ( [U], Konto[L1] = "Umsatz" ) -- Ende`;
+    const m = maskDax(e, [{ table: "kunde", column: "NAME" }]);
+    assert.equal(m, `CALCULATE ( [Umsatz], 'Kunde'[Name] = "gesperrt" )\n + IF ( "gesperrt" = "x", 1 )   + CALCULATE ( [U], Konto[L1] = "Umsatz" )`);
+    assert.equal(maskDax(`SUM ( 'F'[A] ) // x`), "SUM ( 'F'[A] )");
+    assert.deepEqual(tokenizeDax("1 // a\n/* b */", { comments: true }).filter(t => t.t === "comment").map(t => t.v), ["// a", "/* b */"]);
+});
 ok("Typen: Spark/Delta → dataType", () => {
     const m = { string: "string", long: "int64", bigint: "int64", int: "int64", short: "int64", byte: "int64", tinyint: "int64", double: "double", float: "double",
         "decimal(18,2)": "decimal", timestamp: "dateTime", timestamp_ntz: "dateTime", date: "dateTime", boolean: "boolean", LongType: "int64", "DecimalType(10,0)": "decimal" };
     for (const [k, v] of Object.entries(m)) { assert.equal(sparkType(k), v, k); }
     assert.equal(sparkType("array<string>"), null);
+    for (const [t, v] of [["array<string>", "array"], ["struct<a:int>", "struct"], ["map<string,int>", "map"], ["binary", "binary"], ["BinaryType", "binary"], ["string", null], ["decimal(18,2)", null]]) {
+        assert.equal(unsupportedSpark(t), v, t);
+    }
 });
 
 // ---- 2 · TMDL
@@ -245,6 +270,47 @@ ok("inferRelationships: snake_case, Plural, generische ID, mehrere Datumsspalten
     ]);
     assert.deepEqual(rels.map(rel), ["fact_sales.customer_id>dim_customers.customer_id", "fact_sales.ProduktID>Produkt.ID",
         "fact_sales.Date>Date.Date", "fact_sales.OrderDate>Date.Date (inaktiv)"]);
+});
+
+ok("inferRelationships: Schlüssel in Großschrift mit Trenner (CUSTOMER_KEY, KUNDE_NR), PAID/VALID/RISK keine Schlüssel", () => {
+    assert.equal(keyStem("CUSTOMER_KEY"), "CUSTOMER");
+    assert.equal(keyStem("KUNDE_NR"), "KUNDE");
+    assert.equal(keyStem("kunde_id"), "kunde");
+    assert.equal(keyStem("KundeID"), "Kunde");
+    assert.equal(keyStem("CustomerKey"), "Customer");
+    for (const c of ["PAID", "VALID", "RISK", "Valid", "Risk", "Paid", "ID", "customerid"]) { assert.equal(keyStem(c), null, c); }
+    const T = (name, cols) => ({ name, columns: cols.map(([c, dt]) => ({ name: c, dataType: dt })) });
+    const rels = inferRelationships([
+        T("DIM_CUSTOMER", [["CUSTOMER_KEY", "int64"], ["NAME", "string"]]),
+        T("Kunde", [["KUNDE_NR", "string"], ["Name", "string"]]),
+        T("FACT_SALES", [["CUSTOMER_KEY", "int64"], ["kunde_nr", "string"], ["PAID", "double"], ["VALID", "boolean"], ["RISK", "string"], ["AMOUNT", "double"]]),
+        T("Risiko", [["ID", "string"], ["Wert", "double"]]),
+    ]);
+    assert.deepEqual(rels.map(rel), ["FACT_SALES.CUSTOMER_KEY>DIM_CUSTOMER.CUSTOMER_KEY", "FACT_SALES.kunde_nr>Kunde.KUNDE_NR"]);
+});
+ok("Export: array/struct/map/binary werden Notiz und nicht erzeugt", () => {
+    const s = readSchemaFromExport({ format: "dwg-sandbox-export", exportVersion: 1, tables: [{ name: "fakten", columns: [
+        { name: "ID", type: "bigint" }, { name: "Tags", type: "array<string>" }, { name: "Meta", type: "struct<a:int>" }, { name: "Bild", type: "binary" }] }] });
+    const cols = Object.fromEntries(s.tables[0].columns.map(c => [c.name, c.unsupported ?? null]));
+    assert.deepEqual(cols, { ID: null, Tags: "array", Meta: "struct", Bild: "binary" });
+    assert.equal(s.notes.length, 3);
+    assert.match(s.notes[0], /'fakten'\[Tags\]: Typ array, wird nicht erzeugt/);
+    assert.throws(() => readSchemaFromExport({ tables: "x" }), UsageError, "Lesefehler → Exit 2");
+});
+ok("neverGenerateFrom: einmal auflösen (Groß-/Kleinschreibung egal), unbekannt oder Text → UsageError; Schema ohne Pflichtwerte", () => {
+    const s = readSchemaFromTmdl(LEAKY);
+    const refs = resolveNeverGenerate(s, ["kunde[betreuer]", "'Kunde'[KundeID]", "'KUNDE'[Betreuer]"]);
+    assert.deepEqual(refs, [{ table: "Kunde", column: "Betreuer", key: false }, { table: "Kunde", column: "KundeID", key: true }]);
+    assert.throws(() => resolveNeverGenerate(s, "'Kunde'[Betreuer]"), UsageError);
+    assert.throws(() => resolveNeverGenerate(s, ["'Kunde'[Fehlt]"]), /Spalte \[Fehlt\] gibt es in 'Kunde' nicht/);
+    assert.throws(() => resolveNeverGenerate(s, ["'Fehlt'[X]"]), /Tabelle 'Fehlt'/);
+    assert.throws(() => resolveNeverGenerate(s, ["Kunde.Betreuer"]), /Form 'Tabelle'\[Spalte\]/);
+    assert.deepEqual(resolveNeverGenerate(s, undefined), []);
+    const { schema, dropped } = applyNeverToSchema(s, ["kunde[betreuer]"]);
+    assert.deepEqual(dropped, ["'Kunde'[Betreuer]"]);
+    assert.ok(!schema.usage.requiredValues.some(r => r.column === "Betreuer"));
+    assert.ok(s.usage.requiredValues.some(r => r.column === "Betreuer"), "Eingabe bleibt");
+    assert.deepEqual(requiredSummary(s), { values: 4, columns: 3 });
 });
 
 for (const [label, fn] of pending) {

@@ -1,6 +1,7 @@
 // Test für `dwg deploy`: Plan und Befehlskette mit Attrappen für fab, te, pbir und rayfin (kein Fabric-Zugriff).
 // dwg-Schritte (check, app page, pbip pages, validate) laufen echt auf Kopien im Temp-Ordner.
 //   1. Plan: zeigt Seiten, Konnektor, Ziel-Items, Rebind, Refresh; ändert nichts (auch lokal nicht); Probleme sperren
+//   1b. Sandbox-Schutz: SANDBOX_DATA sperrt (außer --allow-sandbox-data), REAL_IN_SANDBOX warnt, Warnungen auch mit --yes und JSON
 //   2. Lauf mit Attrappe: Reihenfolge, absolute Pfade, byConnection, Rebind-Body, IDs und Links, Temp-Ordner weg
 //   3. Abbrüche: dwg check, fab import (ganze Meldung, nicht nur „Request Id“), Konnektor auf anderes Modell
 //   4. Schalter: --no-app, --no-pbip, --no-validate, --refresh
@@ -12,7 +13,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { planDeploy, runDeploy, formatPlan, formatResult, connectorTarget, workspaceKey, jsonOf, shell } from "../lib/deploy.mjs";
+import { planDeploy, runDeploy, formatPlan, formatResult, connectorTarget, workspaceKey, jsonOf, shell, isSandboxWorkspace, SANDBOX_WS } from "../lib/deploy.mjs";
 import { fakeRunner, IDS } from "./fake-runner.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -117,17 +118,42 @@ const tmpDeployDirs = () => new Set(fs.readdirSync(os.tmpdir()).filter(n => /^dw
     check("Aufruffehler: Exit 2 (--plan mit --yes, unbekannte Option)", r3.status === 2 && /schließen sich aus/.test(r3.stderr) && r4.status === 2 && /--gibtsnicht gibt es bei deploy nicht/.test(r4.stderr), r3.stderr + r4.stderr);
 }
 
-// ------------------------------------------------------------------ 1b. Sandbox-Modell (dwg sandbox, Tabelle _Sandbox)
+// ------------------------------------------------------------------ 1b. Sandbox-Modell (dwg sandbox: _Sandbox oder Markierung)
 {
+    check("isSandboxWorkspace: Wort sandbox, nicht Sandbox-frei und nicht PROD", ["Team Sandbox", "Vertrieb SANDBOX", "Finance-Sandbox", "sandbox_fin", "Sandbox"].every(w => isSandboxWorkspace(w))
+        && !["Sandbox-freie Zone PROD", "Sandbox-freie Zone", "Sandboxing", "Prod", "Sandbox PROD", "Vertrieb Live Sandbox"].some(w => isSandboxWorkspace(w))
+        && isSandboxWorkspace("Spielwiese Vertrieb", /spielwiese/i) && SANDBOX_WS.test("Team Sandbox"));
     const f = fixture("sandbox-warnung");
     const clean = await planDeploy({ spec: f.spec, workspace: "Test WS", model: MODEL, pbip: f.pbip });
     check("Plan: ohne _Sandbox keine Warnung SANDBOX_DATA", clean.warnings.length === 0 && !/SANDBOX_DATA/.test(formatPlan(clean)));
+    const inverse = await planDeploy({ spec: f.spec, workspace: "Vertrieb Sandbox", model: MODEL, pbip: f.pbip });
+    check("Plan: echtes Modell in Sandbox-Workspace warnt (REAL_IN_SANDBOX), sperrt nicht", inverse.warnings.some(w => w.code === "REAL_IN_SANDBOX") && inverse.problems.length === 0
+        && /Warnungen:\n  REAL_IN_SANDBOX/.test(formatPlan(inverse)), JSON.stringify(inverse.warnings) + inverse.problems.join(" | "));
     fs.writeFileSync(path.join(f.model, "definition", "tables", "_Sandbox.tmdl"), "table _Sandbox\n\tisHidden\n\n\tcolumn Hinweis\n\t\tdataType: string\n\t\tsourceColumn: [Hinweis]\n");
-    const warn = await planDeploy({ spec: f.spec, workspace: "Test WS", model: MODEL, pbip: f.pbip });
-    check("Plan: Modell mit _Sandbox in Workspace ohne „sandbox“ warnt (SANDBOX_DATA), sperrt aber nicht", warn.warnings.some(w => w.code === "SANDBOX_DATA")
-        && /Warnungen:\n  SANDBOX_DATA: .*„Test WS“/.test(formatPlan(warn)) && !warn.problems.some(p => /_Sandbox/.test(p)), JSON.stringify(warn.warnings) + warn.problems.join(" | "));
+    const blocked = await planDeploy({ spec: f.spec, workspace: "Test WS", model: MODEL, pbip: f.pbip });
+    check("Plan: Modell mit _Sandbox in Workspace ohne „sandbox“ ist ein Problem (SANDBOX_DATA) und eine Warnung", blocked.warnings.some(w => w.code === "SANDBOX_DATA")
+        && blocked.problems.some(p => /^SANDBOX_DATA: .*--allow-sandbox-data/.test(p)) && /Warnungen:\n  SANDBOX_DATA: .*„Test WS“/.test(formatPlan(blocked)), JSON.stringify(blocked.warnings) + blocked.problems.join(" | "));
+    const zone = await planDeploy({ spec: f.spec, workspace: "Sandbox-freie Zone PROD", model: MODEL, pbip: f.pbip });
+    check("Plan: „Sandbox-freie Zone PROD“ zählt nicht als Sandbox", zone.problems.some(p => /^SANDBOX_DATA/.test(p)), zone.problems.join(" | "));
+    const allowed = await planDeploy({ spec: f.spec, workspace: "Test WS", model: MODEL, pbip: f.pbip, allowSandboxData: true });
+    check("Plan: allowSandboxData übersteuert, Warnung bleibt", allowed.problems.length === 0 && allowed.warnings.some(w => w.code === "SANDBOX_DATA") && allowed.notes.some(n => /übersteuert/.test(n)), allowed.problems.join(" | "));
     const ok = await planDeploy({ spec: f.spec, workspace: "Vertrieb SANDBOX", model: MODEL, pbip: f.pbip });
-    check("Plan: Modell mit _Sandbox in Sandbox-Workspace ohne Warnung", ok.warnings.length === 0);
+    check("Plan: Modell mit _Sandbox in Sandbox-Workspace ohne Warnung", ok.warnings.length === 0 && ok.problems.length === 0, JSON.stringify(ok.warnings));
+    fs.rmSync(path.join(f.model, "definition", "tables", "_Sandbox.tmdl"));
+    fs.writeFileSync(path.join(f.model, ".dwg-sandbox.json"), JSON.stringify({ version: 2, target: "sandbox", mode: "directlake", state: "0".repeat(64) }));
+    const marker = await planDeploy({ spec: f.spec, workspace: "Test WS", model: MODEL, pbip: f.pbip });
+    check("Plan: Markierung .dwg-sandbox.json zählt wie _Sandbox", marker.problems.some(p => /^SANDBOX_DATA/.test(p)), marker.problems.join(" | "));
+    const env = { ...process.env, DWG_DEPLOY_RUNNER: path.join(HERE, "fake-runner.mjs") };
+    const c1 = spawnSync(process.execPath, [DWG, "deploy", "--spec", f.spec, "--workspace", "Test WS", "--model", MODEL, "--pbip", f.pbip, "--yes"], { encoding: "utf8", env });
+    check("CLI --yes: SANDBOX_DATA sperrt (Exit 1, Warnung und Problem sichtbar)", c1.status === 1 && /Warnungen:\n  SANDBOX_DATA/.test(c1.stdout) && /Probleme/.test(c1.stdout), c1.stdout.slice(-800) + c1.stderr);
+    const c2 = spawnSync(process.execPath, [DWG, "deploy", "--spec", f.spec, "--workspace", "Test WS", "--model", MODEL, "--pbip", f.pbip, "--yes", "--allow-sandbox-data", "--no-validate"], { encoding: "utf8", env });
+    check("CLI --yes --allow-sandbox-data: läuft, Warnung vor dem Lauf", c2.status === 0 && /Warnungen:\n  SANDBOX_DATA/.test(c2.stdout) && /Fertig/.test(c2.stdout), c2.stdout.slice(-1200) + c2.stderr);
+    const c3 = spawnSync(process.execPath, [DWG, "deploy", "--spec", f.spec, "--workspace", "Test WS", "--model", MODEL, "--pbip", f.pbip, "--yes", "--allow-sandbox-data", "--no-validate", "--json"], { encoding: "utf8", env });
+    let j3 = null; try { j3 = JSON.parse(c3.stdout); } catch { /* unten */ }
+    check("CLI --yes --json: Warnungen im Ergebnis", c3.status === 0 && j3?.warnings?.some(w => w.code === "SANDBOX_DATA"), c3.stdout.slice(0, 600));
+    const c4 = spawnSync(process.execPath, [DWG, "deploy", "--spec", f.spec, "--workspace", "Test WS", "--model", MODEL, "--pbip", f.pbip, "--json"], { encoding: "utf8", env });
+    let j4 = null; try { j4 = JSON.parse(c4.stdout); } catch { /* unten */ }
+    check("CLI Plan --json: Warnungen und Problem", c4.status === 1 && j4?.warnings?.some(w => w.code === "SANDBOX_DATA") && j4.problems.some(p => /SANDBOX_DATA/.test(p)), c4.stdout.slice(0, 600));
 }
 
 // ------------------------------------------------------------------ 2. Lauf mit Attrappe

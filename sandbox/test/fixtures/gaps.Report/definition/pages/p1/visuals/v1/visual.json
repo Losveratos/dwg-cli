@@ -1,0 +1,13 @@
+{
+  "name": "v1",
+  "visual": {
+    "visualType": "textbox",
+    "objects": {
+      "general": [ { "properties": { "paragraphs": [ { "textRuns": [ { "value": "Fragen an ines.beispiel@kellerei-beispiel.test" } ] } ] } } ]
+    },
+    "visualContainerObjects": {
+      "title": [ { "properties": { "text": { "expr": { "Literal": { "Value": "'Umsatz Kellerei Beispiel GmbH'" } } } } } ],
+      "background": [ { "properties": { "color": { "solid": { "color": { "expr": { "Literal": { "Value": "'#FFFFFF'" } } } } } } } ]
+    }
+  }
+}

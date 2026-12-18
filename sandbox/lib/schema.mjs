@@ -6,6 +6,10 @@
 //   readSchemaFromExport(obj)                             JSON des Notebooks, Beziehungen abgeleitet
 //   inferRelationships(tables)                            Schlüsselnamen und Datumsspalten → Beziehungen (inferred)
 //   analyzeDax(expr)                                      kleiner DAX-Leser: Aggregationen, Filterwerte, Wahrheitswerte
+//   maskDax(expr, blocked)                                DAX ohne Kommentare, Literale gesperrter Spalten ersetzt
+//   resolveNeverGenerate(schema, never)                   neverGenerateFrom → Spalten des Schemas (sonst UsageError)
+//   applyNeverToSchema(schema, never)                     Pflichtwerte gesperrter Spalten fallen aus dem Schema
+//   requiredSummary(schema)                               Anzahl Pflichtwerte und Spalten (Meldung von schema)
 //
 // In schema.json landen nur Namen, Typen, Schlüssel, Sortierung und Formate. Keine Measure- oder M-Ausdrücke, keine
 // Beschreibungen, keine Annotations, keine Servernamen. Werte aus DAX-Filtern (requiredValues) sind Metadaten und
@@ -15,6 +19,7 @@ import path from "node:path";
 import { parseTmdl, readModelTree } from "../../model/lib/read.mjs";
 import { unquote, unquoteFormat } from "../../pbip/lib/tmdl.mjs";
 import { defaultRunner, toolCmd, jsonOf } from "../../deploy/lib/deploy.mjs";
+import { UsageError } from "./errors.mjs";
 
 export const SCHEMA_VERSION = 1;
 
@@ -42,6 +47,11 @@ export function sparkType(t) {
     const base = lower(t).trim().replace(/\(.*$/s, "").replace(/\s.*$/s, "").replace(/type$/, "");
     return SPARK[base] ?? null;
 }
+/** Spark-Typen, die sich nicht als CSV-Spalte erzeugen lassen (array<…>, struct<…>, map<…>, binary) → Grundtyp oder null */
+export function unsupportedSpark(t) {
+    const base = /^[a-z_]+/.exec(lower(t).trim())?.[0]?.replace(/type$/, "") ?? "";
+    return ["array", "struct", "map", "binary"].includes(base) ? base : null;
+}
 
 const NUMERIC = new Set(["int64", "double", "decimal"]);
 
@@ -50,12 +60,19 @@ const NUMERIC = new Set(["int64", "double", "decimal"]);
 const AGG1 = new Set(["SUM", "AVERAGE", "MIN", "MAX", "COUNT", "COUNTA", "DISTINCTCOUNT", "DISTINCTCOUNTNOBLANK", "MEDIAN", "PRODUCT"]);
 const AGGX = new Set(["SUMX", "AVERAGEX", "MINX", "MAXX", "MEDIANX", "PRODUCTX", "COUNTX", "COUNTAX"]);
 const FILTER_ARGS = { CALCULATE: 1, CALCULATETABLE: 1, FILTER: 1, KEEPFILTERS: 0 };
+/** Funktionen, deren Ergebnis für den Vergleich der Wert einer Spalte ist: SELECTEDVALUE('T'[C]) = "x" */
+const VALUE_FNS = new Set(["SELECTEDVALUE", "MAX", "MIN", "VALUES", "DISTINCT", "FIRSTNONBLANK", "LASTNONBLANK", "FIRSTNONBLANKVALUE", "LASTNONBLANKVALUE"]);
+/** Tabellenfunktionen als erstes Argument von FILTER: FILTER(ALL('T'), [C] = "x") */
+const TABLE_FNS = new Set(["ALL", "ALLSELECTED", "ALLNOBLANKROW", "VALUES", "DISTINCT", "ALLEXCEPT"]);
+/** Vergleich mit einem Wert, der den Wert aber nicht verlangt (Bindung für den Scan, kein Pflichtwert) */
+const MATCH_FNS = new Set(["CONTAINSSTRING", "CONTAINSSTRINGEXACT", "SEARCH", "FIND"]);
 
 /**
  * DAX in Tokens: Strings ("" maskiert), 'Tabelle' ('' maskiert), [Spalte] (]] maskiert), Kommentare // -- /* *\/,
  * Zahlen, Namen, Operatoren. Tabelle direkt vor [Spalte] wird zu einem Verweis { t: "ref", table, column }.
+ * Mit { comments: true } stehen Kommentare als { t: "comment" } dabei (für maskDax; nicht für analyzeDax).
  */
-export function tokenizeDax(text) {
+export function tokenizeDax(text, { comments = false } = {}) {
     const s = String(text ?? "");
     const raw = [];
     let i = 0;
@@ -68,11 +85,12 @@ export function tokenizeDax(text) {
         raw.push({ t, v, start: i, end: j + 1 });
         i = j + 1;
     };
+    const comment = end => { if (comments) { raw.push({ t: "comment", v: s.slice(i, end), start: i, end }); } i = end; };
     while (i < s.length) {
         const c = s[i], d = s[i + 1];
         if (/\s/.test(c)) { i++; continue; }
-        if ((c === "/" && d === "/") || (c === "-" && d === "-")) { const j = s.indexOf("\n", i); i = j < 0 ? s.length : j; continue; }
-        if (c === "/" && d === "*") { const j = s.indexOf("*/", i + 2); i = j < 0 ? s.length : j + 2; continue; }
+        if ((c === "/" && d === "/") || (c === "-" && d === "-")) { const j = s.indexOf("\n", i); comment(j < 0 ? s.length : j); continue; }
+        if (c === "/" && d === "*") { const j = s.indexOf("*/", i + 2); comment(j < 0 ? s.length : j + 2); continue; }
         if (c === '"') { quoted('"', '"', "str"); continue; }
         if (c === "'") { quoted("'", "'", "tbl"); continue; }
         if (c === "[") { quoted("[", "]", "col"); continue; }
@@ -112,39 +130,80 @@ function matchBrackets(toks) {
 
 /** Argumente zwischen open und close (exklusiv), getrennt an Kommas der obersten Ebene → Token-Listen */
 function splitArgs(toks, open, close) {
-    const args = [];
-    let cur = [], lvl = 0;
+    return argRanges(toks, open, close).map(([a, b]) => toks.slice(a, b));
+}
+/** wie splitArgs, aber als Indexbereiche [von, bis) */
+function argRanges(toks, open, close) {
+    const out = [];
+    let from = open + 1, lvl = 0;
     for (let k = open + 1; k < close; k++) {
         const t = toks[k];
         if (t.t === "op" && (t.v === "(" || t.v === "{")) { lvl++; }
         if (t.t === "op" && (t.v === ")" || t.v === "}")) { lvl--; }
-        if (lvl === 0 && t.t === "op" && t.v === ",") { args.push(cur); cur = []; continue; }
-        cur.push(t);
+        if (lvl === 0 && t.t === "op" && t.v === ",") { out.push([from, k]); from = k + 1; }
     }
-    if (cur.length || args.length) { args.push(cur); }
-    return args;
+    if (from < close || out.length) { out.push([from, close]); }
+    return out;
 }
 
 const literal = t => t && (t.t === "str" || t.t === "num");
 const isOp = (t, ...v) => t?.t === "op" && v.includes(t.v);
 const isId = (t, ...v) => t?.t === "id" && v.includes(t.v.toUpperCase());
+const ARITH = ["&", "+", "-", "*", "/"];
 
 /**
  * Liest aus einem DAX-Ausdruck, was der Generator braucht. Namen noch so, wie sie im Ausdruck stehen.
  * @returns {{ aggregated: {table, column, fn}[], required: {table, column, value}[], bools: {table, column}[],
- *             boolCandidates: {table, column}[], strings: string[] }}
+ *             boolCandidates: {table, column}[], strings: string[], literals: {value, table, column, start, end}[] }}
  *   boolCandidates: Spalte allein als Filter (CALCULATE(…, 'T'[C])), zählt nur bei boolean-Spalten
+ *   literals: jedes String-Literal mit der Spalte, mit der es verglichen wird (sonst table/column null)
  */
 export function analyzeDax(expr) {
     const toks = tokenizeDax(expr);
     const close = matchBrackets(toks);
-    const r = { aggregated: [], required: [], bools: [], boolCandidates: [], strings: toks.filter(t => t.t === "str").map(t => t.v) };
+    const open = new Map([...close].map(([a, b]) => [b, a]));
+    // FILTER(T, [C] = "x"): [C] im Bedingungsteil gehört zu T
+    for (let k = 0; k < toks.length; k++) {
+        if (!isId(toks[k], "FILTER") || !isOp(toks[k + 1], "(") || !close.has(k + 1)) { continue; }
+        const ranges = argRanges(toks, k + 1, close.get(k + 1));
+        if (ranges.length < 2) { continue; }
+        const [a, b] = ranges[0];
+        let table = null;
+        if (b - a === 1 && (toks[a].t === "tbl" || toks[a].t === "id")) { table = toks[a].v; }
+        else if (toks[a]?.t === "id" && TABLE_FNS.has(toks[a].v.toUpperCase()) && isOp(toks[a + 1], "(") && close.get(a + 1) === b - 1
+            && (toks[a + 2]?.t === "tbl" || toks[a + 2]?.t === "id")) { table = toks[a + 2].v; }
+        if (!table) { continue; }
+        for (const [x, y] of ranges.slice(1)) {
+            for (let j = x; j < y; j++) { if (toks[j].t === "col") { toks[j] = { t: "ref", table, column: toks[j].v, start: toks[j].start, end: toks[j].end, implicit: true }; } }
+        }
+    }
+    const r = { aggregated: [], required: [], bools: [], boolCandidates: [], strings: toks.filter(t => t.t === "str").map(t => t.v), literals: [] };
     const refOf = t => ({ table: t.table, column: t.column });
-    const valuesIn = (open) => {
-        const end = close.get(open);
-        if (end == null) { return null; }
-        return splitArgs(toks, open, end);
+    const bound = new Map();                      // str-Token → Spalte
+    const bind = (lit, ref, req) => {
+        if (!literal(lit) || !ref) { return; }
+        if (lit.t === "str" && !bound.has(lit)) { bound.set(lit, refOf(ref)); }
+        if (req) { r.required.push({ ...refOf(ref), value: lit.v }); }
     };
+    // Spaltenwert ab Index i: 'T'[C] oder SELECTEDVALUE('T'[C]) → { ref, next } bzw. endend bei Index j → { ref, first }
+    const valueAt = i => {
+        const t = toks[i];
+        if (t?.t === "ref") { return { ref: t, next: i + 1 }; }
+        if (t?.t === "id" && VALUE_FNS.has(t.v.toUpperCase()) && isOp(toks[i + 1], "(") && toks[i + 2]?.t === "ref" && close.has(i + 1)
+            && (close.get(i + 1) === i + 3 || isOp(toks[i + 3], ","))) { return { ref: toks[i + 2], next: close.get(i + 1) + 1 }; }
+        return null;
+    };
+    const valueEndingAt = j => {
+        const t = toks[j];
+        if (t?.t === "ref") { return { ref: t, first: j }; }
+        if (isOp(t, ")") && open.has(j)) {
+            const o = open.get(j);
+            const v = valueAt(o - 1);
+            if (v && v.next === j + 1) { return { ref: v.ref, first: o - 1 }; }
+        }
+        return null;
+    };
+    const negated = first => isId(toks[first - 1], "NOT") || (isOp(toks[first - 1], "(") && isId(toks[first - 2], "NOT"));
     // Spalten, die schon direkt aggregiert werden (SUM('T'[C])), zählen in SUMX(…, SUM('T'[C])) nicht noch einmal
     const direct = new Set();
     toks.forEach((t, k) => {
@@ -154,39 +213,82 @@ export function analyzeDax(expr) {
         const t = toks[k], next = toks[k + 1];
         if (t.t === "id" && isOp(next, "(") && close.has(k + 1)) {
             const fn = t.v.toUpperCase();
-            const args = splitArgs(toks, k + 1, close.get(k + 1));
+            const ranges = argRanges(toks, k + 1, close.get(k + 1));
+            const args = ranges.map(([a, b]) => toks.slice(a, b));
             if (AGG1.has(fn) && args.length === 1 && args[0].length === 1 && args[0][0].t === "ref") {
                 r.aggregated.push({ ...refOf(args[0][0]), fn });
             } else if (AGGX.has(fn) && args.length >= 2) {
                 for (const a of args.slice(1)) { for (const x of a) { if (x.t === "ref" && !direct.has(x)) { r.aggregated.push({ ...refOf(x), fn }); } } }
             } else if (fn === "TREATAS" && args.length >= 2 && isOp(args[0][0], "{")) {
                 const cols = args.slice(1).map(a => (a.length === 1 && a[0].t === "ref" ? a[0] : null));
-                const open = toks.indexOf(args[0][0]);
-                for (const el of valuesIn(open) ?? []) {
-                    if (el.length === 1 && literal(el[0]) && cols[0]) { r.required.push({ ...refOf(cols[0]), value: el[0].v }); continue; }
+                const o = ranges[0][0];
+                for (const el of close.has(o) ? splitArgs(toks, o, close.get(o)) : []) {
+                    if (el.length === 1 && literal(el[0])) { bind(el[0], cols[0], true); continue; }
                     if (isOp(el[0], "(") && isOp(el[el.length - 1], ")")) {
-                        const parts = splitArgs(el, 0, el.length - 1);
-                        parts.forEach((p, n) => { if (p.length === 1 && literal(p[0]) && cols[n]) { r.required.push({ ...refOf(cols[n]), value: p[0].v }); } });
+                        splitArgs(el, 0, el.length - 1).forEach((p, n) => { if (p.length === 1) { bind(p[0], cols[n], true); } });
                     }
                 }
+            } else if (fn === "SWITCH" && args.length >= 3) {
+                // SWITCH(SELECTEDVALUE('T'[C]), "a", …, "b", …, sonst)
+                const [a, b] = ranges[0];
+                const v = valueAt(a);
+                if (v && v.next === b) {
+                    for (let i = 1; i + 1 < args.length; i += 2) { if (args[i].length === 1) { bind(args[i][0], v.ref, true); } }
+                }
+            } else if (MATCH_FNS.has(fn) && args.length >= 2) {
+                const refs = args.filter(a => a.length === 1 && a[0].t === "ref").map(a => a[0]);
+                for (const a of args) { if (a.length === 1 && refs[0]) { bind(a[0], refs[0], false); } }
             } else if (fn in FILTER_ARGS) {
-                args.slice(FILTER_ARGS[fn]).forEach(a => { if (a.length === 1 && a[0].t === "ref") { r.boolCandidates.push(refOf(a[0])); } });
+                args.slice(FILTER_ARGS[fn]).forEach(a => { if (a.length === 1 && a[0].t === "ref" && !a[0].implicit) { r.boolCandidates.push(refOf(a[0])); } });
             }
             continue;
         }
-        if (t.t !== "ref") { continue; }
-        const prev = toks[k - 1], prev2 = toks[k - 2];
-        // 'T'[C] = "x"  bzw.  "x" = 'T'[C]
-        if (isOp(next, "=", "==") && literal(toks[k + 2]) && !isOp(toks[k + 3], "&", "+", "-", "*", "/")) { r.required.push({ ...refOf(t), value: toks[k + 2].v }); }
-        else if (isOp(prev, "=", "==") && literal(prev2) && !isOp(toks[k - 3], "&", "+", "-", "*", "/")) { r.required.push({ ...refOf(t), value: prev2.v }); }
-        // 'T'[C] = TRUE()  bzw.  = FALSE
-        if (isOp(next, "=", "==") && isId(toks[k + 2], "TRUE", "FALSE")) { r.bools.push(refOf(t)); }
-        // 'T'[C] IN { "x", "y" }
-        if (isId(next, "IN") && isOp(toks[k + 2], "{")) {
-            for (const el of valuesIn(k + 2) ?? []) { if (el.length === 1 && literal(el[0])) { r.required.push({ ...refOf(t), value: el[0].v }); } }
+        // Vergleich: Spaltenwert = Wert, Wert = Spaltenwert (auch <>, dann kein Pflichtwert)
+        if (isOp(t, "=", "==", "<>")) {
+            const req = t.v !== "<>";
+            const left = valueEndingAt(k - 1), right = valueAt(k + 1);
+            if (left && literal(toks[k + 1]) && !isOp(toks[k + 2], ...ARITH)) { bind(toks[k + 1], left.ref, req && !negated(left.first)); }
+            if (right && literal(toks[k - 1]) && !isOp(toks[k - 2], ...ARITH)) { bind(toks[k - 1], right.ref, req && !negated(k - 1)); }
+            if (left && req && isId(toks[k + 1], "TRUE", "FALSE")) { r.bools.push(refOf(left.ref)); }
+            continue;
+        }
+        // Spaltenwert IN { "x", "y" }  bzw.  "x" IN VALUES('T'[C])
+        if (isId(t, "IN")) {
+            const left = valueEndingAt(k - 1);
+            if (left && isOp(next, "{") && close.has(k + 1)) {
+                const req = !negated(left.first);
+                for (const el of splitArgs(toks, k + 1, close.get(k + 1))) { if (el.length === 1) { bind(el[0], left.ref, req); } }
+            }
+            const right = valueAt(k + 1);
+            if (right && literal(toks[k - 1])) { bind(toks[k - 1], right.ref, !negated(k - 1)); }
         }
     }
+    r.literals = toks.filter(t => t.t === "str").map(t => ({ value: t.v, table: bound.get(t)?.table ?? null, column: bound.get(t)?.column ?? null, start: t.start, end: t.end }));
     return r;
+}
+
+/**
+ * DAX für Ausgaben ohne Geheimnisse (dataset.mjs): Kommentare entfernt, String-Literale gesperrter Spalten durch
+ * "gesperrt" ersetzt, auch wo derselbe Wert ungebunden noch einmal vorkommt.
+ * @param {string} expr
+ * @param {{table, column}[]} blocked  Spalten aus neverGenerateFrom (Groß-/Kleinschreibung egal)
+ */
+export function maskDax(expr, blocked = []) {
+    const s = String(expr ?? "");
+    const keys = new Set(blocked.map(b => `${lower(b.table)}\u0000${lower(b.column)}`));
+    const hit = new Set(), values = new Set();
+    if (keys.size) {
+        for (const l of analyzeDax(s).literals) {
+            if (l.table != null && keys.has(`${lower(l.table)}\u0000${lower(l.column)}`)) { hit.add(l.start); values.add(l.value); }
+        }
+    }
+    let out = "", pos = 0;
+    for (const t of tokenizeDax(s, { comments: true })) {
+        if (t.t === "comment") { out += s.slice(pos, t.start) + (t.v.startsWith("/*") ? " " : ""); pos = t.end; continue; }
+        if (t.t === "str" && (hit.has(t.start) || values.has(t.v))) { out += `${s.slice(pos, t.start)}"gesperrt"`; pos = t.end; }
+    }
+    out += s.slice(pos);
+    return out.replace(/[ \t]+$/gm, "").replace(/\s+$/, "");
 }
 
 // ---- Tabellenart
@@ -239,9 +341,9 @@ function classify(tables, rels) {
 
 // ---- Beziehungen ableiten
 
-const KEY_SUFFIX = /^(.+?)(?:[\s_-]?(?:ID|Id|Key|SK|Nr)|[\s_-](?:id|key|sk|nr))$/;
 const GENERIC_KEY = new Set(["id", "key", "sk", "nr"]);
-const TABLE_PREFIX = /^(?:(?:dim|fact|fct|fakt|fakten|d|f|tbl|t|stg|gold|silver)[\s_-]+|(?:Dim|Fact|Fakt|Tbl)(?=[A-ZÄÖÜ]))/;
+const TABLE_PREFIX = /^(?:dim|fact|fct|fakt|fakten|d|f|tbl|t|stg|gold|silver)[\s_-]+/i;
+const TABLE_PREFIX_CAMEL = /^(?:Dim|Fact|Fakt|Tbl)(?=[A-ZÄÖÜ])/;
 
 /** Varianten eines Wortstamms für den Vergleich Tabelle ↔ Schlüssel (Kunden/Kunde, customers/customer) */
 function variants(s) {
@@ -251,8 +353,15 @@ function variants(s) {
     return v;
 }
 const overlap = (a, b) => [...a].some(x => b.has(x));
-const tableBase = name => variants(String(name).replace(TABLE_PREFIX, ""));
-const keyStem = col => KEY_SUFFIX.exec(col)?.[1] ?? null;
+const tableBase = name => variants(String(name).replace(TABLE_PREFIX, "").replace(TABLE_PREFIX_CAMEL, ""));
+/**
+ * Stamm eines Schlüsselnamens: mit Trenner in jeder Schreibweise (kunde_id, CUSTOMER_KEY, KUNDE_NR), ohne Trenner nur
+ * nach Kleinbuchstabe oder Ziffer (KundeID, CustomerKey). PAID, VALID, RISK sind keine Schlüssel.
+ */
+export function keyStem(col) {
+    const s = String(col ?? "");
+    return /^(.+?)[\s_-]+(?:id|key|sk|nr)$/i.exec(s)?.[1] ?? /^(.*[\p{Ll}\d])(?:ID|Id|Key|SK|Nr)$/u.exec(s)?.[1] ?? null;
+}
 
 /** Datumstabelle unter den Tabellen (markiert, kind date oder nach Name) und ihre Schlüsselspalte */
 function dateTableOf(tables) {
@@ -351,12 +460,18 @@ function outTable(t) {
         const col = { name: c.name, sourceColumn: c.sourceColumn ?? null, dataType: c.dataType, isKey: !!c.isKey, hidden: !!c.hidden,
             sortBy: c.sortBy ?? null, calculated: !!c.calculated };
         if (c.formatString) { col.formatString = c.formatString; }
+        if (c.unsupported) { col.unsupported = c.unsupported; }
         return col;
     });
     return o;
 }
 
+/** Spalten mit Typ ohne CSV-Form (array, struct, map, binary) als Notiz */
+const unsupportedNotes = tables => tables.flatMap(t => t.columns.filter(c => c.unsupported)
+    .map(c => `'${t.name}'[${c.name}]: Typ ${c.unsupported}, wird nicht erzeugt (in Bericht und Modell nicht nutzbar).`));
+
 function finish(source, tables, relationships, measures = [], usage = { aggregated: [], requiredValues: [], filteredBool: [] }) {
+    const notes = unsupportedNotes(tables);
     return {
         schemaVersion: SCHEMA_VERSION,
         source,
@@ -365,6 +480,7 @@ function finish(source, tables, relationships, measures = [], usage = { aggregat
             ...(r.crossFilter ? { crossFilter: r.crossFilter } : {}) })),
         measures,
         usage,
+        ...(notes.length ? { notes } : {}),
     };
 }
 
@@ -449,6 +565,7 @@ export function readSchemaFromTmdl(modelDir) {
                 name: c.name, sourceColumn: c.calculated ? null : (c.sourceColumn ? unquote(c.sourceColumn.trim()) : c.name),
                 dataType: tmdlType(c.dataType), isKey: c.isKey, hidden: c.isHidden, sortBy: c.sortBy, calculated: c.calculated,
                 formatString: c.formatString ? unquoteFormat(c.formatString.trim()) : null, _dataCategory: c.dataCategory,
+                unsupported: lower(c.dataType) === "binary" ? "binary" : null,
             })),
         });
     }
@@ -591,7 +708,8 @@ const cleanLsName = s => {
 function lakeTable(name, schema, cols) {
     return {
         name, entity: name, schema: schema ?? null, isDateTable: false, hidden: false, calculatedTable: false, _info: {},
-        columns: cols.map(c => ({ name: c.name, sourceColumn: c.name, dataType: sparkType(c.type) ?? "string", isKey: false, hidden: false, sortBy: null, calculated: false })),
+        columns: cols.map(c => ({ name: c.name, sourceColumn: c.name, dataType: sparkType(c.type) ?? "string", isKey: false, hidden: false, sortBy: null, calculated: false,
+            unsupported: unsupportedSpark(c.type) })),
     };
 }
 
@@ -673,14 +791,74 @@ export async function readSchemaFromLakehouse({ workspace, lakehouse, runner = d
  * @param {{format: "dwg-sandbox-export", exportVersion: 1, lakehouse?: string, tables: {schema?: string|null, name: string, columns: {name: string, type: string, nullable?: boolean}[]}[]}} obj
  */
 export function readSchemaFromExport(obj) {
-    if (!obj || typeof obj !== "object" || !Array.isArray(obj.tables)) { throw new Error("Export ohne tables: erwartet das JSON aus sandbox/notebook/schema_export.py."); }
-    if (obj.exportVersion != null && Number(obj.exportVersion) !== 1) { throw new Error(`Exportversion ${obj.exportVersion} unbekannt (erwartet 1).`); }
+    if (!obj || typeof obj !== "object" || !Array.isArray(obj.tables)) { throw new UsageError("Export ohne tables: erwartet das JSON aus sandbox/notebook/schema_export.py."); }
+    if (obj.exportVersion != null && Number(obj.exportVersion) !== 1) { throw new UsageError(`Exportversion ${obj.exportVersion} unbekannt (erwartet 1).`); }
     const tables = obj.tables.map((t, i) => {
-        if (!t?.name || !Array.isArray(t.columns)) { throw new Error(`Export: Tabelle ${i + 1} ohne name oder columns.`); }
+        if (!t?.name || !Array.isArray(t.columns)) { throw new UsageError(`Export: Tabelle ${i + 1} ohne name oder columns.`); }
         return lakeTable(String(t.name), t.schema ?? null, t.columns.map(c => ({ name: String(c.name), type: String(c.type ?? "string") })));
     });
     const count = new Map();
     for (const t of tables) { count.set(t.name, (count.get(t.name) ?? 0) + 1); }
     for (const t of tables) { if (count.get(t.name) > 1 && t.schema) { t.name = `${t.schema}_${t.name}`; } }
     return finishLake({ kind: "export", name: obj.lakehouse ? String(obj.lakehouse) : null }, tables);
+}
+
+// ---- neverGenerateFrom
+
+/** 'T'[C] oder T[C] → [T, C] */
+const refText = s => { const m = /^'?(.*?)'?\[(.+)\]$/.exec(String(s).trim()); return m ? [m[1].replace(/''/g, "'"), m[2].replace(/\]\]/g, "]")] : null; };
+
+/**
+ * neverGenerateFrom einmal zentral auflösen: Liste von 'Tabelle'[Spalte], Groß-/Kleinschreibung egal, gegen die
+ * Spalten des Schemas. Kein Array, falsche Form oder unbekannte Spalte → UsageError (Exit 2).
+ * @returns {{table, column, key: boolean}[]}  Namen wie im Schema; key: Schlüssel oder Teil einer Beziehung
+ */
+export function resolveNeverGenerate(schema, never) {
+    if (never == null) { return []; }
+    if (!Array.isArray(never)) { throw new UsageError(`neverGenerateFrom: Liste erwartet (["'Tabelle'[Spalte]"]), nicht ${JSON.stringify(never)}.`); }
+    const tables = schema?.tables ?? [];
+    const inRel = new Set((schema?.relationships ?? []).flatMap(r => [r.from, r.to]).filter(Array.isArray).map(([t, c]) => `${lower(t)}\u0000${lower(c)}`));
+    const out = [], seen = new Set();
+    for (const ref of never) {
+        const obj = ref && typeof ref === "object" && typeof ref.table === "string" && typeof ref.column === "string";
+        if (typeof ref !== "string" && !obj) { throw new UsageError(`neverGenerateFrom: Eintrag ${JSON.stringify(ref)} ist kein Text ('Tabelle'[Spalte]).`); }
+        const r = obj ? [ref.table, ref.column] : refText(ref);
+        if (!r) { throw new UsageError(`neverGenerateFrom „${ref}“: Form 'Tabelle'[Spalte].`); }
+        const t = tables.find(x => lower(x.name) === lower(r[0]));
+        if (!t) { throw new UsageError(`neverGenerateFrom „${ref}“: Tabelle '${r[0]}' gibt es im Schema nicht.`); }
+        const c = t.columns.find(x => lower(x.name) === lower(r[1]));
+        if (!c) { throw new UsageError(`neverGenerateFrom „${ref}“: Spalte [${r[1]}] gibt es in '${t.name}' nicht.`); }
+        const k = `${t.name}\u0000${c.name}`;
+        if (seen.has(k)) { continue; }
+        seen.add(k);
+        out.push({ table: t.name, column: c.name, key: !!c.isKey || inRel.has(`${lower(t.name)}\u0000${lower(c.name)}`) });
+    }
+    return out;
+}
+
+/** Spaltenliste (aufgelöst oder als Text) → aufgelöst */
+const resolved = (schema, never) => (Array.isArray(never) && never.every(x => x && typeof x === "object" && "table" in x) ? never : resolveNeverGenerate(schema, never));
+
+/**
+ * neverGenerateFrom im Schema: Pflichtwerte dieser Spalten fallen weg (sie sollen weder einer KI noch dem Generator
+ * vorliegen). Die Eingabe bleibt unverändert.
+ * @returns {{ schema, dropped: string[] }}
+ */
+export function applyNeverToSchema(schema, never = []) {
+    const refs = resolved(schema, never);
+    if (!refs.length || !schema.usage?.requiredValues) { return { schema, dropped: [] }; }
+    const keys = new Set(refs.map(r => `${r.table}\u0000${r.column}`));
+    const dropped = [];
+    const keep = schema.usage.requiredValues.filter(r => {
+        const hit = keys.has(`${r.table}\u0000${r.column}`);
+        if (hit) { dropped.push(`'${r.table}'[${r.column}]`); }
+        return !hit;
+    });
+    return { schema: { ...schema, usage: { ...schema.usage, requiredValues: keep } }, dropped };
+}
+
+/** Pflichtwerte im Schema: Anzahl Werte und Spalten */
+export function requiredSummary(schema) {
+    const rv = schema?.usage?.requiredValues ?? [];
+    return { values: rv.reduce((a, r) => a + (r.values?.length ?? 0), 0), columns: rv.length };
 }

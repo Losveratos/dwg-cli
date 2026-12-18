@@ -1,18 +1,22 @@
 // dwg sandbox check: prüft einen Ausgabeordner von generate gegen schema.json. Je Befund eine Stufe (rot, gelb,
 // info), ein Satz und der Ort. Rot heißt: Bericht oder Measures zeigen damit Falsches oder nichts.
 //
-//   checkData({ schema, dataDir, modelDir }) → Promise<{ findings, counts }>
+//   checkData({ schema, dataDir, modelDir, never }) → Promise<{ findings, counts }>
 //   formatCheck(r, { color })                → Text
 //
 // Geprüft: Dateien und Kopfzeilen (sourceColumn), Typen parsen, Schlüssel eindeutig und nicht leer, Fremdschlüssel
 // treffen (Anteil Waisen), Pflichtwerte (requiredValues) vorhanden und von Fakten getroffen, Datumstabelle lückenlos
 // über die Fakten, keine verdächtigen echten Daten (E-Mails außerhalb example.*, IBAN), Kennzeichnung _Sandbox.csv.
+// neverGenerateFrom (never): rot, wenn schema.json für eine gesperrte Spalte Pflichtwerte trägt oder die Daten Werte
+// aus den Pflichtwerten bzw. (mit modelDir) aus den Literalen des Modells für diese Spalte enthalten; gelb, wenn eine
+// gesperrte Spalte ohne Schlüsselrolle nicht leer ist. Werte erscheinen dabei nie im Bericht, nur ihre Anzahl.
 // Mit modelDir: jedes Measure aus dem TMDL (readModelTree, nicht aus schema.json) einmal ohne Gruppierung in
 // Mini-DAX: leer oder 0 → gelb, von Mini-DAX nicht unterstützt → info, Fehler → rot.
 import fs from "node:fs";
 import path from "node:path";
 import { parseCsv, fileBase } from "./generate.mjs";
 import { readModelTree, allMeasures, mref } from "../../model/lib/read.mjs";
+import { resolveNeverGenerate, analyzeDax } from "./schema.mjs";
 import { createEngine } from "../../app/test/minidax.mjs";
 
 export const LEVELS = ["red", "yellow", "info"];
@@ -23,6 +27,7 @@ const TITLE = {
     FK_BLANK: "Fremdschlüssel", REQUIRED_MISSING: "Pflichtwerte", REQUIRED_NOFACT: "Pflichtwerte", DATE_GAP: "Datumstabelle",
     DATE_RANGE: "Datumstabelle", DATE_KEY: "Datumstabelle", REAL_EMAIL: "Echte Daten?", REAL_IBAN: "Echte Daten?", MARKER_MISSING: "Kennzeichnung",
     NO_ROWS: "Zeilen", MEASURE_EMPTY: "Measure", MEASURE_UNSUPPORTED: "Measure", MEASURE_ERROR: "Measure", MODEL: "Modell",
+    NEVER_SCHEMA: "Gesperrt", NEVER_VALUES: "Gesperrt", NEVER_FILLED: "Gesperrt",
 };
 const SKIP_KINDS = new Set(["parameter", "calculated"]);
 const q = (t, c) => `'${t}'[${c}]`;
@@ -69,9 +74,12 @@ function parseValue(s, dataType) {
  * @param o.schema    schema.json (Objekt)
  * @param o.dataDir   Ausgabeordner von generate (tables/*.csv, _Sandbox.csv)
  * @param o.modelDir  *.SemanticModel (optional): Measures aus dem TMDL in Mini-DAX
+ * @param o.never     neverGenerateFrom ('T'[C] oder aufgelöst)
  * @returns {Promise<{ findings: {level, code, table, column, text}[], counts }>}
  */
-export async function checkData({ schema, dataDir, modelDir = null }) {
+export async function checkData({ schema, dataDir, modelDir = null, never = [] }) {
+    const refs = resolveNeverGenerate(schema, never);
+    const blocked = new Set(refs.map(r => `${r.table}\u0000${r.column}`));
     const findings = [];
     const add = (level, code, text, table = null, column = null) => findings.push({ level, code, table, column, text });
     const tables = (schema.tables ?? []).filter(t => !SKIP_KINDS.has(t.kind));
@@ -83,7 +91,7 @@ export async function checkData({ schema, dataDir, modelDir = null }) {
         const file = path.join(dataDir, "tables", `${fileBase(t)}.csv`);
         if (!fs.existsSync(file)) { add("red", "FILE_MISSING", `${path.relative(dataDir, file)} fehlt.`, t.name); continue; }
         const [header = [], ...lines] = parseCsv(fs.readFileSync(file, "utf8"));
-        const cols = t.columns.filter(c => !c.calculated);
+        const cols = t.columns.filter(c => !c.calculated && !c.unsupported);
         const pos = cols.map(c => header.indexOf(c.sourceColumn || c.name));
         const missing = cols.filter((c, i) => pos[i] < 0).map(c => c.sourceColumn || c.name);
         if (missing.length) { add("red", "HEADER", `'${t.name}': Spalten fehlen in der CSV: ${missing.join(", ")}.`, t.name); }
@@ -143,6 +151,7 @@ export async function checkData({ schema, dataDir, modelDir = null }) {
     // ---- Pflichtwerte: vorhanden, und eine Faktzeile trifft ein Mitglied mit dem Wert
     const factRels = rels.filter(r => byName.get(r.from[0])?.kind === "fact" && r.active !== false);
     for (const rv of schema.usage?.requiredValues ?? []) {
+        if (blocked.has(`${rv.table}\u0000${rv.column}`)) { continue; }
         const vals = valuesOf(rv.table, rv.column);
         if (!vals) { if (data.has(rv.table)) { add("red", "REQUIRED_MISSING", `${q(rv.table, rv.column)} fehlt, Pflichtwerte ${sample(rv.values ?? [], 6)} nicht prüfbar.`, rv.table, rv.column); } continue; }
         const have = new Set(vals.map(v => String(v)));
@@ -201,6 +210,40 @@ export async function checkData({ schema, dataDir, modelDir = null }) {
             if (iban.size) { add("red", "REAL_IBAN", `${q(t.name, c)}: Werte wie eine IBAN (${sample([...iban])}).`, t.name, c); }
         });
     }
+    // ---- neverGenerateFrom
+    if (refs.length) {
+        const lc = s => String(s).toLowerCase();
+        const fromModel = new Map();          // gesperrte Spalte → Literale aus dem Modell
+        if (modelDir) {
+            try {
+                const m = readModelTree(modelDir);
+                const exprs = [...m.tables.values()].flatMap(t => [...[...t.measures.values()].map(x => x.expr), ...(t.calculationGroup?.items ?? []).map(i => i.expr),
+                    ...[...t.columns.values()].filter(c => c.calculated).map(c => c.expr)]);
+                for (const e of exprs) {
+                    for (const l of e ? analyzeDax(e).literals : []) {
+                        const r = l.table != null && refs.find(x => lc(x.table) === lc(l.table) && lc(x.column) === lc(l.column));
+                        if (!r) { continue; }
+                        const k = `${r.table}\u0000${r.column}`;
+                        if (!fromModel.has(k)) { fromModel.set(k, new Set()); }
+                        fromModel.get(k).add(String(l.value));
+                    }
+                }
+            } catch { /* Modell nicht lesbar: meldet der Teil Measures */ }
+        }
+        for (const r of refs) {
+            const k = `${r.table}\u0000${r.column}`;
+            const inSchema = (schema.usage?.requiredValues ?? []).filter(x => x.table === r.table && x.column === r.column).flatMap(x => x.values ?? []);
+            if (inSchema.length) { add("red", "NEVER_SCHEMA", `${q(r.table, r.column)} ist gesperrt (neverGenerateFrom), schema.json trägt aber ${fmt(inSchema.length)} Pflichtwerte. Schema mit der Einstellung neu erzeugen.`, r.table, r.column); }
+            const vals = valuesOf(r.table, r.column);
+            if (!vals) { continue; }
+            const secret = new Set([...inSchema.map(String), ...(fromModel.get(k) ?? [])]);
+            const leaked = new Set(vals.filter(v => v != null && secret.has(String(v))).map(String));
+            if (leaked.size) { add("red", "NEVER_VALUES", `${q(r.table, r.column)} ist gesperrt, enthält aber ${fmt(leaked.size)} ${leaked.size === 1 ? "Wert" : "Werte"} aus ${inSchema.length ? "den Pflichtwerten" : "dem Modell"}.`, r.table, r.column); }
+            const filled = vals.filter(v => v != null).length;
+            if (!r.key && filled) { add("yellow", "NEVER_FILLED", `${q(r.table, r.column)} ist gesperrt und sollte leer sein, hat aber ${fmt(filled)} Werte.`, r.table, r.column); }
+        }
+    }
+
     if (!fs.existsSync(path.join(dataDir, "_Sandbox.csv"))) { add("yellow", "MARKER_MISSING", "_Sandbox.csv fehlt: Daten sind nicht als synthetisch gekennzeichnet."); }
 
     // ---- Measures in Mini-DAX

@@ -1,0 +1,18 @@
+table Lager
+
+	column Artikel
+		dataType: string
+		sourceColumn: Artikel
+
+	column Menge
+		dataType: int64
+		sourceColumn: Menge
+
+	partition Lager = m
+		mode: import
+		source =
+				let
+				    Quelle = Csv.Document(File.Contents(Ablage & "\lager.csv"), [Delimiter = ";"]),
+				    Typ = Table.AddColumn(Quelle, "Kennzeichen", each "Lagerort Halle Sieben")
+				in
+				    Typ

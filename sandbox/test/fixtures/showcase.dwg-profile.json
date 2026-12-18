@@ -1,0 +1,6 @@
+{
+  "sandbox": {
+    "data": { "from": "2025-01", "to": "2026-12", "actualTo": "2026-08" },
+    "scan": { "approved": "showcase.approved.json" }
+  }
+}

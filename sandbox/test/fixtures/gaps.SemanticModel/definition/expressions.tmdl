@@ -1,0 +1,11 @@
+expression Quellserver = "SRVFIN01" meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]
+
+expression Quelldatenbank = "FinanzDWH" meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]
+
+expression Ablage = "D:\Exporte\Lager" meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]
+
+expression DatabaseQuery =
+		let
+			database = Sql.Database(Quellserver, Quelldatenbank)
+		in
+			database

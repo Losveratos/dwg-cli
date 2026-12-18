@@ -90,6 +90,18 @@ ok("Direct Lake: readModelTree (Datumstabelle, Schlüssel, Sortierung, Ausblende
     assert.equal(m.tables.get(SANDBOX_TABLE).partitions[0].kind, "calculated");
     const part = parseTmdl(dl.files["definition/tables/kunde.tmdl"]).children[0].children.find(c => c.type === "partition");
     assert.deepEqual([part.props.entityName, part.props.schemaName, part.props.expressionSource], ["kunde", "dbo", "DatabaseQuery"]);
+    assert.match(dl.files["definition/tables/kunde.tmdl"], /\tsourceLineageTag: \[dbo\]\.\[kunde\]\n/);
+});
+ok("Direct Lake: Schema aus schema.json (t.schema) in Partition und sourceLineageTag, Hinweis bei Schema außer dbo", () => {
+    const s = clone(GOLD);
+    s.tables.find(t => t.name === "kunde").schema = "gold";
+    const b = buildModel(s);
+    const k = b.files["definition/tables/kunde.tmdl"];
+    assert.match(k, /\t\t\tschemaName: gold\n/);
+    assert.match(k, /\tsourceLineageTag: \[gold\]\.\[kunde\]\n/);
+    assert.match(b.files["definition/tables/fakten.tmdl"], /\t\t\tschemaName: dbo\n/);
+    assert.ok(b.notes.some(x => /'kunde' liegt im Schema „gold“.*Notebook/.test(x)));
+    assert.ok(!dl.notes.some(x => /liegt im Schema/.test(x)));
 });
 ok("Direct Lake: Hinweise (Platzhalter, abgeleitete Beziehungen und Sortierung, scaffold)", () => {
     assert.ok(dl.notes.some(x => /Platzhalter/.test(x)));

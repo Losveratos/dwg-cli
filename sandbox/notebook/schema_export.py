@@ -3,9 +3,11 @@
 # Liest NUR Metadaten des angehängten Standard-Lakehouse: Tabellen, Spalten, Spark-Typen. Keine Zeilen, keine
 # Statistik, kein count(). Das Delta-Schema kommt aus dem Transaktionslog (spark.read...schema startet keinen Job).
 #
-# Nutzung: Notebook mit dem Gold-Lakehouse als Standard-Lakehouse, Zelle mit diesem Skript ausführen. Danach
-#   Files/dwg-sandbox/schema_export.json herunterladen (oder die Ausgabe der Zelle kopieren) und lokal:
+# Nutzung: Notebook mit dem Gold-Lakehouse als Standard-Lakehouse, Zelle mit diesem Skript ausführen. Die Zelle gibt
+#   das JSON nur aus (stdout); in eine lokale Datei schema_export.json kopieren und lokal:
 #   dwg sandbox schema --from-export schema_export.json --out schema.json
+#   Standardmäßig schreibt das Skript nichts ins Lakehouse. Nur mit WRITE_FILE = True legt es OUT_REL an (dann liegt
+#   die Datei für alle mit Zugriff auf das Lakehouse sichtbar unter Files/).
 #
 # Format (liest sandbox/lib/schema.mjs, readSchemaFromExport):
 # {
@@ -24,6 +26,7 @@ import json
 import os
 
 ROOT = "/lakehouse/default/Tables"          # Einhängepunkt des Standard-Lakehouse im Notebook
+WRITE_FILE = False                          # True: zusätzlich OUT_REL im Lakehouse schreiben
 OUT_DIR = "/lakehouse/default/Files/dwg-sandbox"
 OUT_REL = "Files/dwg-sandbox/schema_export.json"
 
@@ -63,12 +66,15 @@ for entry in subdirs(ROOT):
 export = {"format": "dwg-sandbox-export", "exportVersion": 1, "lakehouse": lakehouse_name(), "tables": tables}
 text = json.dumps(export, ensure_ascii=False, indent=2)
 
-try:
-    os.makedirs(OUT_DIR, exist_ok=True)
-    with open(os.path.join(OUT_DIR, "schema_export.json"), "w", encoding="utf-8") as f:
-        f.write(text + "\n")
-except OSError:
-    notebookutils.fs.put(OUT_REL, text + "\n", True)  # noqa: F821
+where = "nur Ausgabe"
+if WRITE_FILE:
+    try:
+        os.makedirs(OUT_DIR, exist_ok=True)
+        with open(os.path.join(OUT_DIR, "schema_export.json"), "w", encoding="utf-8") as f:
+            f.write(text + "\n")
+    except OSError:
+        notebookutils.fs.put(OUT_REL, text + "\n", True)  # noqa: F821
+    where = f"Datei {OUT_REL}"
 
-print(f"dwg sandbox: {len(tables)} Tabellen, {sum(len(t['columns']) for t in tables)} Spalten, Datei {OUT_REL}")
+print(f"dwg sandbox: {len(tables)} Tabellen, {sum(len(t['columns']) for t in tables)} Spalten, {where}")
 print(text)

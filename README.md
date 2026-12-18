@@ -379,6 +379,30 @@ PATH (`DWG_FAB`, `DWG_TE`, `DWG_PBIR` point to other programs).
 
 In `dwg mcp` the same is the tool `dwg_deploy`: it always returns the plan first; `confirm: true` runs it, and only
 with exactly the arguments of a clean plan before (one run per plan). The agent asks you before it confirms.
+## Working without real data (`dwg sandbox`)
+
+Let an agent build the report and the semantic model without exposing real data, at most metadata. `dwg sandbox`
+reads the **structure** of a TMDL model (Power BI) or a gold lakehouse (Fabric), generates **synthetic sample data**
+with a fixed seed (Pareto customers, seasonality, scenarios AC/PY/PL/FC, a P&L with formula rows, a balanced balance
+sheet, cash flow, liquidity, ROI) and deploys it to a sandbox workspace. At the end only the **connection** is swapped,
+never data. On the showcase model, 47 of 48 showcase pages render with synthetic data instead of the original set.
+
+```bash
+node dwg.mjs sandbox doctor --workspace "Finance Sandbox"     # agent identity sees only sandbox workspaces?
+node dwg.mjs sandbox build --model "Sales.SemanticModel" --out sandbox-data --from 2025-01 --to 2026-12 --actual-to 2026-08
+node dwg.mjs sandbox up --model "Sales.SemanticModel" --data sandbox-data --workspace "Finance Sandbox" --yes
+# … build pages with the agent …
+node dwg.mjs sandbox swap --model "Sales.SemanticModel" --to real          # done by a person
+node dwg.mjs sandbox promote --model "Sales.SemanticModel" --workspace "Finance" --yes
+```
+
+Guards: `up` only uploads a positively checked copy (one connection, swapped to the sandbox, roles removed) into
+workspaces named like a sandbox; `swap --to real` refuses the sandbox connection or placeholders; `promote` and
+`dwg deploy` block models marked as sandbox in real workspaces. Settings for teams and CLIs built on dwg come from a
+`sandbox` block (`DWG_PROFILE`, `--config`) with `locked` values. Contract: [`sandbox/DESIGN.md`](sandbox/DESIGN.md),
+German handbook chapter "Sandbox". Not yet verified against a live Fabric tenant (fab output formats, column types
+after `fab table load`).
+
 ## Preparing the model
 
 Good pages need a model that speaks the scenario notation. `dwg model check` says per point, with traffic light, plain

@@ -13,6 +13,7 @@
 //
 // Rollen: key, foreignKey, date, datepart, amount, quantity, price, percent, scenario, category, level, name, email,
 // phone, code, text, bool, sortOf, constant, null.
+import { UsageError } from "./errors.mjs";
 import { createRng } from "./rng.mjs";
 import { categoryDefaults, pnlTemplate, pnlFormulas, pnlClass, statementTemplate } from "./names.mjs";
 
@@ -498,6 +499,9 @@ function liquidityLike(t, refFacts) {
  */
 export function proposeProfile(schema, { rows: rowsOpt = {}, from, to, actualTo, seed = DEFAULT_SEED, lang, today = new Date(), maxRows = DEFAULT_MAX_ROWS } = {}) {
     if (!schema || !Array.isArray(schema.tables)) { throw new Error("schema.json ohne tables"); }
+    // Spalten ohne CSV-Form (array, struct, map, binary) wie berechnete: nicht erzeugt
+    schema = { ...schema, tables: schema.tables.map(t => (t.columns.some(c => c.unsupported)
+        ? { ...t, columns: t.columns.map(c => (c.unsupported ? { ...c, calculated: true } : c)) } : t)) };
     const notes = [];
     const note = s => { if (!notes.includes(s)) { notes.push(s); } };
     const locale = lang === "en" || lang === "de" ? lang : guessLang(schema);
@@ -507,7 +511,7 @@ export function proposeProfile(schema, { rows: rowsOpt = {}, from, to, actualTo,
     const y = today.getFullYear(), mNow = today.getMonth() + 1;
     const pFrom = from ?? `${y - 1}-01`, pTo = to ?? `${y}-12`;
     const all = months(pFrom, pTo);
-    if (!all.length) { throw new Error(`Zeitraum leer: ${pFrom} bis ${pTo}`); }
+    if (!all.length) { throw new UsageError(`Zeitraum leer: ${pFrom} bis ${pTo}.`); }
     let pAct = actualTo ?? (mNow === 1 ? ym(y - 1, 12) : ym(y, mNow - 1));
     if (pAct > pTo) { pAct = pTo; }
     if (pAct < pFrom) { pAct = all[0]; note(`Ist bis ${pAct} gesetzt (vor dem Zeitraum angegeben).`); }
@@ -566,7 +570,7 @@ export function proposeProfile(schema, { rows: rowsOpt = {}, from, to, actualTo,
         const key = t.columns.find(c => c.isKey && c.dataType === "dateTime")?.name ?? t.columns.find(c => c.dataType === "dateTime" && !c.calculated)?.name;
         let day = false;
         for (const c of t.columns) {
-            if (c.calculated) { note(`'${t.name}'[${c.name}] ist berechnet: wird nicht erzeugt.`); continue; }
+            if (c.calculated) { note(`'${t.name}'[${c.name}] ${c.unsupported ? `hat den Typ ${c.unsupported}` : "ist berechnet"}: wird nicht erzeugt.`); continue; }
             const w = words(c.name);
             if (c.name === key) { cols[c.name] = { role: "date" }; continue; }
             if (st.has(c.name) && !RX.month.test(w) && !RX.year.test(w)) { cols[c.name] = { role: "sortOf", of: st.get(c.name) }; continue; }
@@ -615,7 +619,7 @@ export function proposeProfile(schema, { rows: rowsOpt = {}, from, to, actualTo,
         const famBase = fam => [...scen].find(([, s]) => s.family === fam && s.code === "AC")?.[0] ?? null;
         for (const c of t.columns) {
             const k = `${t.name}\u0000${c.name}`;
-            if (c.calculated) { note(`'${t.name}'[${c.name}] ist berechnet: wird nicht erzeugt.`); continue; }
+            if (c.calculated) { note(`'${t.name}'[${c.name}] ${c.unsupported ? `hat den Typ ${c.unsupported}` : "ist berechnet"}: wird nicht erzeugt.`); continue; }
             const w = words(c.name);
             const values = req.get(k);
             const fk = fks.get(k);
@@ -1028,4 +1032,44 @@ function percentSpec(w) {
 function fallback(t, c, w, note) {
     note(`'${t.name}'[${c.name}]: kein Datumsteil erkannt, ${c.dataType === "string" ? "als Text" : "leer"} erzeugt.`);
     return c.dataType === "string" ? { role: "text" } : { role: "null" };
+}
+
+// ---------------------------------------------------------------- neverGenerateFrom
+
+/**
+ * neverGenerateFrom im Profil erzwingen (refs aus resolveNeverGenerate): Spalte bleibt leer (role null), auch wenn das
+ * Profil anderes sagt; Schlüssel und Fremdschlüssel bleiben synthetisch erzeugt, ohne vorgegebene Werte.
+ * Ändert das Profil an Ort und Stelle.
+ * @returns {string[]} Notizen
+ */
+export function applyNeverToProfile(profile, refs = []) {
+    const notes = [];
+    for (const r of refs) {
+        const ref = `'${r.table}'[${r.column}]`;
+        const cols = profile.tables?.[r.table]?.columns;
+        const col = cols?.[r.column];
+        if (!col) { notes.push(`neverGenerateFrom ${ref}: Spalte nicht im Profil.`); continue; }
+        if (col.role === "key" || col.role === "foreignKey") {
+            const { values, weights, fromCategory, ...rest } = col;
+            cols[r.column] = rest;
+            notes.push(`neverGenerateFrom ${ref}: Schlüssel, bleibt synthetisch erzeugt${values ? " (vorgegebene Werte entfernt)" : ""}.`);
+            continue;
+        }
+        cols[r.column] = { role: "null", reason: "neverGenerateFrom" };
+        notes.push(`neverGenerateFrom ${ref}: bleibt leer.`);
+    }
+    return notes;
+}
+
+/** Widersprüche eines Profils zu neverGenerateFrom (Spalte nicht leer, Schlüssel mit Werten) → Texte */
+export function neverConflicts(profile, refs = []) {
+    const out = [];
+    for (const r of refs) {
+        const col = profile.tables?.[r.table]?.columns?.[r.column];
+        if (!col) { continue; }
+        const ref = `'${r.table}'[${r.column}]`;
+        if (col.role === "key" || col.role === "foreignKey") { if (col.values?.length) { out.push(`${ref}: Schlüssel mit vorgegebenen Werten`); } continue; }
+        if (col.role !== "null") { out.push(`${ref}: Rolle ${col.role ?? "?"} statt leer`); }
+    }
+    return out;
 }

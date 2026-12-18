@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **`dwg sandbox`: build with an agent without real data (18.12.2026).** Structure from a TMDL model or a gold
+  lakehouse (`schema`, also `fab table schema` or a metadata-only notebook export), metadata scan with approval of
+  DAX literals (`scan`), a reviewable data profile (`profile`), deterministic synthetic data with finance structures
+  (`generate`, `check`, `build` for all of it), a TMDL model when there is none (`model`, Direct Lake or CSV import),
+  a sandbox in Fabric with a positively checked model copy (`up`), and at the end `swap --to real`, `promote` (model to
+  the real workspace) and `doctor` (agent identity, local data copies). Settings from a `sandbox` block with `locked`
+  values, so CLIs built on dwg can bring their own rules. `dwg deploy` now blocks sandbox models in real workspaces
+  (`SANDBOX_DATA`, override `--allow-sandbox-data`, not via MCP). The showcase browser test takes `--data`.
+
 - **`dwg fabric serve`: semantic models with the Fabric CLI sign-in (13.12.2026).** A small read-only MCP server over
   stdio for StoryKitchen and other agents. Every request runs as `fab api -A powerbi …`, so it reuses `fab auth login`
   and never sees a token: `find_models` (semantic models in the workspaces you can access, by name and workspace),

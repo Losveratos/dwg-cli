@@ -1,0 +1,16 @@
+{
+  "approvedVersion": 1,
+  "hinweis": "Freigabe für dwg sandbox scan: nur Werte stehen lassen, die mit dem Modell geteilt werden dürfen (KI, Repo). Eintragen als scan.approved.",
+  "values": {
+    "'Konto'[Bereich]": [
+      "Kosten"
+    ],
+    "'Konto'[L1]": [
+      "Nettoumsatz",
+      "Wareneinsatz"
+    ],
+    "'Liquiditaetsart'[Fluss]": [
+      "stock"
+    ]
+  }
+}

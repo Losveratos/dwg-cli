@@ -1,0 +1,18 @@
+{
+  "filterConfig": {
+    "filters": [
+      {
+        "name": "f1",
+        "field": { "Column": { "Expression": { "SourceRef": { "Entity": "Kunde" } }, "Property": "Region" } },
+        "filter": {
+          "Version": 2,
+          "From": [ { "Name": "k", "Entity": "Kunde", "Type": 0 } ],
+          "Where": [ { "Condition": { "In": {
+            "Expressions": [ { "Column": { "Expression": { "SourceRef": { "Source": "k" } }, "Property": "Region" } } ],
+            "Values": [ [ { "Literal": { "Value": "'Nordwest-Schiene'" } } ], [ { "Literal": { "Value": "'Küste Mitte'" } } ] ]
+          } } } ]
+        }
+      }
+    ]
+  }
+}

@@ -1,14 +1,17 @@
 // dwg sandbox generate: synthetische Daten aus schema.json und profile.json. Gleicher Seed, gleiche Eingabe →
 // byte-gleiche Ausgabe; Zufall nur über rng.mjs (Ströme und Werte je Stelle, nie Math.random).
 //
-//   generate(schema, profile)  → { tables: { <Modellname>: { columns, rows } }, control }
-//   writeOutput(outDir, result, schema, { measures, profile }) → geschriebene Dateien (relativ zu outDir)
+//   generate(schema, profile, { never })  → { tables: { <Modellname>: { columns, rows } }, control }
+//   writeOutput(outDir, result, schema, { measures, profile, never }) → geschriebene Dateien (relativ zu outDir)
+//   SANDBOX_HINT               Kennzeichnung in control.json, dataset.mjs und _Sandbox.csv
 //   toCsv(header, rows, types), parseCsv(text)   CSV (Komma, RFC 4180)
 //   fileBase(table)            Dateiname ohne Endung für tables/ (entity, sonst Name)
 //   schemaHash(schema)         Kennzeichnung der Schema-Datei in _Sandbox.csv und control.json
 //
 // Reihenfolge per Beziehungsgraph: Datum und Dimensionen, Brücken, dann Fakten. Nicht erzeugt werden berechnete
-// Spalten und Tabellen der Art parameter oder calculated (stehen in control.skipped).
+// Spalten, Spalten ohne CSV-Form (unsupported) und Tabellen der Art parameter oder calculated (stehen in control.skipped).
+// neverGenerateFrom (never) wird erzwungen, auch gegen das Profil: Spalte leer, Schlüssel ohne vorgegebene Werte; in
+// dataset.mjs stehen die Measures ohne Kommentare und ohne Literale dieser Spalten.
 // Datumswerte in `rows` wie im Showcase-Datensatz ("2026-08-01T00:00:00"), in der CSV nur das Datum.
 //
 // Fakten: ein Raster aus Monat × Kombination der Hauptdimensionen (× Konto × Szenario). Je Kombination ein Niveau
@@ -24,7 +27,15 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { createRng, zipfWeights, sampler, uniformAt, uniformsAt, normalAt } from "./rng.mjs";
 import { createNamer, geoTuples, monthNames, monthLongNames, weekdayNames, categoryDefaults, slug, pnlClass } from "./names.mjs";
-import { proposeProfile, resolveColumn, accountStructure, months as monthList, SCENARIOS, SEASONS, scenarioCode, STATEMENTS } from "./profile.mjs";
+import { proposeProfile, resolveColumn, accountStructure, months as monthList, SCENARIOS, SEASONS, scenarioCode, STATEMENTS, applyNeverToProfile } from "./profile.mjs";
+import { resolveNeverGenerate, applyNeverToSchema, maskDax } from "./schema.mjs";
+
+/** Kennzeichnung der Ausgabe: ehrlich, was synthetisch ist und was aus dem Modell kommt */
+export const SANDBOX_HINT = {
+    de: "Synthetische Daten (dwg sandbox); Pflichtwerte aus DAX sind Metadaten des Modells",
+    en: "Synthetic data (dwg sandbox); required values from DAX are model metadata",
+};
+const noGen = c => c.calculated || c.unsupported;
 
 const SKIP_KINDS = new Set(["parameter", "calculated"]);
 const RANK = { date: 0, dimension: 1, bridge: 2, fact: 3 };
@@ -75,10 +86,13 @@ function mergeProfile(schema, given) {
 /**
  * @param schema   schema.json (Version 1)
  * @param profile  profile.json (Version 1); Fehlendes kommt aus proposeProfile
+ * @param o.never  neverGenerateFrom ('T'[C] oder aufgelöst): wird erzwungen, auch gegen das Profil
  * @returns {{ tables: Record<string, { columns: string[], rows: any[][] }>, control }}
  */
-export function generate(schema, profileIn) {
-    const { profile, notes } = mergeProfile(schema, profileIn);
+export function generate(schema, profileIn, { never = [] } = {}) {
+    const refs = resolveNeverGenerate(schema, never);
+    const { profile, notes } = mergeProfile(applyNeverToSchema(schema, refs).schema, profileIn);
+    notes.push(...applyNeverToProfile(profile, refs));
     const seed = profile.seed;
     const lang = profile.locale === "en" ? "en" : "de";
     const period = profile.period;
@@ -87,10 +101,10 @@ export function generate(schema, profileIn) {
     const genTables = schema.tables.filter(t => !SKIP_KINDS.has(t.kind) && profile.tables[t.name]);
     const skipped = schema.tables.filter(t => SKIP_KINDS.has(t.kind)).map(t => ({ table: t.name, reason: `Art ${t.kind}` }));
     const calculatedColumns = [];
-    for (const t of genTables) { for (const c of t.columns) { if (c.calculated) { calculatedColumns.push({ table: t.name, column: c.name }); } } }
+    for (const t of genTables) { for (const c of t.columns) { if (noGen(c)) { calculatedColumns.push({ table: t.name, column: c.name, ...(c.unsupported ? { reason: `Typ ${c.unsupported}` } : {}) }); } } }
 
     const ctx = { seed, lang, period, allMonths, y0, tables: {}, info: {}, weights: new Map(), notes };
-    const specsOf = t => t.columns.filter(c => !c.calculated && profile.tables[t.name].columns[c.name])
+    const specsOf = t => t.columns.filter(c => !noGen(c) && profile.tables[t.name].columns[c.name])
         .map(c => ({ col: c, name: c.name, spec: resolveColumn(profile.tables[t.name].columns[c.name]) }));
 
     for (const t of order(genTables, profile, notes)) {
@@ -1166,7 +1180,7 @@ function buildControl(schema, profile, tables, { skipped, calculatedColumns, not
         }
     }
     return {
-        hinweis: "Synthetische Daten (dwg sandbox), keine echten Werte",
+        hinweis: SANDBOX_HINT.de,
         seed: profile.seed, schema: schemaHash(schema), period: profile.period, locale: profile.locale,
         rows, sums, years, events, skipped, calculatedColumns, notes,
     };
@@ -1178,13 +1192,18 @@ function buildControl(schema, profile, tables, { skipped, calculatedColumns, not
 function csvField(v, dataType) {
     if (v == null) { return ""; }
     if (typeof v === "boolean") { return v ? "true" : "false"; }
-    if (typeof v === "number") { return Number.isFinite(v) ? String(Object.is(v, -0) ? 0 : v) : ""; }
+    if (typeof v === "number") {
+        if (!Number.isFinite(v)) { return ""; }
+        const t = String(Object.is(v, -0) ? 0 : v);
+        // Kommazahl-Spalten mit ".0": sonst liest table load (CSV) ganze Zahlen als long, Direct Lake erwartet double
+        return (dataType === "double" || dataType === "decimal") && /^-?\d+$/.test(t) ? `${t}.0` : t;
+    }
     let s = String(v);
     if (dataType === "dateTime" && /^\d{4}-\d{2}-\d{2}T00:00:00$/.test(s)) { s = s.slice(0, 10); }
     return /[",\r\n]|^\s|\s$/.test(s) || s === "" ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
-/** CSV aus Kopfzeile und Zeilen (types: Datentyp je Spalte für Datumswerte) */
+/** CSV aus Kopfzeile und Zeilen (types: Datentyp je Spalte für Datumswerte und Kommazahlen) */
 export function toCsv(header, rows, types = []) {
     const lines = [header.map(h => csvField(h)).join(",")];
     for (const r of rows) { lines.push(r.map((v, i) => csvField(v, types[i])).join(",")); }
@@ -1215,15 +1234,21 @@ export function parseCsv(text) {
 
 /**
  * Schreibt den Ausgabeordner: tables/<entity oder name>.csv, data/<name>.json, dataset.mjs, control.json, _Sandbox.csv.
- * @param o.measures  { Name: DAX } nur mit --model (sonst {})
+ * control.json bekommt files: { "tables/<x>.csv": "sha256:<hex>", "_Sandbox.csv": … } (up prüft damit, ob die Dateien
+ * seit generate unverändert sind).
+ * @param o.measures  { Name: DAX } nur mit --model (sonst {}); in dataset.mjs ohne Kommentare, Literale gesperrter Spalten ersetzt
  * @param o.profile   Profil (für Seed und Kennzeichnung)
+ * @param o.never     neverGenerateFrom ('T'[C] oder aufgelöst)
  * @returns {string[]} geschriebene Dateien relativ zu outDir
  */
-export function writeOutput(outDir, result, schema, { measures = {}, profile = null } = {}) {
+export function writeOutput(outDir, result, schema, { measures = {}, profile = null, never = [] } = {}) {
+    const refs = resolveNeverGenerate(schema, never);
+    const safeMeasures = Object.fromEntries(Object.entries(measures ?? {}).map(([n, e]) => [n, maskDax(e, refs)]));
     const byName = new Map(schema.tables.map(t => [t.name, t]));
     fs.mkdirSync(path.join(outDir, "tables"), { recursive: true });
     fs.mkdirSync(path.join(outDir, "data"), { recursive: true });
     const written = [];
+    const files = {};
     const write = (rel, text) => { fs.writeFileSync(path.join(outDir, rel), text); written.push(rel.split(path.sep).join("/")); };
     const imports = [], entries = [];
     const usedData = new Set(), usedCsv = new Set();
@@ -1234,7 +1259,9 @@ export function writeOutput(outDir, result, schema, { measures = {}, profile = n
         let base = fileBase(t);
         while (usedCsv.has(base.toLowerCase())) { base = `${base}_${++k}`; }
         usedCsv.add(base.toLowerCase());
-        write(path.join("tables", `${base}.csv`), toCsv(cols.map(c => c.sourceColumn || c.name), tab.rows, cols.map(c => c.dataType)));
+        const csv = toCsv(cols.map(c => c.sourceColumn || c.name), tab.rows, cols.map(c => c.dataType));
+        write(path.join("tables", `${base}.csv`), csv);
+        files[`tables/${base}.csv`] = `sha256:${crypto.createHash("sha256").update(csv).digest("hex")}`;
         let d = slug(name) || "tabelle";
         while (usedData.has(d)) { d = `${d}-${++k}`; }
         usedData.add(d);
@@ -1249,9 +1276,11 @@ export function writeOutput(outDir, result, schema, { measures = {}, profile = n
     const facts = Object.keys(result.tables).filter(n => byName.get(n)?.kind === "fact");
     const fact = facts.sort((a, b) => result.tables[b].rows.length - result.tables[a].rows.length)[0] ?? Object.keys(result.tables)[0] ?? null;
     const seed = profile?.seed ?? result.control?.seed;
+    const lang = (profile?.locale ?? result.control?.locale) === "en" ? "en" : "de";
     const dataset = [
-        `// Sandbox-Datensatz (dwg sandbox generate): synthetische Daten, keine echten Werte. Seed ${seed}, Schema ${schemaHash(schema)}.`,
-        "// Format wie app/test/datasets/showcase.mjs: Tabellen mit Modellnamen, Zeilen als JSON, Beziehungen, Measures (nur mit --model).",
+        `// Sandbox-Datensatz (dwg sandbox generate). ${SANDBOX_HINT.de}. Seed ${seed}, Schema ${schemaHash(schema)}.`,
+        "// Format wie app/test/datasets/showcase.mjs: Tabellen mit Modellnamen, Zeilen als JSON, Beziehungen, Measures (nur mit --model,",
+        "// ohne Kommentare, Literale aus neverGenerateFrom ersetzt).",
         ...imports,
         "",
         "export const model = {",
@@ -1262,13 +1291,14 @@ export function writeOutput(outDir, result, schema, { measures = {}, profile = n
         "    relationships: [",
         ...rels.map(r => `        { from: ${JSON.stringify(r.from)}, to: ${JSON.stringify(r.to)} },`),
         "    ],",
-        `    measures: ${JSON.stringify(measures ?? {}, null, 4).replace(/\n/g, "\n    ")},`,
+        `    measures: ${JSON.stringify(safeMeasures, null, 4).replace(/\n/g, "\n    ")},`,
         "};",
         "",
     ].join("\n");
     write("dataset.mjs", dataset);
-    write("control.json", `${JSON.stringify(result.control, null, 2)}\n`);
-    const hint = (profile?.locale ?? result.control?.locale) === "en" ? "Synthetic data (dwg sandbox), not real values" : "Synthetische Daten (dwg sandbox), keine echten Werte";
-    write("_Sandbox.csv", toCsv(["Hinweis", "Seed", "Schema"], [[hint, seed, schemaHash(schema)]]));
+    const marker = toCsv(["Hinweis", "Seed", "Schema"], [[SANDBOX_HINT[lang], seed, schemaHash(schema)]]);
+    write("_Sandbox.csv", marker);
+    files["_Sandbox.csv"] = `sha256:${crypto.createHash("sha256").update(marker).digest("hex")}`;
+    write("control.json", `${JSON.stringify({ ...result.control, files }, null, 2)}\n`);
     return written;
 }

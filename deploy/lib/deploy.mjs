@@ -29,6 +29,23 @@ export const schemaPackages = (root = ROOT) => ["ajv", "ajv-formats"].every(p =>
     && fs.existsSync(path.join(root, "pbip", "test", "validate.mjs"));
 const GUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 
+/**
+ * Sandbox-Workspace: „sandbox“ als eigenes Wort (davor Anfang, Leerzeichen, _ . -; danach Ende, Leerzeichen, _ .).
+ * „Sandbox-freie Zone“ zählt nicht. Namen mit PROD/Produktion/Live zählen nie als Sandbox.
+ */
+export const SANDBOX_WS = /(^|[\s_.-])sandbox($|[\s_.])/i;
+export const PROD_WS = /(^|[\s_.-])(prod|production|produktion|produktiv|live)($|[\s_.-])/i;
+/** Muster aus Option (RegExp oder Text) oder Vorgabe */
+export function workspacePatternOf(p) {
+    if (p == null || p === "") { return SANDBOX_WS; }
+    if (p instanceof RegExp) { return p; }
+    try { return new RegExp(String(p), "i"); } catch (e) { throw new Error(`Workspace-Muster „${p}“ ist kein gültiger regulärer Ausdruck (${e.message}).`); }
+}
+/** Trägt der Workspace „sandbox“ im Namen (und kein PROD)? */
+export const isSandboxWorkspace = (name, pattern) => workspacePatternOf(pattern).test(String(name ?? "")) && !PROD_WS.test(String(name ?? ""));
+/** Markierung von dwg sandbox im Modellordner */
+export const SANDBOX_MARKER = ".dwg-sandbox.json";
+
 /** Zeichen, die im Namen eines Fabric-App-Items scheitern (`&` bricht rayfin up ab) */
 const BAD_ITEM_CHARS = /[&<>"\\/:*?|]/;
 
@@ -122,6 +139,8 @@ export const toolCmd = (tool, env = process.env) => ({ fab: env.DWG_FAB || "fab"
  * @param {string} [o.report]      Bericht im PBIP-Ordner
  * @param {string} [o.localModel]  lokales X.SemanticModel (Vorgabe: byPath des Berichts)
  * @param {boolean} [o.noApp] @param {boolean} [o.noPbip] @param {boolean} [o.noValidate] @param {boolean} [o.refresh]
+ * @param {boolean} [o.allowSandboxData]  Sandbox-Modell (SANDBOX_DATA) trotzdem in einen Workspace ohne „sandbox“
+ * @param {RegExp|string} [o.workspacePattern]  Muster für Sandbox-Workspaces (Vorgabe SANDBOX_WS)
  */
 export async function planDeploy(o) {
     const problems = [], notes = [];
@@ -157,14 +176,21 @@ export async function planDeploy(o) {
     }
     if (localModel && !fs.existsSync(path.join(localModel, "definition"))) { problems.push(`Lokales Modell ${localModel} nicht gefunden (definition fehlt).`); localModel = null; }
     plan.localModel = localModel;
-    // Modell mit synthetischen Daten (dwg sandbox, Tabelle _Sandbox) nur in einen Sandbox-Workspace
+    // Modell mit synthetischen Daten (dwg sandbox: Tabelle _Sandbox oder Markierung) nur in einen Sandbox-Workspace
     plan.warnings = [];
-    if (localModel && !/sandbox/i.test(workspace)) {
-        try {
-            if (readModel(localModel).tables.has("_Sandbox")) {
-                plan.warnings.push({ code: "SANDBOX_DATA", text: `Das lokale Modell trägt die Tabelle _Sandbox (synthetische Daten), der Workspace „${workspace}“ nicht „sandbox“ im Namen. Vorher dwg sandbox swap --to real, oder einen Sandbox-Workspace nehmen.` });
-            }
-        } catch { /* Lesefehler meldet dwg check */ }
+    if (localModel) {
+        let sandbox = fs.existsSync(path.join(localModel, SANDBOX_MARKER));
+        try { sandbox ||= readModel(localModel).tables.has("_Sandbox"); } catch { /* Lesefehler meldet dwg check */ }
+        let sbWs;
+        try { sbWs = isSandboxWorkspace(workspace, o.workspacePattern); } catch (e) { problems.push(e.message); sbWs = false; }
+        if (sandbox && !sbWs) {
+            const text = `Das lokale Modell ist als Sandbox gekennzeichnet (_Sandbox oder ${SANDBOX_MARKER}: synthetische Daten), der Workspace „${workspace}“ trägt nicht „sandbox“ im Namen. Vorher dwg sandbox swap --to real, oder einen Sandbox-Workspace nehmen.`;
+            plan.warnings.push({ code: "SANDBOX_DATA", text });
+            if (o.allowSandboxData) { notes.push("SANDBOX_DATA übersteuert (--allow-sandbox-data)."); }
+            else { problems.push(`SANDBOX_DATA: ${text} Übersteuern nur mit --allow-sandbox-data.`); }
+        } else if (!sandbox && sbWs) {
+            plan.warnings.push({ code: "REAL_IN_SANDBOX", text: `Das lokale Modell ist nicht als Sandbox gekennzeichnet, der Workspace „${workspace}“ trägt „sandbox“ im Namen: echte Daten in der Sandbox? Erst dwg sandbox swap --to sandbox bzw. dwg sandbox up.` });
+        }
     }
 
     if (o.app && o.noApp) { notes.push("--no-app: keine App."); }
@@ -485,17 +511,18 @@ const one = (a, k) => {
     return String(a[k]);
 };
 export const DEPLOY_OPTS = new Set(["spec", "app", "pbip", "report", "workspace", "model", "local-model", "connector", "item-name",
-    "plan", "yes", "no-app", "no-pbip", "no-validate", "refresh", "json"]);
+    "plan", "yes", "no-app", "no-pbip", "no-validate", "refresh", "json", "allow-sandbox-data"]);
 
 /** Optionen der Kommandozeile → planDeploy-Optionen */
 export function optionsOf(a) {
     const unknown = Object.keys(a).filter(k => k !== "_" && !DEPLOY_OPTS.has(k));
     if (unknown.length || a._.length) { throw new Error(`${[...unknown.map(k => `--${k}`), ...a._].join(", ")} gibt es bei deploy nicht (${[...DEPLOY_OPTS].map(k => `--${k}`).join(", ")}).`); }
-    for (const k of ["plan", "yes", "no-app", "no-pbip", "no-validate", "refresh", "json"]) { if (a[k] != null && a[k] !== true) { throw new Error(`--${k} hat keinen Wert („${a[k]}“).`); } }
+    for (const k of ["plan", "yes", "no-app", "no-pbip", "no-validate", "refresh", "json", "allow-sandbox-data"]) { if (a[k] != null && a[k] !== true) { throw new Error(`--${k} hat keinen Wert („${a[k]}“).`); } }
     if (a.plan && a.yes) { throw new Error("--plan und --yes schließen sich aus."); }
     return { spec: one(a, "spec"), app: one(a, "app"), pbip: one(a, "pbip"), report: one(a, "report"), workspace: one(a, "workspace"), model: one(a, "model"),
         localModel: one(a, "local-model"), connector: one(a, "connector"), itemName: one(a, "item-name"),
-        noApp: !!a["no-app"], noPbip: !!a["no-pbip"], noValidate: !!a["no-validate"], refresh: !!a.refresh, yes: !!a.yes, json: !!a.json };
+        noApp: !!a["no-app"], noPbip: !!a["no-pbip"], noValidate: !!a["no-validate"], refresh: !!a.refresh, yes: !!a.yes, json: !!a.json,
+        allowSandboxData: !!a["allow-sandbox-data"] };
 }
 
 /** Plan als JSON (ohne die ganze Spec) */
@@ -521,9 +548,12 @@ export async function main(a, { log = console.log, runner } = {}) {
         return 1;
     }
     const quiet = o.json ? () => {} : log;
-    if (!o.json) { log(formatPlan(plan, { yes: true }).split("\n\nSchritte:")[0]); }
+    if (!o.json) {
+        log(formatPlan(plan, { yes: true }).split("\n\nSchritte:")[0]);
+        if (plan.warnings?.length) { log(["", "Warnungen:", ...plan.warnings.map(w => `  ${w.code}: ${w.text}`)].join("\n")); }
+    }
     const r = await runDeploy(plan, { runner: runner ?? await runnerFromEnv(), log: quiet });
-    log(o.json ? JSON.stringify({ mode: "run", ...r }, null, 2) : formatResult(r));
+    log(o.json ? JSON.stringify({ mode: "run", ...r, warnings: plan.warnings ?? [] }, null, 2) : formatResult(r));
     return r.ok ? 0 : 1;
 }
 

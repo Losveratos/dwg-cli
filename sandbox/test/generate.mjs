@@ -7,11 +7,14 @@
 //   4. Ausgabe: Dateien, CSV-Rundlauf, byte-gleich, dataset.mjs importierbar und Mini-DAX summiert eine Spalte
 //   5. check: Sandbox ohne rote Befunde, Measures aus dem TMDL in Mini-DAX, erkennt Waisen, Lücken, echte Daten
 //   6. englisches Schema und gekürztes Profil
+//   8. neverGenerateFrom: erzwungen gegen das Profil, dataset.mjs ohne Kommentare und gesperrte Literale, check rot
+//      bei Werten aus Pflichtwerten oder Modell; control.json mit Prüfsummen der CSV; Spalten ohne CSV-Form
 //   7. Rechenwerke (finance.schema.json): GuV-Kontenstruktur nach Spaltenvertrag, Bilanz ausgeglichen, Kapitalfluss
 //      schließt an die Kasse an, Liquidität, Rendite je Jahr, Determinismus, check ohne Rot und Gelb
 //
 //   node sandbox/test/generate.mjs
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -19,7 +22,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { createRng, zipfWeights, sampler, uniformAt, hashText } from "../lib/rng.mjs";
 import { createNamer, slug, pnlClass } from "../lib/names.mjs";
 import { proposeProfile, scenarioOf, scenarioCode, months, accountStructure } from "../lib/profile.mjs";
-import { generate, writeOutput, toCsv, parseCsv } from "../lib/generate.mjs";
+import { generate, writeOutput, toCsv, parseCsv, SANDBOX_HINT } from "../lib/generate.mjs";
+import { applyNeverToSchema } from "../lib/schema.mjs";
 import { checkData, formatCheck, looksLikeIban } from "../lib/check.mjs";
 import { createEngine } from "../../app/test/minidax.mjs";
 
@@ -343,7 +347,7 @@ ok("Ausgabe: Ordnerstruktur aus DESIGN.md, Kopfzeilen = sourceColumn, _Sandbox.c
     assert.ok(!files.some(f => /kennzahl/i.test(f)));
     const head = fs.readFileSync(path.join(OUT, "tables", "kunde.csv"), "utf8").split("\n")[0];
     assert.equal(head, "KundeID,Kunde,Kanal,Kanal_Sort,Region,Land,Stadt,E_Mail");
-    assert.match(fs.readFileSync(path.join(OUT, "tables", "fakten.csv"), "utf8").split("\n")[1], /^2025-01-01,4000,K\d{3},P\d{3},\d+,\d+(\.\d+)?,/);
+    assert.match(fs.readFileSync(path.join(OUT, "tables", "fakten.csv"), "utf8").split("\n")[1], /^2025-01-01,4000,K\d{3},P\d{3},\d+\.0,\d+\.\d+,/, "Kommazahlen mit Dezimalstelle (Menge double → 73.0)");
     const marker = parseCsv(fs.readFileSync(path.join(OUT, "_Sandbox.csv"), "utf8"));
     assert.deepEqual(marker[0], ["Hinweis", "Seed", "Schema"]);
     assert.match(marker[1][0], /synthetisch/i);
@@ -734,6 +738,83 @@ ok("Rechenwerke ohne GuV-Fakten: synthetische Treiber, Bilanz trotzdem ausgeglic
     const akt = leafIds(r, "Bilanzkonto", "Aktiva"), pas = leafIds(r, "Bilanzkonto", "Passiva");
     for (const ym of finMonths.filter(ym => ym <= "2026-08")) { assert.equal(sum(akt.map(k => v(ym, k, "AC"))), sum(pas.map(k => v(ym, k, "AC"))), ym); }
     assert.ok(frows(r, "Rendite").find(x => x.Jahr === 2025 && x.KontoID === "R-EBIT").AC > 0);
+});
+
+// ---- 8 · neverGenerateFrom, Prüfsummen, Spalten ohne CSV-Form
+ok("neverGenerateFrom: Spalte leer, auch wenn das Profil Werte vorgibt; Schlüssel ohne vorgegebene Werte; Notizen", () => {
+    const p = JSON.parse(JSON.stringify(profile));
+    p.tables.Kunde.columns.Kanal = { role: "category", values: ["Handel", "Online"] };
+    p.tables.Kunde.columns.KundeID = { role: "key", values: ["K-100234", "K-100235"] };
+    const g = generate(SCHEMA, p, { never: ["kunde[kanal]", "'Kunde'[KundeID]"] });
+    const t = g.tables.Kunde;
+    assert.ok(t.rows.every(r => r[t.columns.indexOf("Kanal")] == null), "Kanal leer");
+    const keys = t.rows.map(r => r[t.columns.indexOf("KundeID")]);
+    assert.ok(keys.every(k => k && !String(k).startsWith("K-1002")), "Schlüssel synthetisch");
+    assert.equal(new Set(keys).size, keys.length);
+    assert.ok(g.control.notes.some(x => /neverGenerateFrom 'Kunde'\[Kanal\]: bleibt leer/.test(x)));
+    assert.ok(g.control.notes.some(x => /neverGenerateFrom 'Kunde'\[KundeID\]: Schlüssel, bleibt synthetisch erzeugt \(vorgegebene Werte entfernt\)/.test(x)));
+    assert.throws(() => generate(SCHEMA, p, { never: "'Kunde'[Kanal]" }), /Liste erwartet/);
+    assert.throws(() => generate(SCHEMA, p, { never: ["'Kunde'[Gibtsnicht]"] }), /gibt es in 'Kunde' nicht/);
+});
+ok("neverGenerateFrom: dataset.mjs ohne Kommentare und ohne Literale gesperrter Spalten; control.json mit Prüfsummen; Kennzeichnung ehrlich", async () => {
+    const out = path.join(TMP, "never");
+    const never = ["'Kunde'[Kanal]"];
+    const g = generate(SCHEMA, profile, { never });
+    const written = writeOutput(out, g, SCHEMA, { profile, never, measures: {
+        "Handel AC": "CALCULATE ( SUM ( 'Fakten'[AC] ), 'Kunde'[Kanal] = \"Handel\" ) // Großkunde Brauhaus",
+        "Umsatz Konto": "/* nur L1 */ CALCULATE ( SUM ( 'Fakten'[AC] ), 'Konto'[L1] = \"Umsatz\" )",
+    } });
+    const ds = fs.readFileSync(path.join(out, "dataset.mjs"), "utf8");
+    assert.ok(!/Handel"|Brauhaus|nur L1/.test(ds), ds);
+    assert.match(ds, /'Kunde'\[Kanal\] = \\"gesperrt\\"/);
+    assert.match(ds, /'Konto'\[L1\] = \\"Umsatz\\"/, "nicht gesperrte Literale bleiben");
+    assert.match(ds, /Pflichtwerte aus DAX sind Metadaten des Modells/);
+    const control = JSON.parse(fs.readFileSync(path.join(out, "control.json"), "utf8"));
+    assert.equal(control.hinweis, SANDBOX_HINT.de);
+    const csvs = written.filter(f => f.startsWith("tables/") || f === "_Sandbox.csv");
+    assert.deepEqual(Object.keys(control.files).sort(), csvs.sort());
+    for (const f of csvs) { assert.equal(control.files[f], `sha256:${crypto.createHash("sha256").update(fs.readFileSync(path.join(out, f))).digest("hex")}`, f); }
+    assert.equal(parseCsv(fs.readFileSync(path.join(out, "_Sandbox.csv"), "utf8"))[1][0], SANDBOX_HINT.de);
+    const { model } = await import(pathToFileURL(path.join(out, "dataset.mjs")).href);
+    assert.equal(model.measures["Handel AC"], "CALCULATE ( SUM ( 'Fakten'[AC] ), 'Kunde'[Kanal] = \"gesperrt\" )");
+});
+ok("check mit neverGenerateFrom: Schema mit Pflichtwerten rot, Werte aus Pflichtwerten oder Modell rot, gefüllt gelb", async () => {
+    const never = ["'Kunde'[Kanal]"];
+    const out = path.join(TMP, "never2");
+    const filtered = applyNeverToSchema(SCHEMA, never).schema;
+    writeOutput(out, generate(filtered, profile, { never }), filtered, { profile, never });
+    const good = await checkData({ schema: filtered, dataDir: out, never });
+    assert.ok(!good.findings.some(f => /^NEVER_/.test(f.code)), formatCheck(good));
+    assert.equal(good.counts.red, 0, formatCheck(good));
+    const raw = await checkData({ schema: SCHEMA, dataDir: out, never });
+    assert.ok(raw.findings.some(f => f.level === "red" && f.code === "NEVER_SCHEMA"), formatCheck(raw));
+    // von Hand gefüllt: Wert aus den Pflichtwerten bzw. aus dem Modell
+    const p = path.join(out, "tables", "kunde.csv");
+    const rows = parseCsv(fs.readFileSync(p, "utf8"));
+    const k = rows[0].indexOf("Kanal");
+    rows.slice(1).forEach((r, i) => { r[k] = i % 2 ? "Handel" : "Sonstige"; });
+    fs.writeFileSync(p, toCsv(rows[0], rows.slice(1)));
+    const leak = await checkData({ schema: SCHEMA, dataDir: out, never });
+    assert.ok(leak.findings.some(f => f.level === "red" && f.code === "NEVER_VALUES" && /1 Wert aus den Pflichtwerten/.test(f.text)), formatCheck(leak));
+    assert.ok(leak.findings.some(f => f.level === "yellow" && f.code === "NEVER_FILLED"));
+    assert.ok(!formatCheck(leak).includes("Handel\""), "Werte nicht im Bericht");
+    const viaModel = await checkData({ schema: filtered, dataDir: out, modelDir: MODEL, never });
+    assert.ok(viaModel.findings.some(f => f.level === "red" && f.code === "NEVER_VALUES" && /aus dem Modell/.test(f.text)), formatCheck(viaModel));
+});
+ok("Spalten ohne CSV-Form (unsupported): nicht erzeugt, nicht in der CSV, check ohne Befund", async () => {
+    const s = JSON.parse(JSON.stringify(SCHEMA));
+    s.tables.find(t => t.name === "Kunde").columns.push({ name: "Tags", sourceColumn: "Tags", dataType: "string", isKey: false, hidden: false, sortBy: null, calculated: false, unsupported: "array" });
+    const { profile: p, notes: pn } = proposeProfile(s, OPTS);
+    assert.ok(!p.tables.Kunde.columns.Tags);
+    assert.ok(pn.some(x => /'Kunde'\[Tags\] hat den Typ array: wird nicht erzeugt/.test(x)));
+    const g = generate(s, p);
+    assert.ok(!g.tables.Kunde.columns.includes("Tags"));
+    assert.ok(g.control.calculatedColumns.some(c => c.column === "Tags" && c.reason === "Typ array"));
+    const out = path.join(TMP, "unsupported");
+    writeOutput(out, g, s, { profile: p });
+    const r = await checkData({ schema: s, dataDir: out });
+    assert.equal(r.counts.red, 0, formatCheck(r));
+    assert.ok(!r.findings.some(f => /Tags/.test(f.text)), formatCheck(r));
 });
 
 for (const [label, fn] of pending) {

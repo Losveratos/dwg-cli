@@ -1,0 +1,23 @@
+cultureInfo de-DE
+
+	linguisticMetadata =
+			{
+			  "Version": "4.1.0",
+			  "Language": "de-DE",
+			  "Entities": {
+			    "kunde": {
+			      "Definition": { "Binding": { "ConceptualEntity": "Kunde" } },
+			      "State": "Generated",
+			      "Terms": [
+			        { "kunde": { "State": "Generated" } },
+			        { "Kellerei Beispiel GmbH": { "Type": "Noun" } }
+			      ]
+			    }
+			  }
+			}
+		contentType: json
+
+	translations
+		model Model
+			table Kunde
+				translatedCaption: Kunden (Ansprechpartner ines.beispiel@kellerei-beispiel.test)

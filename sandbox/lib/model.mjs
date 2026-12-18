@@ -89,9 +89,9 @@ export function csvPartition(table, csv, cols) {
     ].join("\n");
 }
 
-/** Direct-Lake-Partition auf eine Lakehouse-Tabelle */
-export function entityPartition(table, entity) {
-    return [`\tpartition ${q(table)} = entity`, "\t\tmode: directLake", "\t\tsource", `\t\t\tentityName: ${entity}`, "\t\t\tschemaName: dbo", "\t\t\texpressionSource: DatabaseQuery", ""].join("\n");
+/** Direct-Lake-Partition auf eine Lakehouse-Tabelle (schema: Schema im Lakehouse, Vorgabe dbo) */
+export function entityPartition(table, entity, schema = "dbo") {
+    return [`\tpartition ${q(table)} = entity`, "\t\tmode: directLake", "\t\tsource", `\t\t\tentityName: ${entity}`, `\t\t\tschemaName: ${schema || "dbo"}`, "\t\t\texpressionSource: DatabaseQuery", ""].join("\n");
 }
 
 /** Parameter-Ausdruck SandboxFolder (Ordner von dwg sandbox generate) */
@@ -209,7 +209,8 @@ export function buildModel(schema, { name, mode = "directlake", folder, culture 
         const lines = [`table ${q(t.name)}`];
         if (t.hidden) { lines.push("\tisHidden"); }
         lines.push(`\tlineageTag: ${tag(t.name)}`);
-        if (dl) { lines.push(`\tsourceLineageTag: [dbo].[${entity}]`); }
+        const schemaName = t.schema || "dbo";
+        if (dl) { lines.push(`\tsourceLineageTag: [${schemaName}].[${entity}]`); }
         if (isDate && dateKey) { lines.push("\tdataCategory: Time"); }
         lines.push("");
 
@@ -240,7 +241,8 @@ export function buildModel(schema, { name, mode = "directlake", folder, culture 
             lines.push(`\tmeasure ${q(m)} = SUM ( ${dref(t.name, col)} )`, `\t\tformatString: ${c.formatString ?? "#,##0"}`, "\t\tdisplayFolder: Basis", `\t\tlineageTag: ${tag(t.name, m)}`, "");
         }
         if (dl && BAD_DELTA.test(entity)) { notes.push(`Tabelle '${t.name}': Lakehouse-Tabelle „${entity}“ hat Leerzeichen oder Sonderzeichen; Delta braucht Namen ohne.`); }
-        lines.push(dl ? entityPartition(t.name, entity) : csvPartition(t.name, csvOf(t), cols.map(c => ({ source: c.sourceColumn ?? c.name, dataType: c.dataType }))));
+        if (dl && schemaName.toLowerCase() !== "dbo") { notes.push(`Tabelle '${t.name}' liegt im Schema „${schemaName}“: Lakehouse mit Schemas; dwg sandbox up lädt dorthin nicht (fab table load), dann per Notebook.`); }
+        lines.push(dl ? entityPartition(t.name, entity, schemaName) : csvPartition(t.name, csvOf(t), cols.map(c => ({ source: c.sourceColumn ?? c.name, dataType: c.dataType }))));
         files[`definition/tables/${fileOf(t.name)}`] = lines.join("\n");
     }
     files[`definition/tables/${fileOf(SANDBOX_TABLE)}`] = sandboxTable(modelName);
