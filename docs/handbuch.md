@@ -658,6 +658,22 @@ diese, dazu einzelne P&L-Rollen und Szenario-Eigenschaften, und überlappende Ka
 mit `mockup open` (macht `--base` von selbst) oder mit `--base` arbeiten. Kacheln, die MockupKitchen nicht kennt
 (Gantt, Deneb, native Karte …), überleben als `placeholder`.
 
+### Spec verloren, App noch da
+
+Fehlt die Spec, aber die Rayfin-App mit `src/dwg/` ist da, holt `mockup export --app <Rayfin-App>` den Stand zurück:
+dwg liest die Seiten- und App-Dateien, die `app page` geschrieben hat, wieder als Spec. Seiten, Kacheln, Lage, Rollen,
+Format-Bereich, Filter, Links und Slicer kommen exakt zurück, die Gestaltung nicht (in der App steht sie nur
+aufgelöst). `--spec-out <app-spec.json>` legt die gelesene Spec ab, sie dient danach als `--base`.
+
+```bash
+node dwg.mjs mockup export --app ../vertrieb-app --spec-out vertrieb.app.json --out vertrieb.mockup.json
+```
+
+MockupKitchen nutzt denselben Weg beim Einstieg „Bestehendes Projekt“ in der Claude-App (`--out -` gibt die
+Arbeitsdatei auf stdout aus). Fremde Rayfin-Apps ohne `src/dwg` liest MockupKitchen selbst, genähert aus den
+DAX-Abfragen und Chart-Komponenten. Die gerahmte Fassung bekommt einen eigenen App-Namen („… (Standard)“), `app page`
+legt sie unter `src/dwg/` neben die alte, der übrige Code der App bleibt unverändert.
+
 ### Konflikte
 
 - `mockup open` und `kitchen_handover`: hat sich die Spec-Datei inzwischen geändert, schreibt dwg daneben

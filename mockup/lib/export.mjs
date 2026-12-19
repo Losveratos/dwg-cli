@@ -25,6 +25,7 @@ import { readJsonFile } from "../../templates/lib/readspec.mjs";
 import { layoutOf, isPhone, navigationOf, PHONE, checkSpec } from "../../app/lib/app.mjs";
 import { readModel } from "../../pbip/lib/tmdl.mjs";
 import { shellPalette } from "./lint.mjs";
+import { readAppSpec } from "./fromapp.mjs";
 import { linkTarget, drillFieldsOf, normRef } from "../../app/lib/drill.mjs";
 import { normRef as kitchenRef } from "../../app/lib/native.mjs";
 import { resolveDesign, mkZoneColors, mkSurfaceOut, mkTypo, mkTileScale, pageBgOf, tileInkOf, isDarkHex, KITCHEN_DEFAULTS } from "../../app/lib/design.mjs";
@@ -843,19 +844,25 @@ export const workFileName = name => `${slugOf(name || "mockup")}.mockup.json`;
 export const outputKind = file => (/\.zip$/i.test(file) ? "zip" : /mockup-spec\.json$/i.test(file) ? "spec" : "work");
 
 /** CLI-Einstieg: liest die App-Spec, schreibt Arbeitsdatei, Export-Spec oder beides als ZIP; liefert { state, spec, hints, files } */
-export function exportMockup({ input, output, modelDir }) {
-    const app = readJsonFile(input, "App-Spec");
+export function exportMockup({ input, output, modelDir, appDir, appName, specOut }) {
+    // --app: App-Spec aus einer von dwg gebauten Rayfin-App (mockup/lib/fromapp.mjs), sonst aus --in
+    const read = appDir ? readAppSpec(appDir, { app: appName }) : null;
+    const app = read ? read.spec : readJsonFile(input, "App-Spec");
     if (!Array.isArray(app.pages)) { throw new Error(`${input} ist keine App-Spec (pages fehlt).`); }
+    if (read && specOut) { fs.writeFileSync(specOut, JSON.stringify(app, null, 2) + "\n"); }
     const model = modelDir ? readModel(modelDir) : undefined;
-    const { state, hints } = stateOf(app, { model, modelName: modelDir ? path.basename(modelDir).replace(/\.SemanticModel$/i, "") : null });
+    const { state, hints: h0 } = stateOf(app, { model, modelName: modelDir ? path.basename(modelDir).replace(/\.SemanticModel$/i, "") : null });
+    const hints = [...(read ? read.hints : []), ...h0];
     const spec = specOf(state);
-    const kind = output ? outputKind(output) : "work";
+    // --out -: Arbeitsdatei auf stdout (MockupKitchen in der Claude-App liest sie, ohne eine Datei in die App zu schreiben)
+    const kind = output && output !== "-" ? outputKind(output) : "work";
     const files = [];
-    if (output) {
+    if (output && output !== "-") {
         const json = o => JSON.stringify(o, null, 2) + "\n";
         if (kind === "zip") { fs.writeFileSync(output, zipFiles([{ name: "mockup-spec.json", data: json(spec) }, { name: workFileName(state.name), data: json(state) }])); }
         else { fs.writeFileSync(output, json(kind === "spec" ? spec : state)); }
         files.push(output);
     }
-    return { state, spec, hints, kind, files };
+    if (read && specOut) { files.push(specOut); }
+    return { state, spec, hints, kind, files, app: read ? read.app : null, appSpec: read ? app : null };
 }
