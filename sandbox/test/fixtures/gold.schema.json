@@ -1,0 +1,362 @@
+{
+  "schemaVersion": 1,
+  "source": {
+    "kind": "lakehouse",
+    "name": "Gold Vertrieb"
+  },
+  "tables": [
+    {
+      "name": "kalender",
+      "entity": "kalender",
+      "kind": "date",
+      "isDateTable": false,
+      "hidden": false,
+      "columns": [
+        {
+          "name": "Datum",
+          "sourceColumn": "Datum",
+          "dataType": "dateTime",
+          "isKey": true,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "Jahr",
+          "sourceColumn": "Jahr",
+          "dataType": "int64",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "Monat",
+          "sourceColumn": "Monat",
+          "dataType": "int64",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "Monatsname",
+          "sourceColumn": "Monatsname",
+          "dataType": "string",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "Periode",
+          "sourceColumn": "Periode",
+          "dataType": "string",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "Quartal",
+          "sourceColumn": "Quartal",
+          "dataType": "string",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "Ist",
+          "sourceColumn": "Ist",
+          "dataType": "boolean",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        }
+      ]
+    },
+    {
+      "name": "kunde",
+      "entity": "kunde",
+      "kind": "dimension",
+      "isDateTable": false,
+      "hidden": false,
+      "columns": [
+        {
+          "name": "KundeID",
+          "sourceColumn": "KundeID",
+          "dataType": "string",
+          "isKey": true,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "Kunde",
+          "sourceColumn": "Kunde",
+          "dataType": "string",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "Kanal",
+          "sourceColumn": "Kanal",
+          "dataType": "string",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "KanalSort",
+          "sourceColumn": "KanalSort",
+          "dataType": "int64",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "Region",
+          "sourceColumn": "Region",
+          "dataType": "string",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "Land",
+          "sourceColumn": "Land",
+          "dataType": "string",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "EMail",
+          "sourceColumn": "EMail",
+          "dataType": "string",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        }
+      ]
+    },
+    {
+      "name": "produkt",
+      "entity": "produkt",
+      "kind": "dimension",
+      "isDateTable": false,
+      "hidden": false,
+      "columns": [
+        {
+          "name": "ProduktID",
+          "sourceColumn": "ProduktID",
+          "dataType": "string",
+          "isKey": true,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "Produkt",
+          "sourceColumn": "Produkt",
+          "dataType": "string",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "Sorte",
+          "sourceColumn": "Sorte",
+          "dataType": "string",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "SorteSort",
+          "sourceColumn": "SorteSort",
+          "dataType": "int64",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "Listenpreis",
+          "sourceColumn": "Listenpreis",
+          "dataType": "double",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        }
+      ]
+    },
+    {
+      "name": "fakten",
+      "entity": "fakten",
+      "kind": "fact",
+      "isDateTable": false,
+      "hidden": false,
+      "columns": [
+        {
+          "name": "Datum",
+          "sourceColumn": "Datum",
+          "dataType": "dateTime",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "KundeID",
+          "sourceColumn": "KundeID",
+          "dataType": "string",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "ProduktID",
+          "sourceColumn": "ProduktID",
+          "dataType": "string",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "Umsatz_AC",
+          "sourceColumn": "Umsatz_AC",
+          "dataType": "double",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "Umsatz_PY",
+          "sourceColumn": "Umsatz_PY",
+          "dataType": "double",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "Umsatz_PL",
+          "sourceColumn": "Umsatz_PL",
+          "dataType": "double",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "Umsatz_FC",
+          "sourceColumn": "Umsatz_FC",
+          "dataType": "double",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "Menge_AC",
+          "sourceColumn": "Menge_AC",
+          "dataType": "double",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "Menge_PL",
+          "sourceColumn": "Menge_PL",
+          "dataType": "double",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "Rabatt",
+          "sourceColumn": "Rabatt",
+          "dataType": "double",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "Positionen",
+          "sourceColumn": "Positionen",
+          "dataType": "int64",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "from": [
+        "fakten",
+        "Datum"
+      ],
+      "to": [
+        "kalender",
+        "Datum"
+      ],
+      "cardinality": "manyToOne",
+      "active": true,
+      "inferred": true
+    },
+    {
+      "from": [
+        "fakten",
+        "KundeID"
+      ],
+      "to": [
+        "kunde",
+        "KundeID"
+      ],
+      "cardinality": "manyToOne",
+      "active": true,
+      "inferred": true
+    },
+    {
+      "from": [
+        "fakten",
+        "ProduktID"
+      ],
+      "to": [
+        "produkt",
+        "ProduktID"
+      ],
+      "cardinality": "manyToOne",
+      "active": true,
+      "inferred": true
+    }
+  ],
+  "measures": [],
+  "usage": {
+    "aggregated": [],
+    "requiredValues": [],
+    "filteredBool": []
+  }
+}

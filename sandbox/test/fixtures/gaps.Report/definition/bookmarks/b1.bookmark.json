@@ -1,0 +1,7 @@
+{
+  "name": "b1",
+  "displayName": "Nur Süd",
+  "explorationState": { "filters": { "byExpr": [ { "filter": { "Where": [ { "Condition": { "Comparison": { "ComparisonKind": 0,
+    "Left": { "Column": { "Expression": { "SourceRef": { "Entity": "Kunde" } }, "Property": "Segment" } },
+    "Right": { "Literal": { "Value": "'Fachhandel Süd'" } } } } } ] } } ] } }
+}

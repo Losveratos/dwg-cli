@@ -1,0 +1,12 @@
+{
+  "name": "p1",
+  "displayName": "Übersicht für Julia Beispiel",
+  "filterConfig": {
+    "filters": [
+      { "name": "f2", "filter": { "Version": 2, "From": [ { "Name": "k", "Entity": "Kunde", "Type": 0 } ],
+        "Where": [ { "Condition": { "Comparison": { "ComparisonKind": 0,
+          "Left": { "Column": { "Expression": { "SourceRef": { "Source": "k" } }, "Property": "Segment" } },
+          "Right": { "Literal": { "Value": "'Weinhandel Spezial'" } } } } } ] } }
+    ]
+  }
+}

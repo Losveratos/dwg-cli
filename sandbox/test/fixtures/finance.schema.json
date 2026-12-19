@@ -1,0 +1,1066 @@
+{
+  "schemaVersion": 1,
+  "source": {
+    "kind": "tmdl",
+    "name": "Finanzen Test"
+  },
+  "tables": [
+    {
+      "name": "Kalender",
+      "entity": "kalender",
+      "kind": "date",
+      "isDateTable": true,
+      "hidden": false,
+      "columns": [
+        {
+          "name": "Datum",
+          "sourceColumn": "Datum",
+          "dataType": "dateTime",
+          "isKey": true,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "Jahr",
+          "sourceColumn": "Jahr",
+          "dataType": "int64",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "Monat",
+          "sourceColumn": "Monat",
+          "dataType": "int64",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "Monatsname",
+          "sourceColumn": "Monatsname",
+          "dataType": "string",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": "Monat",
+          "calculated": false
+        },
+        {
+          "name": "Periode",
+          "sourceColumn": "Periode",
+          "dataType": "string",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "Ist",
+          "sourceColumn": "Ist",
+          "dataType": "boolean",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        }
+      ]
+    },
+    {
+      "name": "Konto",
+      "entity": "konto",
+      "kind": "dimension",
+      "isDateTable": false,
+      "hidden": false,
+      "columns": [
+        {
+          "name": "KontoID",
+          "sourceColumn": "KontoID",
+          "dataType": "string",
+          "isKey": true,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "ParentID",
+          "sourceColumn": "ParentID",
+          "dataType": "string",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "Konto",
+          "sourceColumn": "Konto",
+          "dataType": "string",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "L1",
+          "sourceColumn": "L1",
+          "dataType": "string",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": "L1 Sort",
+          "calculated": false
+        },
+        {
+          "name": "L1 Sort",
+          "sourceColumn": "L1Sort",
+          "dataType": "int64",
+          "isKey": false,
+          "hidden": true,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "L2",
+          "sourceColumn": "L2",
+          "dataType": "string",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": "SortOrder",
+          "calculated": false
+        },
+        {
+          "name": "SortOrder",
+          "sourceColumn": "SortOrder",
+          "dataType": "int64",
+          "isKey": false,
+          "hidden": true,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "RowType",
+          "sourceColumn": "RowType",
+          "dataType": "string",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "FormulaDef",
+          "sourceColumn": "FormulaDef",
+          "dataType": "string",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "SignConvention",
+          "sourceColumn": "SignConvention",
+          "dataType": "int64",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "DisplayInvert",
+          "sourceColumn": "DisplayInvert",
+          "dataType": "string",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "VarianceInvert",
+          "sourceColumn": "VarianceInvert",
+          "dataType": "string",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "Kommentar",
+          "sourceColumn": "Kommentar",
+          "dataType": "string",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "Bereich",
+          "sourceColumn": "Bereich",
+          "dataType": "string",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "Brückentyp",
+          "sourceColumn": "Brückentyp",
+          "dataType": "string",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        }
+      ]
+    },
+    {
+      "name": "Fakten",
+      "entity": "fakten",
+      "kind": "fact",
+      "isDateTable": false,
+      "hidden": false,
+      "columns": [
+        {
+          "name": "Datum",
+          "sourceColumn": "Datum",
+          "dataType": "dateTime",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "KontoID",
+          "sourceColumn": "KontoID",
+          "dataType": "string",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "AC",
+          "sourceColumn": "AC",
+          "dataType": "double",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "PY",
+          "sourceColumn": "PY",
+          "dataType": "double",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "PL",
+          "sourceColumn": "PL",
+          "dataType": "double",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "FC",
+          "sourceColumn": "FC",
+          "dataType": "double",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        }
+      ]
+    },
+    {
+      "name": "Bilanzkonto",
+      "entity": "bilanzkonto",
+      "kind": "dimension",
+      "isDateTable": false,
+      "hidden": false,
+      "columns": [
+        {
+          "name": "KontoID",
+          "sourceColumn": "KontoID",
+          "dataType": "string",
+          "isKey": true,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "Konto",
+          "sourceColumn": "Konto",
+          "dataType": "string",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "L1",
+          "sourceColumn": "L1",
+          "dataType": "string",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": "L1 Sort",
+          "calculated": false
+        },
+        {
+          "name": "L1 Sort",
+          "sourceColumn": "L1Sort",
+          "dataType": "int64",
+          "isKey": false,
+          "hidden": true,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "L2",
+          "sourceColumn": "L2",
+          "dataType": "string",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": "SortOrder",
+          "calculated": false
+        },
+        {
+          "name": "SortOrder",
+          "sourceColumn": "SortOrder",
+          "dataType": "int64",
+          "isKey": false,
+          "hidden": true,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "RowType",
+          "sourceColumn": "RowType",
+          "dataType": "string",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "FormulaDef",
+          "sourceColumn": "FormulaDef",
+          "dataType": "string",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "SignConvention",
+          "sourceColumn": "SignConvention",
+          "dataType": "int64",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "DisplayInvert",
+          "sourceColumn": "DisplayInvert",
+          "dataType": "string",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "VarianceInvert",
+          "sourceColumn": "VarianceInvert",
+          "dataType": "string",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        }
+      ]
+    },
+    {
+      "name": "Bilanz",
+      "entity": "bilanz",
+      "kind": "fact",
+      "isDateTable": false,
+      "hidden": false,
+      "columns": [
+        {
+          "name": "Datum",
+          "sourceColumn": "Datum",
+          "dataType": "dateTime",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "KontoID",
+          "sourceColumn": "KontoID",
+          "dataType": "string",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "AC",
+          "sourceColumn": "AC",
+          "dataType": "double",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "PY",
+          "sourceColumn": "PY",
+          "dataType": "double",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "PL",
+          "sourceColumn": "PL",
+          "dataType": "double",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "FC",
+          "sourceColumn": "FC",
+          "dataType": "double",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "Stichtag",
+          "sourceColumn": "Stichtag",
+          "dataType": "boolean",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        }
+      ]
+    },
+    {
+      "name": "Cashflowkonto",
+      "entity": "cashflowkonto",
+      "kind": "dimension",
+      "isDateTable": false,
+      "hidden": false,
+      "columns": [
+        {
+          "name": "KontoID",
+          "sourceColumn": "KontoID",
+          "dataType": "string",
+          "isKey": true,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "Konto",
+          "sourceColumn": "Konto",
+          "dataType": "string",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "L1",
+          "sourceColumn": "L1",
+          "dataType": "string",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": "L1 Sort",
+          "calculated": false
+        },
+        {
+          "name": "L1 Sort",
+          "sourceColumn": "L1Sort",
+          "dataType": "int64",
+          "isKey": false,
+          "hidden": true,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "L2",
+          "sourceColumn": "L2",
+          "dataType": "string",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": "SortOrder",
+          "calculated": false
+        },
+        {
+          "name": "SortOrder",
+          "sourceColumn": "SortOrder",
+          "dataType": "int64",
+          "isKey": false,
+          "hidden": true,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "RowType",
+          "sourceColumn": "RowType",
+          "dataType": "string",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "FormulaDef",
+          "sourceColumn": "FormulaDef",
+          "dataType": "string",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "SignConvention",
+          "sourceColumn": "SignConvention",
+          "dataType": "int64",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "DisplayInvert",
+          "sourceColumn": "DisplayInvert",
+          "dataType": "string",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "VarianceInvert",
+          "sourceColumn": "VarianceInvert",
+          "dataType": "string",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        }
+      ]
+    },
+    {
+      "name": "Cashflow",
+      "entity": "cashflow",
+      "kind": "fact",
+      "isDateTable": false,
+      "hidden": false,
+      "columns": [
+        {
+          "name": "Datum",
+          "sourceColumn": "Datum",
+          "dataType": "dateTime",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "KontoID",
+          "sourceColumn": "KontoID",
+          "dataType": "string",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "AC",
+          "sourceColumn": "AC",
+          "dataType": "double",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "PY",
+          "sourceColumn": "PY",
+          "dataType": "double",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "PL",
+          "sourceColumn": "PL",
+          "dataType": "double",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "FC",
+          "sourceColumn": "FC",
+          "dataType": "double",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        }
+      ]
+    },
+    {
+      "name": "Liquiditaetsart",
+      "entity": "liquiditaetsart",
+      "kind": "dimension",
+      "isDateTable": false,
+      "hidden": false,
+      "columns": [
+        {
+          "name": "ArtID",
+          "sourceColumn": "ArtID",
+          "dataType": "string",
+          "isKey": true,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "Art",
+          "sourceColumn": "Art",
+          "dataType": "string",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": "Art Sort",
+          "calculated": false
+        },
+        {
+          "name": "Art Sort",
+          "sourceColumn": "ArtSort",
+          "dataType": "int64",
+          "isKey": false,
+          "hidden": true,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "Fluss",
+          "sourceColumn": "Fluss",
+          "dataType": "string",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        }
+      ]
+    },
+    {
+      "name": "Liquiditaet",
+      "entity": "liquiditaet",
+      "kind": "fact",
+      "isDateTable": false,
+      "hidden": false,
+      "columns": [
+        {
+          "name": "Datum",
+          "sourceColumn": "Datum",
+          "dataType": "dateTime",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "ArtID",
+          "sourceColumn": "ArtID",
+          "dataType": "string",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "AC",
+          "sourceColumn": "AC",
+          "dataType": "double",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "PY",
+          "sourceColumn": "PY",
+          "dataType": "double",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "PL",
+          "sourceColumn": "PL",
+          "dataType": "double",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "FC",
+          "sourceColumn": "FC",
+          "dataType": "double",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        }
+      ]
+    },
+    {
+      "name": "Renditekonto",
+      "entity": "renditekonto",
+      "kind": "dimension",
+      "isDateTable": false,
+      "hidden": false,
+      "columns": [
+        {
+          "name": "KontoID",
+          "sourceColumn": "KontoID",
+          "dataType": "string",
+          "isKey": true,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "Konto",
+          "sourceColumn": "Konto",
+          "dataType": "string",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "L1",
+          "sourceColumn": "L1",
+          "dataType": "string",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": "L1 Sort",
+          "calculated": false
+        },
+        {
+          "name": "L1 Sort",
+          "sourceColumn": "L1Sort",
+          "dataType": "int64",
+          "isKey": false,
+          "hidden": true,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "L2",
+          "sourceColumn": "L2",
+          "dataType": "string",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": "SortOrder",
+          "calculated": false
+        },
+        {
+          "name": "SortOrder",
+          "sourceColumn": "SortOrder",
+          "dataType": "int64",
+          "isKey": false,
+          "hidden": true,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "RowType",
+          "sourceColumn": "RowType",
+          "dataType": "string",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "FormulaDef",
+          "sourceColumn": "FormulaDef",
+          "dataType": "string",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "SignConvention",
+          "sourceColumn": "SignConvention",
+          "dataType": "int64",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "DisplayInvert",
+          "sourceColumn": "DisplayInvert",
+          "dataType": "string",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "VarianceInvert",
+          "sourceColumn": "VarianceInvert",
+          "dataType": "string",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        }
+      ]
+    },
+    {
+      "name": "Rendite",
+      "entity": "rendite",
+      "kind": "fact",
+      "isDateTable": false,
+      "hidden": false,
+      "columns": [
+        {
+          "name": "Jahr",
+          "sourceColumn": "Jahr",
+          "dataType": "int64",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "KontoID",
+          "sourceColumn": "KontoID",
+          "dataType": "string",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "AC",
+          "sourceColumn": "AC",
+          "dataType": "double",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "PY",
+          "sourceColumn": "PY",
+          "dataType": "double",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "PL",
+          "sourceColumn": "PL",
+          "dataType": "double",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        },
+        {
+          "name": "FC",
+          "sourceColumn": "FC",
+          "dataType": "double",
+          "isKey": false,
+          "hidden": false,
+          "sortBy": null,
+          "calculated": false
+        }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "from": [
+        "Fakten",
+        "Datum"
+      ],
+      "to": [
+        "Kalender",
+        "Datum"
+      ],
+      "cardinality": "manyToOne",
+      "active": true,
+      "inferred": false
+    },
+    {
+      "from": [
+        "Fakten",
+        "KontoID"
+      ],
+      "to": [
+        "Konto",
+        "KontoID"
+      ],
+      "cardinality": "manyToOne",
+      "active": true,
+      "inferred": false
+    },
+    {
+      "from": [
+        "Bilanz",
+        "Datum"
+      ],
+      "to": [
+        "Kalender",
+        "Datum"
+      ],
+      "cardinality": "manyToOne",
+      "active": true,
+      "inferred": false
+    },
+    {
+      "from": [
+        "Bilanz",
+        "KontoID"
+      ],
+      "to": [
+        "Bilanzkonto",
+        "KontoID"
+      ],
+      "cardinality": "manyToOne",
+      "active": true,
+      "inferred": false
+    },
+    {
+      "from": [
+        "Cashflow",
+        "Datum"
+      ],
+      "to": [
+        "Kalender",
+        "Datum"
+      ],
+      "cardinality": "manyToOne",
+      "active": true,
+      "inferred": false
+    },
+    {
+      "from": [
+        "Cashflow",
+        "KontoID"
+      ],
+      "to": [
+        "Cashflowkonto",
+        "KontoID"
+      ],
+      "cardinality": "manyToOne",
+      "active": true,
+      "inferred": false
+    },
+    {
+      "from": [
+        "Liquiditaet",
+        "Datum"
+      ],
+      "to": [
+        "Kalender",
+        "Datum"
+      ],
+      "cardinality": "manyToOne",
+      "active": true,
+      "inferred": false
+    },
+    {
+      "from": [
+        "Liquiditaet",
+        "ArtID"
+      ],
+      "to": [
+        "Liquiditaetsart",
+        "ArtID"
+      ],
+      "cardinality": "manyToOne",
+      "active": true,
+      "inferred": false
+    },
+    {
+      "from": [
+        "Rendite",
+        "KontoID"
+      ],
+      "to": [
+        "Renditekonto",
+        "KontoID"
+      ],
+      "cardinality": "manyToOne",
+      "active": true,
+      "inferred": false
+    }
+  ],
+  "measures": [],
+  "usage": {
+    "aggregated": [],
+    "requiredValues": [
+      {
+        "table": "Konto",
+        "column": "L1",
+        "values": [
+          "Umsatzerlöse",
+          "Materialaufwand"
+        ]
+      },
+      {
+        "table": "Konto",
+        "column": "Bereich",
+        "values": [
+          "Kosten"
+        ]
+      },
+      {
+        "table": "Liquiditaetsart",
+        "column": "Fluss",
+        "values": [
+          "stock"
+        ]
+      }
+    ],
+    "filteredBool": [
+      {
+        "table": "Bilanz",
+        "column": "Stichtag"
+      },
+      {
+        "table": "Kalender",
+        "column": "Ist"
+      }
+    ]
+  }
+}

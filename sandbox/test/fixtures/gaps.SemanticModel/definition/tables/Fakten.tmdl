@@ -1,0 +1,33 @@
+table Fakten
+
+	measure Umsatz = SUM ( 'Fakten'[Betrag] )
+		displayFolder: Bericht Julia Beispiel
+
+	measure 'Umsatz Nord' = IF ( SELECTEDVALUE ( 'Kunde'[Region] ) = "Nordwest-Schiene", [Umsatz] )
+		formatStringDefinition = IF ( [Umsatz] > 1000000, "#,##0,,\" Mio\"", "Sonderformat Kellerei" )
+		detailRowsDefinition = SELECTCOLUMNS ( FILTER ( 'Kunde', [Segment] = "Weinhandel Spezial" ), "K", 'Kunde'[KundeID] )
+
+	measure 'Umsatz Segment' = SWITCH ( SELECTEDVALUE ( 'Kunde'[Segment] ), "Premium-Gastro", [Umsatz], "Fachhandel Süd", [Umsatz] * 2, BLANK () )
+
+	measure 'Ohne Ausland' = CALCULATE ( [Umsatz], NOT 'Kunde'[Region] IN { "Ausland Ost" } )
+
+	column KundeID
+		dataType: string
+		sourceColumn: KundeID
+
+	column Betrag
+		dataType: double
+		sourceColumn: Betrag
+
+	partition Fakten = m
+		mode: import
+		source =
+				let
+				    Quelle = Snowflake.Databases("acme-fin.snowflakecomputing.com", "FIN_WH"),
+				    Abfrage = Value.NativeQuery(DatabaseQuery, "SELECT * FROM dbo.Umsatz WHERE Mandant = 'Kellerei Nord'"),
+				    Web = Web.Contents("https://intranet.kellerei-beispiel.test/api"),
+				    Feed = OData.Feed("https://kellerei.sharepoint.com/sites/finanzen/_api"),
+				    Dbx = Databricks.Catalogs("adb-123.azuredatabricks.net", "/sql/1.0/warehouses/abc123"),
+				    Ordner = Folder.Files(Ablage)
+				in
+				    Abfrage

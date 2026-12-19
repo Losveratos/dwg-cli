@@ -1,0 +1,8 @@
+/// Server der Produktion, Ansprechpartner daten@brauhaus-muster.test
+expression Server = "sqlprod-vertrieb.database.windows.net" meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]
+
+expression DatabaseQuery =
+		let
+			database = Sql.Database(Server, "Vertrieb_DWH")
+		in
+			database

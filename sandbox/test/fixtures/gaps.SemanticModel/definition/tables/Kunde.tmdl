@@ -1,0 +1,46 @@
+table Kunde
+
+	column KundeID
+		dataType: string
+		isKey
+		sourceColumn: KundeID
+
+	column Region
+		dataType: string
+		sourceColumn: Region
+
+	column Segment
+		dataType: string
+		sourceColumn: Segment
+
+	column Personalnummer
+		dataType: string
+		sourceColumn: Personalnummer
+
+	column Religion
+		dataType: string
+		sourceColumn: Religion
+
+	column customer_name
+		dataType: string
+		sourceColumn: customer_name
+
+	hierarchy 'Kellerei Beispiel GmbH Struktur'
+
+		level Region
+			column: Region
+
+	partition Kunde = m
+		mode: import
+		source =
+				let
+				    Quelle = Oracle.Database("orafin.intern.example", [HierarchicalNavigation=true]),
+				    Kunden = Quelle{[Schema="FIN", Item="KUNDEN"]}[Data],
+				    Nord = Table.SelectRows(Kunden, each [Region] = "Nordwest-Schiene" and List.Contains({"Premium-Gastro"}, [Segment]))
+				in
+				    Nord
+
+	annotation Notiz = ```
+			Abgestimmt mit
+			ines.beispiel@kellerei-beispiel.test
+			```

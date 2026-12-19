@@ -1,0 +1,7 @@
+role 'Vertrieb Nord'
+	modelPermission: read
+
+	member anna.beispiel@brauhaus-muster.test
+		identityProvider: AzureAD
+
+	tablePermission Kunde = 'Kunde'[Email] = USERPRINCIPALNAME () || 'Kunde'[Betreuer] = "vertrieb.nord@brauhaus-muster.test"

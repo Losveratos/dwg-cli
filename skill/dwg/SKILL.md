@@ -43,6 +43,7 @@ du Specs entwerfen und erklären, aber nichts erzeugen oder testen.
 | PBIP-Generator | `pbip/` | `dwg pbip new` · `register` · `pages`, `dwg validate` gegen die offiziellen PBIR-Schemas |
 | MockupKitchen-Bausteine | `mockup/`, `layout/` | `dwg lint --spec` (Pixelraster, Barrierefreiheit), `dwg mockup import` (mockup-spec.json oder Export-ZIP aus MockupKitchen, specVersion 3 und 4 → App-Spec, auch Handy-Format), `dwg mockup export` (App-Spec → MockupKitchen-Stand, zurück mit `import --base`), `dwg mockup open` (Rundlauf im Browser ohne Dateien von Hand), `dwg mcp` (MCP-Server: MockupKitchen im Chat mit dem Agenten, Ablauf I), `dwg mockup build` (aus dem Kitchen-Repo holen; nicht von Hand ändern, `--check` läuft in der CI) |
 | Modell | `model/` | `dwg model check` (Reifeprüfung des Semantikmodells für P&L und ChartKitchen, Ampel und Fix je Punkt), `dwg model scaffold` (Fehlendes anlegen über `te`, Ablauf J) |
+| Sandbox | `sandbox/` | `dwg sandbox` (Ablauf K): synthetische Beispieldaten aus TMDL oder Gold-Lakehouse, Sandbox in Fabric, am Ende nur die Verbindung tauschen |
 | Beispiele | `specs/`, `examples/` | `spike.json`, `guv.json`, `showcase.json` (jedes Template eine Seite) mit Modellen und Berichten |
 
 ## Voraussetzungen
@@ -78,6 +79,23 @@ brauchen AC, PY, PL und FC je Kennzahl, eine Datumstabelle mit Ist-Grenze und ei
 4. **Direct Lake:** keine berechneten Spalten oder Tabellen. dwg schreibt den Kontenplan als CSV neben das Modell
    und nennt den Weg (`fab table load`, Tabelle im Modell, Beziehung). Measures legt es trotzdem an.
 5. **Danach** `model check` erneut, dann Ablauf A (`tile add` findet die neuen Felder über die Namen).
+
+## Ablauf K · Ohne echte Daten arbeiten (`dwg sandbox`)
+
+Wenn der Nutzer mit dir an Bericht oder Modell arbeiten will, ohne echte Daten zu zeigen, oder wenn ein Modell keine
+Daten hat. Vertrag: `sandbox/DESIGN.md`, Handbuch Kapitel Sandbox.
+
+1. **Prüfen:** `node dwg.mjs sandbox doctor --workspace <Sandbox-Workspace> [--model <X>.SemanticModel]`. Bei Rot
+   (deine Anmeldung sieht echte Workspaces, `cache.abf` oder `.pbix` neben dem Modell) **stoppen** und dem Nutzer
+   sagen, dass du eine eigene Identität nur mit Sandbox-Zugriff brauchst.
+2. **Daten:** `node dwg.mjs sandbox build --model <X>.SemanticModel --out <ordner> --from JJJJ-MM --to JJJJ-MM
+   --actual-to JJJJ-MM`. Gelbe Scan-Befunde (Literale aus DAX) zeigst du dem Nutzer; **nur er** gibt frei
+   (`sandbox scan --write-approval`). Ohne Modell, nur Gold-Lakehouse: `schema --lakehouse` läuft mit der Anmeldung
+   des **Nutzers**, nicht deiner; dann `model`, `profile`, `generate`, `check`.
+3. **Lokal bauen und prüfen:** `tile add`, `mockup`, `app page`, `scale snapshot --data <ordner>/dataset.mjs`.
+4. **Fabric:** `sandbox up … --workspace <Sandbox-Workspace>` erst als Plan zeigen, dann `--yes` nach Ja des Nutzers.
+5. **Nie selbst:** `swap --to real`, `promote`, `deploy` in echte Workspaces, `--allow-any-workspace`,
+   `--allow-sandbox-data`. Das macht der Nutzer am Ende; du nennst ihm die Befehle.
 
 ## Ablauf A · Seite aus einem Template
 

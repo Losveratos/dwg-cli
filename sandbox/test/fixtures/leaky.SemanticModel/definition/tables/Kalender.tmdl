@@ -1,0 +1,19 @@
+table Kalender
+	dataCategory: Time
+
+	column Datum
+		dataType: dateTime
+		isKey
+		sourceColumn: Datum
+
+	column Jahr
+		dataType: int64
+		sourceColumn: Jahr
+
+	partition Kalender = m
+		mode: import
+		source =
+				let
+				    Quelle = Csv.Document(File.Contents("\\fileserver01\finanzen\kalender.csv"))
+				in
+				    Quelle

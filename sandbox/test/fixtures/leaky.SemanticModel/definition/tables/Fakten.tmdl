@@ -1,0 +1,34 @@
+table Fakten
+
+	measure Umsatz = SUM ( 'Fakten'[Betrag] )
+
+	measure 'Umsatz Großkunde' = CALCULATE ( [Umsatz], 'Kunde'[Kunde] = "Brauhaus Muster GmbH" ) // nur der eine
+		formatString: #,##0
+
+	measure 'Umsatz Betreuer' = CALCULATE ( [Umsatz], KEEPFILTERS ( 'Kunde'[Betreuer] IN { "Thomas Beispiel", "Team Nord" } ) )
+
+	measure 'Umsatz Konto' = CALCULATE ( [Umsatz], 'Kunde'[KundeID] = "K-100234" )
+
+	column Datum
+		dataType: dateTime
+		sourceColumn: Datum
+
+	column Lieferdatum
+		dataType: dateTime
+		sourceColumn: Lieferdatum
+
+	column KundeID
+		dataType: string
+		sourceColumn: KundeID
+
+	column Betrag
+		dataType: double
+		sourceColumn: Betrag
+
+	partition Fakten = m
+		mode: import
+		source =
+				let
+				    Quelle = DatabaseQuery
+				in
+				    Quelle

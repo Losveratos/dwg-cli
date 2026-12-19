@@ -142,6 +142,10 @@ const HELP = `dwg · eine App-Spec für Fabric App und Power BI
                                          vor (Stamm „Umsatz“ → Umsatz AC/PY/PL/FC, Monatsname, L1..Ln, GuV-Logik).
                                          --title ist die Titelzeile im Visual (ibcsTitle bzw. titleBlock), --description
                                          der Erklärtext der Seite
+  sandbox schema|scan|profile|generate|check|build|model|up|swap|status …
+                                         Bericht und Modell mit KI bauen, ohne echte Daten zu zeigen: Struktur aus TMDL
+                                         oder Gold-Lakehouse, synthetische Beispieldaten mit Seed, Sandbox in Fabric,
+                                         am Ende swap --to real (nur die Verbindung). dwg sandbox ohne Argumente: Hilfe
   model check --model <X.SemanticModel> [--spec <datei>] [--json] [--strict]
                                          Reifeprüfung für P&L und ChartKitchen mit Ampel und Fix je Punkt: Datumstabelle,
                                          Monatsname, Periode, Ist-Grenze, AC/PY/PL/FC je Kennzahl mit „bis Ist“ und
@@ -399,6 +403,9 @@ try {
         });
         if (a.json) { console.log(JSON.stringify(r, null, 2)); }
         if (a.strict && r.findings.length) { process.exit(1); }
+    } else if (cmd === "sandbox") {
+        const { main } = await import("./sandbox/cli.mjs");
+        process.exit(await main([sub, ...rest].filter(Boolean)));
     } else if (cmd === "model") {
         const { main } = await import("./model/cli.mjs");
         process.exit(await main([sub, ...rest].filter(Boolean)));

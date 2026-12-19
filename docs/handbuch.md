@@ -565,6 +565,61 @@ FY-Ausblick. Getestet mit den CSV-Quellen des Modells (5.000 Konten): `app/test/
 - `tiles[].filters` (Kachelfilter; App TREATAS, Power BI Visual-Filter).
 - Keine Monatsspalten: 5.000 Konten × 12 Monate sprengen die executeQuery-Grenzen.
 
+## Sandbox: mit KI bauen, ohne echte Daten (`dwg sandbox`)
+
+Ein Agent soll Bericht und Modell bauen, darf aber keine echten Daten sehen, höchstens Metadaten. `dwg sandbox` zieht
+die **Struktur** aus einem TMDL-Modell (Power BI) oder einem Gold-Lakehouse (Fabric), erzeugt dazu **synthetische
+Beispieldaten** mit festem Seed (Kunden mit Pareto-Verteilung, Saison, Trend, Szenarien AC/PY/PL/FC, GuV mit
+Formelzeilen, Bilanz mit Aktiva = Passiva, Kapitalfluss, Liquidität, Rendite) und stellt sie lokal oder in einem
+Sandbox-Workspace bereit. Am Ende wird **nur die Verbindung** getauscht, nie Daten. Vertrag und Regeln:
+[`sandbox/DESIGN.md`](../sandbox/DESIGN.md).
+
+```bash
+# 0. Vor der Arbeit mit einem Agenten: sieht die fab-Anmeldung nur Sandbox-Workspaces?
+node dwg.mjs sandbox doctor --workspace "Finance Sandbox"
+
+# 1. Power BI (TMDL vorhanden): alles in einem Lauf (schema, scan, profile, generate, check)
+node dwg.mjs sandbox build --model "Vertrieb.SemanticModel" --out sandbox-daten --from 2025-01 --to 2026-12 --actual-to 2026-08
+#    erster Lauf: Literale aus DAX (Pflichtwerte wie Kontengruppen) sind gelb, bis der Mensch sie freigibt
+node dwg.mjs sandbox scan --model "Vertrieb.SemanticModel" --write-approval sandbox-freigabe.json
+
+# 1b. Fabric ohne Modell (nur Gold-Lakehouse): Struktur lesen, Modell anlegen, Daten erzeugen
+node dwg.mjs sandbox schema --lakehouse "Finance/Gold" --out schema.json        # oder --from-export (Notebook)
+node dwg.mjs sandbox model --schema schema.json --out "Vertrieb.SemanticModel"
+node dwg.mjs sandbox profile --schema schema.json --out profile.json --from 2025-01 --to 2026-12
+node dwg.mjs sandbox generate --schema schema.json --profile profile.json --out sandbox-daten
+node dwg.mjs sandbox check --schema schema.json --data sandbox-daten --model "Vertrieb.SemanticModel"
+
+# 2. Lokal testen (ohne Fabric): Mini-DAX und Browser-Harness nehmen den Datensatz direkt
+node dwg.mjs scale snapshot --spec app-spec.json --model "Vertrieb.SemanticModel" --data sandbox-daten/dataset.mjs
+
+# 3. Sandbox in Fabric: Lakehouse, Laden, Typprüfung, Kopie des Modells „Vertrieb (Sandbox)“
+node dwg.mjs sandbox up --model "Vertrieb.SemanticModel" --data sandbox-daten --workspace "Finance Sandbox" [--swap-local] --yes
+
+#    … Agent baut Seiten (dwg tile add, dwg mockup, dwg app page, dwg model scaffold) im Sandbox-Workspace …
+
+# 4. Am Ende, durch den Menschen: Verbindung zurück, Modell und Bericht nach Produktion
+node dwg.mjs sandbox swap --model "Vertrieb.SemanticModel" --to real
+node dwg.mjs sandbox promote --model "Vertrieb.SemanticModel" --workspace "Finance" --yes
+node dwg.mjs deploy --spec app-spec.json --workspace "Finance" --model "Vertrieb" --yes
+```
+
+- **Was die KI sieht:** `schema.json` (Tabellen, Spalten, Typen, Beziehungen, Measure-Namen, Pflichtwerte aus DAX),
+  `profile.json`, die CSV und `dataset.mjs`. Keine Ausdrücke, Server oder Beschreibungen. Pflichtwerte sind Metadaten
+  des Modells (z. B. `'Konto'[L1] = "Umsatz"`); ohne sie blieben Measures leer. Der Scan zeigt sie gelb, bis sie
+  freigegeben sind; `neverGenerateFrom` sperrt Spalten ganz (Werte fallen aus Schema, Daten und `dataset.mjs`).
+- **Schutz:** `up` lädt nur eine positiv geprüfte Kopie (genau eine Verbindung, auf die Sandbox getauscht, Rollen
+  entfernt) und nur in Workspaces mit „sandbox“ im Namen. `swap --to real` verweigert die Sandbox-Verbindung oder
+  Platzhalter. `promote` und `dwg deploy` sperren Modelle mit Sandbox-Kennzeichnung in echten Workspaces. Die echte
+  Verbindung liegt nur in `~/.dwg/sandbox/`, im Modellordner steht eine Markierung ohne Verbindung.
+- **Identität:** Die Trennung ist so gut wie die Anmeldung des Agenten. Agenten mit eigener Identität anmelden
+  (Service Principal oder Zweitkonto), die nur Sandbox-Workspaces sieht; `doctor` prüft das.
+- **Einstellungen** für Teams und eigene CLIs auf dwg: Block `sandbox` in `dwg-profile.json` (über `DWG_PROFILE`)
+  oder `--config`, mit `locked` für Werte, die Flags nicht lockern dürfen (siehe DESIGN.md).
+- **Grenzen:** Ausgaben von `fab table schema`, `fab get` und die Typen nach `fab table load` sind noch nicht gegen
+  ein echtes Fabric geprüft; Lakehouses mit Schemas sperrt `up` (Notebook-Weg folgt). Der Scan ist ein Regelwerk,
+  keine Garantie: Literale bitte ansehen, bevor sie geteilt werden.
+
 ## Stand und Grenzen
 
 - **Geprüft (npm test):** Adapter, Generator, Templates und Feldvorschläge, Mini-DAX gegen Kontrollwerte, App-Seiten

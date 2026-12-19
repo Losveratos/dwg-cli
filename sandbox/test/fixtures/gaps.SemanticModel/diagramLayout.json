@@ -1,0 +1,6 @@
+{
+  "version": "1.1.0",
+  "diagrams": [
+    { "ordinal": 0, "name": "Ansicht von ines.beispiel@kellerei-beispiel.test", "nodes": [ { "nodeIndex": "Fakten" } ] }
+  ]
+}
