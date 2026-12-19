@@ -1,5 +1,6 @@
 {
   "name": "dwg",
+  "version": "0.2.0",
   "description": "App-Spec mit dem Menschen in MockupKitchen skizzieren, prüfen und daraus eine Fabric App (Rayfin) und denselben Bericht als PBIP bauen, mit ChartKitchen und P&L Statement byDatenWG. Skill dwg und MCP-Server dwg.",
   "author": {
     "name": "Daten-WG",

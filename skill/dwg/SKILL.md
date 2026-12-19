@@ -327,19 +327,22 @@ Rebind und Refresh. Das Semantikmodell liegt schon im Workspace; der Bericht exi
    Ergebnis von `dwg check` und jeden Befehl. Probleme (Konnektor falschen Typs, `&` im Item-Namen, anderer Name als
    in `rayfin/.deployments.json`, Fehler in `check`) sperren den Lauf. Den Plan Michael zeigen.
 2. **Ausführen nur nach Michaels ausdrücklicher Freigabe im Chat:** derselbe Befehl mit `--yes`. Reihenfolge:
-   `dwg check` (Abbruch bei Fehlern), IDs per `fab get … -q id`, Konnektor in `rayfin.yml` muss auf das Modell zeigen,
-   `dwg app page`, `rayfin up --workspace-id <id> --yes --json` (CLI aus `node_modules` der App), `dwg pbip pages`,
-   `dwg validate`, `te validate --errors-only`, `pbir validate`, `fab import` einer Kopie mit `byConnection` (der lokale
-   Bericht bleibt `byPath`), Rebind über die Power-BI-API, mit `--refresh` Refresh des Modells. Am Ende IDs und Links.
-   Abbruch beim ersten Fehler mit der ganzen Ausgabe des Befehls.
-3. **Schalter:** `--no-app`, `--no-pbip`, `--no-validate` (ohne te und pbir), `--refresh`, `--item-name` (nur beim
+   erst alles lokal: `dwg check` (Abbruch bei Fehlern), IDs per `fab get … -q id`, Konnektor in `rayfin.yml` muss auf
+   das Modell zeigen, `dwg app page`, `dwg pbip pages`, `dwg validate`, `te validate --errors-only`, mit `--pbir` auch
+   `pbir validate`. Dann online: `rayfin up --workspace-id <id> --yes --json` (CLI aus `node_modules` der App),
+   `fab import` einer Kopie mit `byConnection` (der lokale Bericht bleibt `byPath`), Rebind über die Power-BI-API, mit
+   `--refresh` Refresh des Modells. Am Ende Release-ID, IDs, Links und Protokoll (`.dwg/deploys/<Release-ID>.json`).
+   Abbruch beim ersten Fehler mit der ganzen Ausgabe. Meldet der Lauf **TEILWEISE VERÖFFENTLICHT**, das Michael
+   genau so sagen (was live ist, was nicht) und den genannten Wiederanlauf vorschlagen, nicht selbst ausführen.
+3. **Schalter:** `--no-app`, `--no-pbip`, `--no-validate` (ohne te und pbir), `--pbir` (nur auf Wunsch: pbir ist nur
+   für nicht-kommerzielle Nutzung lizenziert, in Kundenprojekten nicht setzen, siehe `LIZENZEN.md`), `--refresh`, `--item-name` (nur beim
    ersten Deploy in einen Workspace), `--connector`, `--report` (mehrere Berichte im Ordner), `--local-model`, `--json`.
    Exit 0 fertig bzw. Plan ohne Probleme, 1 Probleme oder Abbruch, 2 Aufruffehler.
 4. **Im Chat (`dwg mcp`):** `dwg_deploy` liefert ohne `confirm` den Plan; `confirm: true` geht nur mit genau den
    Argumenten eines Plans ohne Probleme davor, ein Plan gilt für einen Lauf.
 
-Voraussetzungen für den Lauf: `fab auth login`, `rayfin login` (im App-Ordner `npx rayfin login`), `te` und `pbir` im
-PATH, `npx -y npm@11 install` in der App. Tests ohne Fabric: `node deploy/test/deploy.mjs` (Attrappen für fab, te,
+Voraussetzungen für den Lauf: `fab auth login`, `rayfin login` (im App-Ordner `npx rayfin login`), `te` im PATH
+(`pbir` nur mit `--pbir`), `npx -y npm@11 install` in der App. Tests ohne Fabric: `node deploy/test/deploy.mjs` (Attrappen für fab, te,
 pbir, rayfin; `DWG_DEPLOY_RUNNER` nur für Tests).
 
 ## Ablauf F · Notation und Skala

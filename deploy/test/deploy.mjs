@@ -4,7 +4,8 @@
 //   1b. Sandbox-Schutz: SANDBOX_DATA sperrt (außer --allow-sandbox-data), REAL_IN_SANDBOX warnt, Warnungen auch mit --yes und JSON
 //   2. Lauf mit Attrappe: Reihenfolge, absolute Pfade, byConnection, Rebind-Body, IDs und Links, Temp-Ordner weg
 //   3. Abbrüche: dwg check, fab import (ganze Meldung, nicht nur „Request Id“), Konnektor auf anderes Modell
-//   4. Schalter: --no-app, --no-pbip, --no-validate, --refresh
+//   3b. Erst prüfen, dann veröffentlichen: Release-ID, Protokoll, Status bei Teilerfolg und Wiederanlauf
+//   4. Schalter: --no-app, --no-pbip, --no-validate, --pbir, --refresh
 //   5. CLI (DWG_DEPLOY_RUNNER) und MCP-Werkzeug dwg_deploy (erst Plan, confirm nur danach)
 //   node deploy/test/deploy.mjs [--keep]
 import { spawn, spawnSync } from "node:child_process";
@@ -13,7 +14,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { planDeploy, runDeploy, formatPlan, formatResult, connectorTarget, workspaceKey, jsonOf, shell, isSandboxWorkspace, SANDBOX_WS } from "../lib/deploy.mjs";
+import { planDeploy, runDeploy, formatPlan, formatResult, connectorTarget, workspaceKey, jsonOf, shell, isSandboxWorkspace, SANDBOX_WS, releaseIdOf } from "../lib/deploy.mjs";
 import { fakeRunner, IDS } from "./fake-runner.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -82,12 +83,15 @@ const tmpDeployDirs = () => new Set(fs.readdirSync(os.tmpdir()).filter(n => /^dw
     check("Plan: Konnektor mit Ziel und Prüfung gegen das Modell", new RegExp(`Konnektor: guv → Item ${IDS.model}`).test(out) && /bricht ab, wenn das nicht „ChartKitchen/.test(out), out);
     check("Plan: Ziel-Items App und Bericht", /Ziel-Item: „dwg-test“ \(Projekt-ID aus rayfin\.yml\)/.test(out) && /Ziel-Item: Test WS\.Workspace\/DWG GuV\.Report/.test(out), out);
     check("Plan: Rebind und Refresh", /Rebind: auf „ChartKitchen byDatenWG Demo“/.test(out) && /Refresh des Modells: ja/.test(out) && /refreshes/.test(out), out);
-    check("Plan: Befehle rayfin up, fab import, te und pbir validate", /rayfin up --workspace-id <Workspace-ID> --yes --json/.test(out) && /fab import "Test WS\.Workspace\/DWG GuV\.Report" -i <Kopie> -f/.test(out)
-        && /te validate -m/.test(out) && /pbir validate/.test(out), out);
+    check("Plan: Befehle rayfin up, fab import, te validate; pbir validate nur mit --pbir", /rayfin up --workspace-id <Workspace-ID> --yes --json/.test(out) && /fab import "Test WS\.Workspace\/DWG GuV\.Report" -i <Kopie> -f/.test(out)
+        && /te validate -m/.test(out) && !/pbir validate/.test(out), out);
+    check("Plan: Grenze „ab hier online“ vor rayfin up, nach allen Prüfungen", /te validate[^\n]*\n  ── ab hier online ──\n  \d+\. App deployen/.test(out), out);
+    const rp = spawnSync(process.execPath, [DWG, "deploy", "--spec", f.spec, "--workspace", "Test WS", "--model", MODEL, "--pbip", f.pbip, "--pbir"], { encoding: "utf8" });
+    check("Plan --pbir: pbir validate im Plan", rp.status === 0 && /pbir validate/.test(rp.stdout) && /Prüfung: dwg validate, te validate, pbir validate/.test(rp.stdout), rp.stdout);
     check("Plan: ändert nichts (Ordner gleich, kein Temp-Ordner)", treeHash(f.dir) === before && [...tmpDeployDirs()].every(d => tmpBefore.has(d)));
     const j = spawnSync(process.execPath, [DWG, "deploy", "--spec", f.spec, "--workspace", "Test WS", "--model", MODEL, "--app", f.app, "--pbip", f.pbip, "--plan", "--json"], { encoding: "utf8" });
     let pj = null; try { pj = JSON.parse(j.stdout); } catch { /* unten */ }
-    check("Plan --json: Schritte, Ziel, keine Probleme", pj?.mode === "plan" && pj.problems.length === 0 && pj.steps.map(s => s.id).join(",") === "check,ids,app,up,pages,schema,te,pbir,import,rebind"
+    check("Plan --json: Schritte, Ziel, keine Probleme", pj?.mode === "plan" && pj.problems.length === 0 && pj.steps.map(s => s.id).join(",") === "check,ids,app,pages,schema,te,up,import,rebind"
         && pj.app.connector === "guv" && pj.pbip.fabItem === "Test WS.Workspace/DWG GuV.Report", j.stdout.slice(0, 600));
 
     // Probleme sperren
@@ -162,10 +166,10 @@ const tmpDeployDirs = () => new Set(fs.readdirSync(os.tmpdir()).filter(n => /^dw
     const calls = [], logs = [];
     const plan = await planDeploy({ spec: f.spec, workspace: "Test WS", model: MODEL, app: f.app, pbip: f.pbip, refresh: true });
     const tmpBefore = tmpDeployDirs();
-    const r = await runDeploy(plan, { runner: fakeRunner({ calls }), log: m => logs.push(m) });
+    const r = await runDeploy(plan, { runner: fakeRunner({ calls }), log: m => logs.push(m), release: "20261219-110000-abcdef12" });
     const seq = calls.map(c => c.tool === "dwg" ? `dwg ${c.args[0]}` : `${c.tool} ${c.args[0]}`);
-    check("Lauf: fertig, alle Schritte", r.ok && r.done.join(",") === "check,ids,app,up,pages,schema,te,pbir,import,rebind,refresh", `${r.error ?? ""} ${r.done}`);
-    check("Lauf: Reihenfolge der Befehle", seq.join(" | ") === "dwg check | fab get | fab get | dwg app | rayfin up | dwg pbip | dwg validate | te validate | pbir validate | fab import | fab get | fab api | fab api", seq.join(" | "));
+    check("Lauf: fertig, alle Schritte", r.ok && r.done.join(",") === "check,ids,app,pages,schema,te,up,import,rebind,refresh", `${r.error ?? ""} ${r.done}`);
+    check("Lauf: Reihenfolge der Befehle", seq.join(" | ") === "dwg check | fab get | fab get | dwg app | dwg pbip | dwg validate | te validate | rayfin up | fab import | fab get | fab api | fab api", seq.join(" | "));
     const up = calls.find(c => c.tool === "rayfin");
     check("Lauf: rayfin up im App-Ordner, mit Workspace-ID, --yes --json, ohne --item-name", up.cwd === f.app && up.args.join(" ") === `up --workspace-id ${IDS.workspace} --yes --json`, JSON.stringify(up));
     const imp = calls.find(c => c.tool === "fab" && c.args[0] === "import");
@@ -179,7 +183,10 @@ const tmpDeployDirs = () => new Set(fs.readdirSync(os.tmpdir()).filter(n => /^dw
     check("Lauf: lokaler Bericht bleibt byPath (Desktop öffnet ihn weiter)", !!pbir.datasetReference.byPath && !pbir.datasetReference.byConnection);
     check("Lauf: Temp-Kopie und Body-Dateien wieder weg", [...tmpDeployDirs()].every(d => tmpBefore.has(d)));
     const txt = formatResult(r);
-    check("Ergebnis als Text: Fertig, IDs, Links", /Fertig: 11 Schritte/.test(txt) && txt.includes(IDS.report) && /Bericht: https:\/\/app\.powerbi\.com/.test(txt), txt);
+    const prot = JSON.parse(fs.readFileSync(path.join(f.dir, ".dwg", "deploys", "20261219-110000-abcdef12.json"), "utf8"));
+    check("Lauf: Protokoll neben der Spec mit Release, Status ok, Schritten, IDs", r.status === "ok" && r.release === "20261219-110000-abcdef12" && r.protocol === path.join(f.dir, ".dwg", "deploys", "20261219-110000-abcdef12.json")
+        && prot.status === "ok" && prot.spec.sha256.length === 64 && prot.steps.every(x => x.state === "ok") && prot.steps.filter(x => x.online).map(x => x.id).join(",") === "up,import,rebind,refresh" && prot.ids.report === IDS.report, JSON.stringify(prot).slice(0, 600));
+    check("Ergebnis als Text: Fertig, Release, IDs, Links, Protokoll", /Fertig: 10 Schritte\. Release 20261219-110000-abcdef12/.test(txt) && /Protokoll: /.test(txt) && txt.includes(IDS.report) && /Bericht: https:\/\/app\.powerbi\.com/.test(txt), txt);
 }
 
 // ------------------------------------------------------------------ 3. Abbrüche
@@ -207,6 +214,31 @@ const tmpDeployDirs = () => new Set(fs.readdirSync(os.tmpdir()).filter(n => /^dw
     check("rayfin up scheitert: Meldung aus JSON und stderr", !rf.ok && rf.failed === "up" && /no capacity/.test(rf.error) && /Request Id: abc/.test(rf.error), rf.error);
 }
 
+// ------------------------------------------------------------------ 3b. Erst prüfen, dann veröffentlichen
+{
+    const f = fixture("transaktion");
+    check("releaseIdOf: Zeit UTC und Prüfsumme der Spec", /^20261219-110742-[0-9a-f]{8}$/.test(releaseIdOf(await planDeploy({ spec: f.spec, workspace: "Test WS", model: MODEL, pbip: f.pbip }), new Date("2026-12-19T11:07:42Z"))));
+    const plan = await planDeploy({ spec: f.spec, workspace: "Test WS", model: MODEL, app: f.app, pbip: f.pbip });
+    // Prüfung des Berichts scheitert: die App darf noch nicht online sein
+    const calls = [];
+    const r = await runDeploy(plan, { runner: fakeRunner({ calls, fail: { tool: "te", match: "validate" } }), log: () => {}, release: "r-te" });
+    check("te validate scheitert: kein rayfin up, kein fab import, Status nichts veröffentlicht", !r.ok && r.failed === "te" && r.status === "failed-local" && r.published.length === 0
+        && !calls.some(c => c.tool === "rayfin" || (c.tool === "fab" && c.args[0] === "import")) && /Online ist nichts verändert/.test(r.resume), JSON.stringify({ s: r.status, f: r.failed, c: calls.map(c => c.tool) }));
+    check("te validate scheitert: Text sagt „nichts veröffentlicht“", /Status: nichts veröffentlicht \(Release r-te\)/.test(formatResult(r)), formatResult(r));
+    // Bericht-Import scheitert nach rayfin up: Teilerfolg mit Wiederanlauf
+    const calls2 = [];
+    const r2 = await runDeploy(plan, { runner: fakeRunner({ calls: calls2, fail: { tool: "fab", match: "import" } }), log: () => {}, release: "r-teil" });
+    const prot = JSON.parse(fs.readFileSync(path.join(f.dir, ".dwg", "deploys", "r-teil.json"), "utf8"));
+    check("fab import scheitert nach rayfin up: Status partial, App live, Wiederanlauf mit --no-app", !r2.ok && r2.status === "partial" && r2.published.join() === "up" && /--no-app/.test(r2.resume) && r2.ids.app === IDS.app, JSON.stringify(r2).slice(0, 600));
+    check("Teilerfolg im Protokoll: up ok, import failed, rebind skipped", prot.status === "partial" && prot.steps.find(x => x.id === "up").state === "ok" && prot.steps.find(x => x.id === "import").state === "failed"
+        && prot.steps.find(x => x.id === "rebind").state === "skipped" && /--no-app/.test(prot.resume), JSON.stringify(prot.steps));
+    check("Teilerfolg im Text: TEILWEISE VERÖFFENTLICHT", /Status: TEILWEISE VERÖFFENTLICHT \(Release r-teil\)/.test(formatResult(r2)) && /die App ist live/.test(formatResult(r2)), formatResult(r2));
+    // Plan mit Problemen schreibt kein Protokoll
+    const before = fs.readdirSync(path.join(f.dir, ".dwg", "deploys")).length;
+    const bad = await runDeploy({ ...plan, problems: ["x"] }, { runner: () => { throw new Error("nein"); }, log: () => {} });
+    check("Plan mit Problemen: kein Protokoll, kein Lauf", bad.failed === "plan" && bad.protocol === null && fs.readdirSync(path.join(f.dir, ".dwg", "deploys")).length === before);
+}
+
 // ------------------------------------------------------------------ 4. Schalter
 {
     const f = fixture("schalter");
@@ -219,6 +251,12 @@ const tmpDeployDirs = () => new Set(fs.readdirSync(os.tmpdir()).filter(n => /^dw
     const calls2 = [];
     const r2 = await runDeploy(p2, { runner: fakeRunner({ calls: calls2 }), log: () => {} });
     check("--no-pbip: nur App, kein fab import", r2.ok && calls2.some(c => c.tool === "rayfin") && !calls2.some(c => c.tool === "fab" && c.args[0] === "import") && !/Power-BI-Bericht: examples/.test(formatPlan(p2)), r2.error);
+    const p3 = await planDeploy({ spec: f.spec, workspace: "Test WS", model: MODEL, pbip: f.pbip, pbir: true });
+    const calls3 = [];
+    const r3 = await runDeploy(p3, { runner: fakeRunner({ calls: calls3 }), log: () => {} });
+    check("--pbir: pbir validate nach te validate und vor fab import", r3.ok && calls3.map(c => c.tool).join(",").includes("te,pbir,fab") && r3.done.includes("pbir"), calls3.map(c => c.tool).join(","));
+    const p4 = await planDeploy({ spec: f.spec, workspace: "Test WS", model: MODEL, pbip: f.pbip, pbir: true, noValidate: true });
+    check("--pbir mit --no-validate: kein pbir, Hinweis", !p4.pbirValidate && p4.notes.some(x => /--pbir zusammen mit --no-validate/.test(x)));
     check("--no-pbip ohne --local-model: check und app page ohne Modell", p2.localModel === null && !calls2.find(c => c.tool === "dwg" && c.args[0] === "check").args.includes("--model"));
 }
 
@@ -227,7 +265,7 @@ const tmpDeployDirs = () => new Set(fs.readdirSync(os.tmpdir()).filter(n => /^dw
     const f = fixture("cli");
     const log = path.join(TMP, "fake.log");
     const env = { ...process.env, DWG_DEPLOY_RUNNER: path.join(HERE, "fake-runner.mjs"), DWG_FAKE_LOG: log };
-    const r = spawnSync(process.execPath, [DWG, "deploy", "--spec", f.spec, "--workspace", "Test WS", "--model", MODEL, "--app", f.app, "--pbip", f.pbip, "--yes"], { encoding: "utf8", env });
+    const r = spawnSync(process.execPath, [DWG, "deploy", "--spec", f.spec, "--workspace", "Test WS", "--model", MODEL, "--app", f.app, "--pbip", f.pbip, "--pbir", "--yes"], { encoding: "utf8", env });
     check("CLI --yes: Exit 0, Ergebnis mit Links", r.status === 0 && /Fertig: 10 Schritte/.test(r.stdout) && r.stdout.includes(`reports/${IDS.report}`) && r.stdout.includes("test-app.webapp.fabricapps.net"), r.stdout.slice(-1500) + r.stderr);
     const tools = fs.readFileSync(log, "utf8").trim().split("\n").map(l => JSON.parse(l).tool);
     check("CLI --yes: Attrappe bekam fab, te, pbir, rayfin", ["fab", "te", "pbir", "rayfin"].every(t => tools.includes(t)), tools.join(","));
