@@ -180,7 +180,7 @@ export const TOOLS = [
                 spec: str("App-Spec"), workspace: str("Fabric-Workspace (Anzeigename)"), model: str("Semantikmodell im Workspace (Anzeigename)"),
                 app: str("Optional: Ordner der Rayfin-App"), connector: str("Optional: Konnektor in rayfin.yml"), item_name: str("Optional: Name des App-Items"),
                 pbip: str("Optional: PBIP-Projektordner oder X.Report"), report: str("Optional: Bericht im PBIP-Ordner"), local_model: str("Optional: lokales X.SemanticModel"),
-                no_app: { type: "boolean" }, no_pbip: { type: "boolean" }, no_validate: { type: "boolean", description: "ohne te und pbir validate" },
+                no_app: { type: "boolean" }, no_pbip: { type: "boolean" }, no_validate: { type: "boolean", description: "ohne te und pbir validate" }, pbir: { type: "boolean", description: "zusätzlich pbir validate (externe pbir CLI, nur nicht-kommerziell lizenziert)" },
                 refresh: { type: "boolean", description: "Modell danach aktualisieren" },
                 confirm: { type: "boolean", description: "true: wirklich deployen (nur nach Freigabe des Menschen, nach einem Plan mit denselben Argumenten)" },
             },
@@ -395,7 +395,7 @@ export function runServer({ input = process.stdin, output = process.stdout, kitc
             const argv = ["deploy", "--spec", resolveIn(a.spec), "--workspace", a.workspace, ...(a.model ? ["--model", a.model] : []),
                 ...(a.app ? ["--app", resolveIn(a.app)] : []), ...(a.connector ? ["--connector", a.connector] : []), ...(a.item_name ? ["--item-name", a.item_name] : []),
                 ...(a.pbip ? ["--pbip", resolveIn(a.pbip)] : []), ...(a.report ? ["--report", a.report] : []), ...(a.local_model ? ["--local-model", resolveIn(a.local_model)] : []),
-                ...(a.no_app ? ["--no-app"] : []), ...(a.no_pbip ? ["--no-pbip"] : []), ...(a.no_validate ? ["--no-validate"] : []), ...(a.refresh ? ["--refresh"] : [])];
+                ...(a.no_app ? ["--no-app"] : []), ...(a.no_pbip ? ["--no-pbip"] : []), ...(a.no_validate ? ["--no-validate"] : []), ...(a.pbir ? ["--pbir"] : []), ...(a.refresh ? ["--refresh"] : [])];
             const key = JSON.stringify(Object.keys(rest).sort().map(k => [k, rest[k]]));
             const shown = `node dwg.mjs ${argv.join(" ")}`;
             if (confirm === true) {

@@ -76,7 +76,7 @@ mit `--live` (MockupKitchen von der Live-Seite, kein Kitchen-Klon nötig). Claud
 | Ordner | Inhalt |
 | --- | --- |
 | [`dwg.mjs`](../dwg.mjs) | einziger Einstieg: `visuals build`, `app page`, `pbip …`, `validate`, `lint`, `check`, `mockup build`, `mockup import`, `mockup export`, `templates`, `tile add` |
-| [`visuals/`](../visuals) | Adapter `@visuals`: ChartKitchen und P&L außerhalb von Power BI, `daxQuery()`. `dist/` ist committet. Eingebunden sind derzeit ChartKitchen 1.60.0.0 und P&L Statement 1.10.0.0 (`dwg doctor` prüft den Stand) |
+| [`visuals/`](../visuals) | Adapter `@visuals`: ChartKitchen und P&L außerhalb von Power BI, `daxQuery()`. `dist/` ist committet. Eingebunden sind derzeit ChartKitchen 1.62.0.0 und P&L Statement 1.12.0.0 (`dwg doctor` prüft den Stand, alle Versionen in [RELEASES.md](../RELEASES.md)) |
 | [`app/`](../app) | Generator für Rayfin-Apps und Vorlagen (`DwgPage`, `DwgVisual`, `dwg-page.ts`), Browser-Test mit Mock-Konnektor |
 | [`pbip/`](../pbip) | Generator für PBIP/PBIR und Schema-Prüfung |
 | [`templates/`](../templates) | Template-Katalog lesen (`dwg templates`), Feldvorschläge aus dem Modell und `dwg tile add`; Katalog `visuals/dist/templates.json` erzeugt `visuals build` |
@@ -620,11 +620,54 @@ node dwg.mjs deploy --spec app-spec.json --workspace "Finance" --model "Vertrieb
   ein echtes Fabric geprüft; Lakehouses mit Schemas sperrt `up` (Notebook-Weg folgt). Der Scan ist ein Regelwerk,
   keine Garantie: Literale bitte ansehen, bevor sie geteilt werden.
 
+## Welche Datei führt
+
+Die **App-Spec** ist die führende Wahrheit für Seiten, Kacheln, Bindungen, Layout und Format. Alles andere wird aus ihr
+erzeugt oder liefert ihr zu. Was wo geändert werden darf:
+
+| Teil | Führt bei | Darf von Hand geändert werden | Was der nächste Build tut |
+|---|---|---|---|
+| App-Spec (`*.json`) | Seiten, Kacheln, Rollen, Layout, Filter, Format, `design` | ja, oder über `tile add`, MockupKitchen, Claude | – |
+| MockupKitchen-Entwurf | nichts dauerhaft; Arbeitsstand für Layout und Inhalte im Workshop | ja | `mockup import --base` führt ihn in die Spec zurück |
+| Semantikmodell (TMDL) | Tabellen, Measures, Formatstrings, Beziehungen | ja (Desktop, `te`, `model scaffold`) | dwg liest es nur (`check`, Formate für `app page`) |
+| Power-BI-Bericht: Seiten aus der Spec (Annotation `dwg.spec`) | – | besser nicht | `pbip pages` ersetzt gleichnamige Seiten ganz; ID und Position bleiben |
+| Power-BI-Bericht: von Hand gebaute Seiten | diese Seiten | ja | bleiben immer, auch mit `--prune` |
+| Fabric App: `src/dwg/`, `src/vendor/dwg-*` | – | nein | `app page` ersetzt sie bei jedem Lauf |
+| Fabric App: übriger Code (eigene Komponenten, Routen) | eigener Code | ja | bleibt unberührt |
+
+Daraus folgt: **Eine Änderung an einer erzeugten Seite in Desktop geht beim nächsten `pbip pages` verloren.** Wer dort
+etwas ändern will, ändert die Spec (oder öffnet sie in MockupKitchen) und baut neu. Gleiches gilt für die Dateien unter
+`src/dwg/` der App.
+
+### Was der Rückweg verliert
+
+`mockup export` macht aus einer Spec einen Entwurf, `mockup import --base <spec>` bringt ihn zurück. MockupKitchen
+kann nicht alles halten, was die Spec kann. Mit `--base` kommt aus der Ausgangs-Spec zurück: Einstellungen des
+Format-Bereichs, Sortierung, Anzeigenamen, Filter, Fußzeile, IDs, Seitengrößen, Bilddateien. **Ohne `--base`** fehlen
+diese, dazu einzelne P&L-Rollen und Szenario-Eigenschaften, und überlappende Kacheln werden neu angeordnet. Darum immer
+mit `mockup open` (macht `--base` von selbst) oder mit `--base` arbeiten. Kacheln, die MockupKitchen nicht kennt
+(Gantt, Deneb, native Karte …), überleben als `placeholder`.
+
+### Konflikte
+
+- `mockup open` und `kitchen_handover`: hat sich die Spec-Datei inzwischen geändert, schreibt dwg daneben
+  `<name>.aus-mockup.json` statt zu überschreiben.
+- `mockup push --if-rev <n>` schreibt nur, wenn die offene Seite noch auf Stand `n` ist.
+- Eine automatische Erkennung von Handänderungen an erzeugten Berichtsseiten gibt es noch nicht.
+
+### Was nicht zurückgeführt wird
+
+Änderungen in Power BI Desktop an erzeugten Seiten, Lesezeichen, Drill-through-Seiten und eigener App-Code gehen nicht
+in die Spec zurück. Lesezeichen und Drill-through gehören deshalb auf von Hand gebaute Seiten.
+
 ## Stand und Grenzen
 
 - **Geprüft (npm test):** Adapter, Generator, Templates und Feldvorschläge, Mini-DAX gegen Kontrollwerte, App-Seiten
   und App-Rahmen im Browser mit Mock-Konnektor (Rendern, eine Abfrage je Kachel, Querfilter mit TREATAS, Dark Mode,
-  schmal, keine Konsolenfehler), PBIR gegen die offiziellen Schemas, Parität Power BI gegen App.
+  schmal, keine Konsolenfehler), PBIR gegen die offiziellen Schemas, Parität Power BI gegen App (Struktur und
+  Darstellung im Testaufbau; wie weit Daten, Interaktion und Dienst belegt sind, steht in [RELEASES.md](../RELEASES.md)).
+- **Deploy:** erst prüfen, dann veröffentlichen, Release-ID und Protokoll je Lauf; keine Transaktion, bei Teilerfolg
+  nennt das Ergebnis den Wiederanlauf. Lizenzen der externen Werkzeuge: [LIZENZEN.md](../LIZENZEN.md).
 - **Nicht geprüft:** echte Abfragen gegen das Semantikmodell in Fabric und die Anmeldung (braucht Fabric-SSO), der
   Bericht in Desktop/Service. Das macht ein Mensch.
 - Querfilter in der App: eine Auswahl gleichzeitig, Filter je Spalte (TREATAS). Kein Drill-through, keine Lesezeichen.

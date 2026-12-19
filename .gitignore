@@ -12,3 +12,4 @@ quickstart/
 .kitchen-ci/
 **/out/
 mcp/test/inline.png
+.dwg/
