@@ -13,7 +13,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { planDeploy, runDeploy, formatPlan, formatResult, connectorTarget, workspaceKey, jsonOf, shell, isSandboxWorkspace, SANDBOX_WS } from "../lib/deploy.mjs";
+import { planDeploy, runDeploy, optionsOf, formatPlan, formatResult, connectorTarget, workspaceKey, jsonOf, shell, isSandboxWorkspace, SANDBOX_WS } from "../lib/deploy.mjs";
 import { fakeRunner, IDS } from "./fake-runner.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -180,6 +180,29 @@ const tmpDeployDirs = () => new Set(fs.readdirSync(os.tmpdir()).filter(n => /^dw
     check("Lauf: Temp-Kopie und Body-Dateien wieder weg", [...tmpDeployDirs()].every(d => tmpBefore.has(d)));
     const txt = formatResult(r);
     check("Ergebnis als Text: Fertig, IDs, Links", /Fertig: 11 Schritte/.test(txt) && txt.includes(IDS.report) && /Bericht: https:\/\/app\.powerbi\.com/.test(txt), txt);
+}
+
+// ------------------------------------------------------------------ 2b. --add-only (MockupKitchen, Bestehendes Projekt)
+{
+    const f0 = fixture("nur-neu");
+    // gerahmte Seiten aus MockupKitchen heißen „… (Standard)“: neue Namen neben den Seiten im Bericht
+    const framed = JSON.parse(fs.readFileSync(f0.spec, "utf8"));
+    framed.pages.forEach(p => { p.name += " (Standard)"; });
+    const f = { ...f0, spec: path.join(path.dirname(f0.spec), "gerahmt.json") };
+    fs.writeFileSync(f.spec, JSON.stringify(framed, null, 2));
+    const plan = await planDeploy({ spec: f.spec, workspace: "Test WS", model: MODEL, pbip: f.pbip, addOnly: true });
+    check("--add-only: Plan ohne Probleme, Text sagt „nur neue Seiten“", !plan.problems.length && /--add-only: nur neue Seiten/.test(formatPlan(plan)), plan.problems.join(" | "));
+    check("--add-only: Befehl pbip pages mit --add-only", plan.steps.find(s => s.id === "pages").show.includes("--add-only"));
+    const calls = [];
+    const r = await runDeploy(plan, { runner: fakeRunner({ calls }), log: () => {} });
+    const pg = calls.find(c => c.tool === "dwg" && c.args[0] === "pbip");
+    check("--add-only: Lauf gibt --add-only an pbip pages weiter", r.ok && pg && pg.args.includes("--add-only"), `${r.error ?? ""} ${JSON.stringify(pg)}`);
+    // zweiter Plan: die Seiten gibt es jetzt, --add-only meldet es als Problem, ohne Flag wie bisher (ersetzt gleichnamige)
+    const again = await planDeploy({ spec: f.spec, workspace: "Test WS", model: MODEL, pbip: f.pbip, addOnly: true });
+    check("--add-only: vorhandene Seiten sind ein Problem im Plan", again.problems.some(p => /--add-only, .* gibt es schon/.test(p)), again.problems.join(" | "));
+    const plain = await planDeploy({ spec: f.spec, workspace: "Test WS", model: MODEL, pbip: f.pbip });
+    check("ohne --add-only: wie bisher", !plain.problems.length && /ersetzt gleichnamige/.test(formatPlan(plain)), plain.problems.join(" | "));
+    check("--add-only in den Optionen", optionsOf({ _: [], spec: "x", workspace: "y", "add-only": true }).addOnly === true);
 }
 
 // ------------------------------------------------------------------ 3. Abbrüche

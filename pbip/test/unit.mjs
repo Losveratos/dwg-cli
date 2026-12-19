@@ -8,7 +8,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { addPages, pageLabel } from "../lib/report.mjs";
+import { addPages, pageLabel, pageConflicts } from "../lib/report.mjs";
 import { queryState, TILE_FRAME, filterLit } from "../lib/pbir.mjs";
 import { surfacePreset, resolveDesign, resolveColors } from "../../app/lib/design.mjs";
 
@@ -264,6 +264,29 @@ test("Abbruch von pbip pages lässt den Bericht unverändert, validate danach gr
     assert.equal(order.length, Object.keys(before).filter(f => /^definition\/pages\/[^/]+\/page\.json$/.test(f)).length);
     const r = spawnSync(process.execPath, [path.join(HERE, "validate.mjs"), d], { encoding: "utf8" });
     assert.equal(r.status, 0, r.stdout + r.stderr);
+});
+
+test("--add-only: nur neue Seiten, eine vorhandene gleichnamige bricht vor dem Schreiben ab (MockupKitchen, Bestehendes Projekt)", () => {
+    const d = reportCopy();
+    const pagesDir = path.join(d, "definition", "pages");
+    const snap = () => fs.readdirSync(pagesDir, { recursive: true }).sort().map(f => { const p = path.join(pagesDir, f); return fs.statSync(p).isFile() ? f + ":" + fs.readFileSync(p, "utf8") : f; }).join("\n");
+    const before = snap();
+    const hand = readJson(path.join(pagesDir, "pages.json")).pageOrder;
+    const first = addPages(d, SPEC, { addOnly: true });
+    assert.equal(first.created.length, SPEC.pages.length);
+    for (const id of hand) { assert.ok(readJson(path.join(pagesDir, "pages.json")).pageOrder.includes(id), `Seite ${id} bleibt`); }
+    // zweiter Lauf mit derselben Spec: alle Namen gibt es schon, nichts wird geschrieben
+    const after = snap();
+    assert.throws(() => addPages(d, SPEC, { addOnly: true }), /--add-only: .*gibt es im Bericht schon, nichts geschrieben/);
+    assert.equal(snap(), after, "Abbruch lässt den Bericht unverändert");
+    assert.notEqual(before, after);
+    // gleichnamige Seite von Hand (ohne dwg-Kennung) wird mit --add-only nie ersetzt
+    const handName = readJson(path.join(pagesDir, hand[0], "page.json")).displayName;
+    const clash = structuredClone(SPEC); clash.name = "Gerahmt"; clash.pages = [structuredClone(SPEC.pages[0])]; clash.pages[0].name = handName; delete clash.pages[0].template;
+    assert.throws(() => addPages(d, clash, { addOnly: true }), new RegExp(handName));
+    assert.equal(snap(), after);
+    assert.deepEqual(pageConflicts(d, clash), [handName]);
+    assert.throws(() => addPages(d, SPEC, { addOnly: true, prune: true }), /schließen sich aus/);
 });
 
 test("Seiten, die nicht in der Spec stehen: gemeldet, --prune entfernt nur Seiten von dwg (DW-3)", () => {

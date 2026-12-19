@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **`--add-only`: framed pages next to the old ones (19.12.2026).** `dwg pbip pages --add-only` and
+  `dwg deploy --add-only` (MCP: `add_only` on `dwg_build_pbip` and `dwg_deploy`) only add pages. If a page of the
+  spec already exists in the report, nothing is written and the command names the conflicting pages; the deploy plan
+  reports it as a problem before any step runs. Cannot be combined with `--prune`. Meant for pages that MockupKitchen
+  framed from an existing report (suffix " (Standard)"), so the original pages stay untouched.
+
 - **`dwg sandbox`: build with an agent without real data (18.12.2026).** Structure from a TMDL model or a gold
   lakehouse (`schema`, also `fab table schema` or a metadata-only notebook export), metadata scan with approval of
   DAX literals (`scan`), a reviewable data profile (`profile`), deterministic synthetic data with finance structures

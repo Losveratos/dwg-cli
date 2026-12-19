@@ -125,14 +125,15 @@ const HELP = `dwg · eine App-Spec für Fabric App und Power BI
                                          Einrichten: claude mcp add dwg -- node <pfad>/dwg.mjs mcp
   deploy --spec <datei> --workspace <ws> [--model <Modell im Workspace>] [--app <Rayfin-App>] [--connector <name>]
          [--item-name <name>] [--pbip <Projektordner | X.Report>] [--report <Name>] [--local-model <X.SemanticModel>]
-         [--no-app] [--no-pbip] [--no-validate] [--refresh] [--plan | --yes] [--json]
+         [--no-app] [--no-pbip] [--no-validate] [--refresh] [--add-only] [--plan | --yes] [--json]
                                          Letzter Schritt in einem Befehl. Ohne --yes nur der Plan (Seiten, Konnektor,
                                          Ziel-Items, Rebind, Refresh, Befehle), ändert nichts, auch lokal nichts.
                                          Mit --yes: dwg check (Abbruch bei Fehlern), IDs per fab get, App erzeugen und
                                          rayfin up, Bericht erzeugen (pbip pages), dwg/te/pbir validate, fab import mit
                                          byConnection und Rebind auf das Modell, mit --refresh Refresh. Ergebnis mit IDs
                                          und Links; Fehler mit der ganzen Ausgabe. Exit 0 fertig bzw. Plan ohne
-                                         Probleme, 1 Probleme oder Abbruch, 2 Aufruffehler
+                                         Probleme, 1 Probleme oder Abbruch, 2 Aufruffehler. --add-only: der Bericht
+                                         bekommt nur neue Seiten, vorhandene bleiben (gerahmte Seiten aus MockupKitchen)
   templates [<ID>] [--visual chartkitchen|pnl] [--lang en] [--json]
                                          Templates von ChartKitchen und P&L: Zweck, Pflicht- und Kannrollen, Einstellungen
   tile add --spec <datei> (--page <Seite> | --new-page "<Name>" [--group "<Gruppe>"] [--description "…"]) --template <ID>
