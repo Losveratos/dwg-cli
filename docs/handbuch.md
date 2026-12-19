@@ -674,6 +674,20 @@ Arbeitsdatei auf stdout aus). Fremde Rayfin-Apps ohne `src/dwg` liest MockupKitc
 DAX-Abfragen und Chart-Komponenten. Die gerahmte Fassung bekommt einen eigenen App-Namen („… (Standard)“), `app page`
 legt sie unter `src/dwg/` neben die alte, der übrige Code der App bleibt unverändert.
 
+### Bericht aus dem Fabric-Workspace
+
+Liegt der Bericht nur im Fabric-Workspace, holt `fabric pull` ihn mit deiner `fab`-Anmeldung als PBIP-Ordner auf den
+Rechner. Nur lesend: im Workspace ändert sich nichts. Das Modell kommt mit, wenn der Bericht es über seine Verbindung
+nennt (auch aus einem anderen Workspace) oder du es mit `--model` angibst; `--no-model` holt nur den Bericht.
+
+```bash
+node dwg.mjs fabric pull --workspace Vertrieb --report Umsatz --out ./vertrieb-pbip
+```
+
+Danach ist der Ordner ein normales PBIP: in MockupKitchen „Bestehendes Projekt“ öffnen und rahmen, dann mit
+`deploy --add-only` zurück. Die Verbindung zum Modell im Workspace liegt als `definition.pbir.fabric` daneben.
+In der Claude-App heißt der Weg „Aus Fabric holen“.
+
 ### Konflikte
 
 - `mockup open` und `kitchen_handover`: hat sich die Spec-Datei inzwischen geändert, schreibt dwg daneben

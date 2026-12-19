@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **`dwg fabric pull`: report from a Fabric workspace as PBIP (19.12.2026).** `dwg fabric pull --workspace <ws>
+  --report <name> --out <dir>` exports the report and its semantic model with `fab export` (your `fab` login, read
+  only) and writes a `.pbip` next to them. The model is found through the report's connection (also in another
+  workspace, by name or via the API when only the id is known), or set with `--model`; `--no-model` skips it. The
+  report is switched to `byPath`, the original connection is kept as `definition.pbir.fabric`. Meant for MockupKitchen
+  "Aus Fabric holen" in the Claude app. Test: `fabric/test/pull.mjs` with a fake `fab`.
+
 - **`dwg mockup export --app`: read a Rayfin app built by dwg (19.12.2026).** Reads `src/dwg/apps/*.ts` and
   `src/dwg/pages/*.ts` (the JSON literals `dwg app page` writes) back into an app spec and turns it into a MockupKitchen
   state: pages, tiles, layout, roles, format pane, filters, links and slicers come back exactly; the design does not (the

@@ -333,11 +333,11 @@ export function formatPlan(plan, { yes = false } = {}) {
 }
 
 /** Standard-Runner: Programm ohne Shell, Ausgabe gesammelt */
-export function defaultRunner({ cmd, args, cwd }) {
+export function defaultRunner({ cmd, args, cwd, env }) {
     return new Promise(resolve => {
         let stdout = "", stderr = "";
         let p;
-        try { p = spawn(cmd, args, { cwd, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, NO_COLOR: "1", PYTHONIOENCODING: "utf-8" }, windowsHide: true }); }
+        try { p = spawn(cmd, args, { cwd, stdio: ["ignore", "pipe", "pipe"], env: { ...(env || process.env), NO_COLOR: "1", PYTHONIOENCODING: "utf-8" }, windowsHide: true }); }
         catch (e) { resolve({ code: 127, stdout, stderr: e.message }); return; }
         p.stdout.setEncoding("utf8"); p.stderr.setEncoding("utf8");
         p.stdout.on("data", d => { stdout += d; }); p.stderr.on("data", d => { stderr += d; });

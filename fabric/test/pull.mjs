@@ -1,0 +1,121 @@
+// Test für dwg fabric pull: Bericht und Modell aus dem Workspace holen, mit einer nachgebauten Fabric CLI (DWG_FAB), ohne Netz.
+// Geprüft: fab export für Bericht und Modell (Modell aus byConnection, nur ID über die API, --model, --no-model),
+// definition.pbir auf byPath, Verbindung in definition.pbir.fabric, .pbip, vorhandener Ordner nur mit --force,
+// nicht angemeldet, kein PBIR, Kommandozeile mit --json.
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { pull, connectionOf } from "../pull.mjs";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dwg-pulltest-"));
+const fake = path.join(dir, "fab");
+const LOG = path.join(dir, "log.jsonl");
+// nachgebaute fab: export <ws>.Workspace/<item> -o <dir> -f, get <ws>.Workspace -q id, api -A powerbi groups/<id>/datasets/<id>
+// FAKE_CON: Art der Verbindung im Bericht (name | id | path | none), FAKE_NOPBIR: Bericht ohne definition/
+fs.writeFileSync(fake, `#!${process.execPath}
+const fs = require("fs"), path = require("path");
+const a = process.argv.slice(2);
+fs.appendFileSync(${JSON.stringify(LOG)}, JSON.stringify(a) + "\\n");
+if (process.env.FAKE_LOGOUT) { console.error("Not authenticated. Run fab auth login"); process.exit(1); }
+const w = (f, d) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof d === "string" ? d : JSON.stringify(d)); };
+if (a[0] === "export") {
+  const item = a[1].split("/")[1], out = a[a.indexOf("-o") + 1];
+  if (/\\.Report$/.test(item)) {
+    if (/Fehlt/.test(item)) { console.error("[NotFound] Item not found"); process.exit(1); }
+    const d = path.join(out, item);
+    const con = process.env.FAKE_CON || "name";
+    const ref = con === "path" ? { byPath: { path: "../X.SemanticModel" } } : con === "none" ? {} : { byConnection: { connectionString:
+      con === "name" ? 'Data Source="powerbi://api.powerbi.com/v1.0/myorg/Finanzen Prod";initial catalog=Vertrieb;semanticmodelid=bbbbbbbb-0000-0000-0000-000000000001'
+                     : "semanticmodelid=bbbbbbbb-0000-0000-0000-000000000001" } };
+    w(path.join(d, "definition.pbir"), { version: "4.0", datasetReference: ref });
+    if (!process.env.FAKE_NOPBIR) { w(path.join(d, "definition/pages/pages.json"), { pageOrder: ["p1"] }); w(path.join(d, "definition/pages/p1/page.json"), { displayName: "Seite 1", width: 1280, height: 720 }); }
+    else w(path.join(d, "report.json"), {});
+  } else if (/\\.SemanticModel$/.test(item)) {
+    if (process.env.FAKE_NOMODEL) { console.error("[Forbidden] no access"); process.exit(1); }
+    w(path.join(out, item, "definition/model.tmdl"), "model Model\\n"); w(path.join(out, item, "definition/tables/Kennzahlen.tmdl"), "table Kennzahlen\\n\\tmeasure Umsatz = 0\\n");
+  }
+  console.log("Exported"); process.exit(0);
+}
+if (a[0] === "get") { console.log("aaaaaaaa-0000-0000-0000-000000000009"); process.exit(0); }
+if (a[0] === "api") { console.log(JSON.stringify({ status_code: 200, text: { id: "bbbbbbbb-0000-0000-0000-000000000001", name: "Vertrieb aus API" } })); process.exit(0); }
+console.error("?"); process.exit(2);
+`, { mode: 0o755 });
+
+let n = 0;
+const test = async (name, fn) => { fs.rmSync(LOG, { force: true }); await fn(); n++; console.log(`  ok  ${name}`); };
+const calls = () => (fs.existsSync(LOG) ? fs.readFileSync(LOG, "utf8").trim().split("\n").map(l => JSON.parse(l)) : []);
+const env = (x = {}) => ({ ...process.env, DWG_FAB: fake, ...x });
+const run = (o, x) => { fs.rmSync(LOG, { force: true }); return pull(o, { env: env(x) }); };
+
+await test("Verbindung aus definition.pbir lesen", () => {
+    assert.deepEqual(connectionOf({ datasetReference: { byConnection: { connectionString: 'Data Source="powerbi://api.powerbi.com/v1.0/myorg/Finanzen%20Prod";initial catalog=Vertrieb;semanticmodelid=abc' } } }),
+        { model: "Vertrieb", workspace: "Finanzen Prod", id: "abc" });
+    assert.deepEqual(connectionOf({ datasetReference: { byConnection: { connectionString: "semanticmodelid=abc" } } }), { model: null, workspace: null, id: "abc" });
+    assert.equal(connectionOf({ datasetReference: { byPath: { path: "../x" } } }), null);
+});
+
+await test("Bericht und Modell (aus der Verbindung, eigener Workspace des Modells) als PBIP", async () => {
+    const out = path.join(dir, "a");
+    const r = await run({ workspace: "Vertrieb.Workspace", report: "Umsatz", out });
+    assert.equal(r.pages, 1);
+    assert.equal(path.basename(r.model), "Vertrieb.SemanticModel");
+    const c = calls();
+    assert.deepEqual(c[0], ["export", "Vertrieb.Workspace/Umsatz.Report", "-o", out, "-f"]);
+    assert.deepEqual(c[1], ["export", "Finanzen Prod.Workspace/Vertrieb.SemanticModel", "-o", out, "-f"]);
+    assert.ok(!c.some(x => x[0] === "import" || x[0] === "rm" || x[0] === "set"), "nur lesend");
+    const pbir = JSON.parse(fs.readFileSync(path.join(out, "Umsatz.Report/definition.pbir"), "utf8"));
+    assert.deepEqual(pbir.datasetReference, { byPath: { path: "../Vertrieb.SemanticModel" } });
+    assert.match(fs.readFileSync(path.join(out, "Umsatz.Report/definition.pbir.fabric"), "utf8"), /semanticmodelid/);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(out, "Umsatz.pbip"), "utf8")).artifacts[0].report.path, "Umsatz.Report");
+    await assert.rejects(run({ workspace: "Vertrieb", report: "Umsatz", out }), /gibt es schon.*--force/);
+    const again = await run({ workspace: "Vertrieb", report: "Umsatz", out, force: true });
+    assert.ok(again.model);
+});
+
+await test("nur Modell-ID: Name über die API; --model; --no-model; byPath", async () => {
+    let r = await run({ workspace: "Vertrieb", report: "Umsatz", out: path.join(dir, "b") }, { FAKE_CON: "id" });
+    assert.equal(path.basename(r.model), "Vertrieb aus API.SemanticModel");
+    assert.ok(calls().some(x => x[0] === "api" && x[3] === "groups/aaaaaaaa-0000-0000-0000-000000000009/datasets/bbbbbbbb-0000-0000-0000-000000000001"));
+    r = await run({ workspace: "Vertrieb", report: "Umsatz", out: path.join(dir, "c"), model: "Anderes" }, { FAKE_CON: "none" });
+    assert.equal(path.basename(r.model), "Anderes.SemanticModel");
+    assert.ok(calls().some(x => x[0] === "export" && x[1] === "Vertrieb.Workspace/Anderes.SemanticModel"));
+    r = await run({ workspace: "Vertrieb", report: "Umsatz", out: path.join(dir, "d"), noModel: true });
+    assert.equal(r.model, null);
+    assert.equal(calls().filter(x => x[0] === "export").length, 1);
+    r = await run({ workspace: "Vertrieb", report: "Umsatz", out: path.join(dir, "e") }, { FAKE_CON: "path" });
+    assert.ok(r.model === null && r.notes.some(t => /byPath/.test(t)));
+    r = await run({ workspace: "Vertrieb", report: "Umsatz", out: path.join(dir, "f") }, { FAKE_CON: "none" });
+    assert.ok(r.model === null && r.notes.some(t => /--model/.test(t)));
+});
+
+await test("Modell ohne Zugriff: Bericht trotzdem, Hinweis; nicht angemeldet; kein PBIR; Bericht fehlt", async () => {
+    const r = await run({ workspace: "Vertrieb", report: "Umsatz", out: path.join(dir, "g") }, { FAKE_NOMODEL: "1" });
+    assert.ok(r.model === null && r.notes.some(t => /nicht geholt/.test(t)));
+    const pbir = JSON.parse(fs.readFileSync(path.join(dir, "g/Umsatz.Report/definition.pbir"), "utf8"));
+    assert.ok(pbir.datasetReference.byConnection, "ohne Modell bleibt die Verbindung");
+    await assert.rejects(run({ workspace: "Vertrieb", report: "Umsatz", out: path.join(dir, "h") }, { FAKE_LOGOUT: "1" }), /fab auth login/);
+    await assert.rejects(run({ workspace: "Vertrieb", report: "Umsatz", out: path.join(dir, "i") }, { FAKE_NOPBIR: "1" }), /PBIR-Format/);
+    await assert.rejects(run({ workspace: "Vertrieb", report: "Fehlt", out: path.join(dir, "j") }), /Bericht „Fehlt“ holen gescheitert/);
+    await assert.rejects(run({ workspace: "Vertrieb", out: path.join(dir, "k") }), /--report fehlt/);
+});
+
+await test("Kommandozeile: --json, Hilfe", async () => {
+    const h = spawnSync(process.execPath, [path.join(ROOT, "dwg.mjs"), "fabric", "pull", "--help"], { env: env(), encoding: "utf8" });
+    assert.ok(h.status === 0 && /--workspace <ws> --report/.test(h.stdout), h.stdout + h.stderr);
+    const out = path.join(dir, "cli");
+    const r = spawnSync(process.execPath, [path.join(ROOT, "dwg.mjs"), "fabric", "pull", "--workspace", "Vertrieb", "--report", "Umsatz", "--out", out, "--json"], { env: env(), encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+    const j = JSON.parse(r.stdout);
+    assert.equal(j.pages, 1); assert.ok(j.model && j.pbip);
+    const t = spawnSync(process.execPath, [path.join(ROOT, "dwg.mjs"), "fabric", "pull", "--workspace", "Vertrieb", "--report", "Umsatz", "--out", path.join(dir, "cli2")], { env: env(), encoding: "utf8" });
+    assert.equal(t.status, 0, t.stderr);
+    assert.match(t.stdout, /Bestehendes Projekt/); assert.match(t.stdout, /--add-only/);
+    assert.match(spawnSync(process.execPath, [path.join(ROOT, "dwg.mjs")], { encoding: "utf8" }).stdout, /fabric pull --workspace/);
+});
+
+fs.rmSync(dir, { recursive: true, force: true });
+console.log(`dwg fabric pull: ${n} Tests grün`);
