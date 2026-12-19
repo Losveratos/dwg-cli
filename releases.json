@@ -1,0 +1,37 @@
+{
+  "$comment": "Eine Quelle für Versionen, Status und Testumfang der Werkzeugkette. Menschenlesbar: RELEASES.md. test/releases.mjs prüft, dass die Zahlen zu package.json, plugin.json, visuals/dist und templates.json passen.",
+  "release": "0.2.0",
+  "date": "2026-12-19",
+  "components": [
+    { "id": "dwg", "name": "dwg cli", "version": "0.2.0", "status": "preview", "repo": "Losveratos/dwg-cli", "source": "package.json", "license": "MIT",
+      "testedWith": ["Node 20 und 22", "npm test (Attrappen für fab, te, pbir, rayfin)", "PBIR-Schemas siehe pbirSchemas"] },
+    { "id": "plugin", "name": "dwg Claude-Code-Plugin", "version": "0.2.0", "status": "preview", "repo": "Losveratos/dwg-cli", "source": ".claude-plugin/plugin.json", "license": "MIT",
+      "testedWith": ["Claude Code mit Plugin-Marketplace"], "notes": "Feste Version: ein Update kommt erst mit einer neuen Versionsnummer an, nicht mit jedem Commit auf main." },
+    { "id": "chartkitchen", "name": "ChartKitchen byDatenWG", "version": "1.62.0.0", "status": "stable", "repo": "Losveratos/PowerBI-Kitchen-", "source": "visuals/dist/BUILD.json", "license": "Apache-2.0 / MIT (zu klären, siehe LIZENZEN.md)",
+      "testedWith": ["Power BI Desktop und Service", "dwg-App über den Adapter @dwg/visuals"], "notes": "Nicht in AppSource: im Tenant braucht es die Einstellung für SDK-Visuals." },
+    { "id": "pnl", "name": "P&L Statement byDatenWG", "version": "1.12.0.0", "status": "stable", "repo": "Losveratos/PowerBI-Kitchen-", "source": "visuals/dist/BUILD.json", "license": "MIT",
+      "testedWith": ["Power BI Desktop und Service", "dwg-App über den Adapter @dwg/visuals"], "notes": "Nicht in AppSource: im Tenant braucht es die Einstellung für SDK-Visuals." },
+    { "id": "mockupkitchen", "name": "MockupKitchen byDatenWG", "version": "0.15.1", "status": "beta", "repo": "Losveratos/PowerBI-Kitchen-", "source": "assets/mockup/CHANGELOG.md", "license": "MIT",
+      "testedWith": ["Chrome und Edge (File System Access API)", "dwg mockup open / import --base"] },
+    { "id": "mockup-live", "name": "MockupKitchen Live (mk-live)", "version": "0.1.2", "status": "beta", "repo": "Losveratos/PowerBI-Kitchen-", "source": "mockup-live/BETA.md", "license": "MIT",
+      "testedWith": ["Windows 10/11", "Power BI Desktop ab August 2026 (Store), zuletzt am echten Desktop 29.11.2026", "pbir 0.9.32", "Bridge-CLI 0.1.1"], "notes": "Runner 0.3.3. Braucht pbir (nur nicht-kommerziell lizenziert). Nur für Testkopien." }
+  ],
+  "templates": { "chartkitchen": 24, "pnl": 23, "total": 47, "source": "visuals/dist/templates.json" },
+  "pbirSchemas": {
+    "report": "3.3.0", "page": "2.1.0", "pagesMetadata": "1.1.0", "visualContainer": "2.10.0", "versionMetadata": "1.0.0", "definitionProperties": "2.0.0", "platformProperties": "2.0.0"
+  },
+  "parity": [
+    { "level": "struktur", "name": "Strukturelle Parität", "means": "dieselben Seiten, Kacheln, Bindungen und Filter in App und Bericht", "evidence": "npm test: pbip/test/parity.mjs, app/test/showcase-spec.mjs", "state": "belegt" },
+    { "level": "darstellung", "name": "Visuelle Parität", "means": "gleiche Darstellung unter festen Bedingungen (Größe, Daten, Theme)", "evidence": "npm test: Paritätstest rendert beide Ziele im Browser mit Mini-DAX und vergleicht Texte, Eigenschaften und Bilder", "state": "belegt im Testaufbau" },
+    { "level": "daten", "name": "Datenparität", "means": "dieselben Zahlen aus echten Modellabfragen", "evidence": "Showcase: 282 von 282 Abfragen im Service fehlerfrei (25.11.2026); Mini-DAX gegen Kontrollwerte", "state": "teilweise belegt, keine unabhängigen Referenzwerte" },
+    { "level": "interaktion", "name": "Interaktionsparität", "means": "Filter, Querfilter, Drill und Navigation verhalten sich gleich", "evidence": "app/test/drill.mjs, drill-e2e.mjs mit Mock-Konnektor", "state": "teilweise; App: eine Auswahl gleichzeitig, kein Drill-through, keine Lesezeichen" },
+    { "level": "dienst", "name": "Parität im Dienst", "means": "gleiche Ergebnisse im echten Service mit echten Rollen und Anmeldung", "evidence": "keine automatische Prüfung", "state": "nicht belegt" }
+  ],
+  "external": [
+    { "tool": "fab", "package": "ms-fabric-cli", "tested": "1.x", "license": "MIT", "commercial": "ja", "usedBy": ["dwg deploy", "dwg fabric serve"], "optional": false },
+    { "tool": "rayfin", "package": "@microsoft/rayfin-cli", "tested": "aus node_modules der App", "license": "MIT", "commercial": "ja", "usedBy": ["dwg deploy (rayfin up)"], "optional": true },
+    { "tool": "te", "package": "Tabular Editor CLI", "tested": "Preview", "license": "EULA Tabular Editor CLI 1.0 (Mai 2026)", "commercial": "klären", "usedBy": ["dwg deploy (te validate)", "dwg model scaffold --apply"], "optional": true },
+    { "tool": "pbir", "package": "pbir-cli", "tested": "0.9.32", "license": "Custom Non-Commercial License", "commercial": "nein", "usedBy": ["dwg deploy --pbir", "Mockup Live", "Skill mockup-to-powerbi"], "optional": true },
+    { "tool": "powerbi-desktop", "package": "@microsoft/powerbi-desktop-bridge-cli", "tested": "0.1.1", "license": "MIT", "commercial": "ja", "usedBy": ["Mockup Live"], "optional": true }
+  ]
+}

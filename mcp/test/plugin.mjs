@@ -36,8 +36,8 @@ check("Marketplace dwg-cli mit Plugin dwg aus dem Repo-Root (source ./)",
     JSON.stringify(market).slice(0, 300));
 check("Installationszeilen passen zu den Manifesten",
     INSTALL_LINES[0] === "/plugin marketplace add Losveratos/dwg-cli" && INSTALL_LINES[1] === `/plugin install ${PLUGIN}@${market.name}` && PLUGIN_ID === "dwg@dwg-cli");
-check("plugin.json: Name dwg, Lizenz, ohne Version (Stand = Git-Commit, jedes Update kommt an)",
-    plugin.name === PLUGIN && plugin.license === "MIT" && plugin.version === undefined && /^[a-z0-9-]+$/.test(plugin.name));
+check("plugin.json: Name dwg, Lizenz, feste Version wie package.json (Update erst mit neuer Version)",
+    plugin.name === PLUGIN && plugin.license === "MIT" && plugin.version === JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8")).version && /^[a-z0-9-]+$/.test(plugin.name));
 const relOk = p => typeof p === "string" && p.startsWith("./") && !p.split(/[\\/]/).includes("..");
 const skillDirs = [].concat(plugin.skills ?? []);
 check("Skills: ./skill/ mit dwg/SKILL.md (Quelle skill/dwg, keine Kopie)",

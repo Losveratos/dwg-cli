@@ -150,12 +150,13 @@ it into `.claude/settings.json` of the project, for the whole team).
   and Git stops at 259 characters unless long paths are on. If the marketplace is reported as not found, run
   `git config --global core.longpaths true` once and add it again. macOS and Linux need nothing.
 - **Needs:** Node 20 or newer on the `PATH`. No `npm install`: the MCP server, `mockup open`, `check`, `app page` and
-  `pbip pages` and `dwg deploy` run without packages (the report is then checked by `pbir validate`). Only
-  `dwg validate` on its own needs them: `npm ci --no-audit --no-fund` in the plugin folder; `node dwg.mjs doctor`
+  `pbip pages` run without packages. `dwg validate` needs them, and so does `dwg deploy` unless you add `--pbir`
+  (non-commercial licence, see [LIZENZEN.md](LIZENZEN.md)): `npm ci --no-audit --no-fund` in the plugin folder; `node dwg.mjs doctor`
   there tells you.
-- **To deploy:** the Rayfin CLI and an app for the Fabric App, the Fabric CLI `fab` for the report, `te` and `pbir`
-  for the checks (see [Deploy](#deploy)). `mockup import` needs Python 3.
-- **Updates:** `/plugin marketplace update dwg-cli`; the plugin follows `main` (no pinned version).
+- **To deploy:** the Rayfin CLI and an app for the Fabric App, the Fabric CLI `fab` for the report, `te` for the model
+  check (see [Deploy](#deploy)); `pbir` only with `--pbir`. `mockup import` needs Python 3.
+- **Updates:** `/plugin marketplace update dwg-cli`. The plugin has a fixed version (0.2.0); an update arrives when the
+  version goes up, not with every commit on `main`. What belongs together: [RELEASES.md](RELEASES.md).
 - **Claude Desktop (chat):** `node mcp/mcpb.mjs` builds `out/dwg-<version>.mcpb` (MCP bundle, not checked in), install it
   with a double click or Settings › Extensions › Advanced settings › Install Extension; MockupKitchen then shows
   inline in the chat. The skill for Desktop is `skill/dwg.zip`.
@@ -242,7 +243,7 @@ clear (several measure families, a structure axis), it stops and lists candidate
 | `mockup build`, `mockup import --in … --out … [--base <spec>]` | MockupKitchen building blocks and import; `--base` takes back what MockupKitchen cannot hold (format pane, sort, display names, filters, footer, ids, page sizes, image files) from the spec a `mockup export` started from. Native table, text and image become tiles `table`, `text`, `image`; every other kind (Gantt, Deneb, native card …) a `placeholder` that survives the round trip; accent, palettes and tile ink go to `design` |
 | `mockup open --spec <spec> [--out <spec>] [--model …] [--kitchen <clone> \| --live] [--port <n>] [--no-browser] [--stay] [--keep]` | the round trip without files by hand: a small server on 127.0.0.1 with a random token serves MockupKitchen (Kitchen clone, else the live page through the same server) and the draft; „Back to dwg“ posts the export, dwg runs `mockup import --base` and writes the spec (in place without `--out`), then exits (`--stay` keeps it running). Moved tiles keep their id and format. Ctrl+C cancels. `--no-browser` only prints the address (for a browser inside the agent) |
 | `mockup pull [--out <spec>] [--port <n> \| --spec <spec>] [--json]`, `mockup push --in <spec> [--port <n> \| --spec <spec>] [--if-rev <n>]` | live with an open `mockup open`: `pull` gives the current state of the page as app spec at any time (stdout without `--out`), `push` puts an app spec into the open page, which applies it at once (undo works). `--if-rev` only if nobody changed the state since that rev (else 409) |
-| `deploy --spec … --workspace <ws> [--model <model in the workspace>] [--app <Rayfin app>] [--pbip <project \| X.Report>] [--no-app] [--no-pbip] [--no-validate] [--refresh] [--plan \| --yes]` | the last step in one command: app and report into a workspace, onto a model that is already there. Without `--yes` only the plan, nothing changes (see [Deploy](#deploy)) |
+| `deploy --spec … --workspace <ws> [--model <model in the workspace>] [--app <Rayfin app>] [--pbip <project \| X.Report>] [--no-app] [--no-pbip] [--no-validate] [--pbir] [--refresh] [--plan \| --yes]` | the last step in one command: first build and check everything, then app and report into a workspace, onto a model that is already there; release id and protocol per run. Without `--yes` only the plan, nothing changes (see [Deploy](#deploy)) |
 | `mockup export --in <spec> --out <name.mockup.json \| mockup-spec.json \| name.zip> [--model …]` | a spec as MockupKitchen draft: `.mockup.json` opens in MockupKitchen 0.14 and later (File › Open; written for 0.15.1), `mockup-spec.json` is the export spec (specVersion 4), `.zip` both. Pages, grid, tiles with roles, frame (header, navigation, filter, footer, tab bar, burger), format and design (with `design` the surface style of MockupKitchen 0.15 and all zone colors); anything else as a hint |
 
 Run `node dwg.mjs` for the full help.
@@ -365,17 +366,26 @@ node dwg.mjs deploy --spec specs/guv.json --workspace "<workspace>" --model "<mo
 node dwg.mjs deploy … --yes                                                        # run
 ```
 
-With `--yes`, in this order, stopping at the first failure with the full output of the failing command:
+With `--yes` it first builds and checks everything locally, and only then publishes, so a failed check leaves
+nothing changed online. In this order, stopping at the first failure with the full output of the failing command:
 `dwg check` (stops on errors), workspace and model IDs with `fab get … -q id`, the connector in `rayfin.yml` must
-point to that model, `dwg app page`, `rayfin up --workspace-id <id> --yes --json` (the Rayfin CLI from the app's
-`node_modules`), `dwg pbip pages`, `dwg validate`, `te validate --errors-only` and `pbir validate` (skip both with
-`--no-validate`), `fab import` of a temporary copy whose `definition.pbir` points to the model `byConnection` (the
+point to that model, `dwg app page`, `dwg pbip pages`, `dwg validate`, `te validate --errors-only` (skip with
+`--no-validate`), with `--pbir` also `pbir validate` (pbir is licensed for non-commercial use only, see
+[LIZENZEN.md](LIZENZEN.md)); then online: `rayfin up --workspace-id <id> --yes --json` (the Rayfin CLI from the app's
+`node_modules`), `fab import` of a temporary copy whose `definition.pbir` points to the model `byConnection` (the
 local report stays `byPath` for Desktop), `Rebind` through the Power BI API, and with `--refresh` a refresh of the
 model. The end lists the IDs and links (app URL, report, model). `--no-app` and `--no-pbip` drop one side,
 `--json` gives plan or result as JSON. The app item name follows rayfin (recorded in `rayfin/.deployments.json` for
 the workspace, else the project id); `--item-name` sets it for a first deploy. Exit 0 done (or a clean plan), 1 on
-problems or a failed step, 2 on call errors. Deploying needs `fab auth login`, `rayfin login` and `te`/`pbir` on the
-PATH (`DWG_FAB`, `DWG_TE`, `DWG_PBIR` point to other programs).
+problems or a failed step, 2 on call errors. Deploying needs `fab auth login`, `rayfin login` and `te` on the PATH
+(`pbir` only with `--pbir`; `DWG_FAB`, `DWG_TE`, `DWG_PBIR` point to other programs).
+
+Every run gets a release id (UTC time and a hash of the spec, e.g. `20261219-110742-3fa9c2d1`) and writes a protocol
+to `.dwg/deploys/<release>.json` next to the spec, also when it stops: status (`ok`, `failed-local` = nothing
+published, `partial`), every step with its state, what went online, IDs, links and how to resume. A deploy is not a
+transaction: if the report import fails after `rayfin up`, the app is live and the report is not. The result says so
+(„TEILWEISE VERÖFFENTLICHT“) and names the resume (the same command with `--no-app`). An older state is not restored
+automatically.
 
 In `dwg mcp` the same is the tool `dwg_deploy`: it always returns the plan first; `confirm: true` runs it, and only
 with exactly the arguments of a clean plan before (one run per plan). The agent asks you before it confirms.
@@ -453,7 +463,7 @@ drill-through round-trip through `mockup import`/`export`.
 | Folder | |
 | --- | --- |
 | `dwg.mjs`, `install.mjs` | CLI entry and installer |
-| `visuals/` | adapter `@dwg/visuals` (original ChartKitchen and P&L code outside Power BI, `daxQuery()`), committed `dist/` incl. `templates.json`, matching `.pbiviz` in `visuals/pbiviz/` (currently ChartKitchen 1.60.0.0 and P&L Statement 1.10.0.0, 47 templates) |
+| `visuals/` | adapter `@dwg/visuals` (original ChartKitchen and P&L code outside Power BI, `daxQuery()`), committed `dist/` incl. `templates.json`, matching `.pbiviz` in `visuals/pbiviz/` (currently ChartKitchen 1.62.0.0 and P&L Statement 1.12.0.0, 47 templates; see RELEASES.md) |
 | `templates/` | template catalog, field suggestions, `tile add` |
 | `app/` | Fabric App generator and templates (`DwgPage`, `DwgShell`, `DwgVisual`), browser harness, Mini-DAX |
 | `pbip/` | PBIP/PBIR generator, schema validation with the PBIR schemas in `pbip/schemas/` (from microsoft/json-schemas, MIT), parity test (Power BI vs. app) |

@@ -5,10 +5,17 @@
 //   formatPlan(plan)        Plan als Text (Seiten, Konnektor, Ziel-Items, Rebind, Refresh, Befehle)
 //   runDeploy(plan, o)      führt die Schritte aus; jeder externe Aufruf geht über o.runner (Tests: Attrappe)
 //
-// Externe Werkzeuge: fab (Fabric CLI), te (Tabular Editor CLI), pbir, rayfin (aus node_modules der App). Pfade für
+// Reihenfolge: erst alles lokal erzeugen und prüfen (check, app page, pbip pages, validate), dann veröffentlichen
+// (rayfin up, fab import, Rebind, Refresh). Scheitert eine Prüfung, ist online nichts verändert. Jeder Lauf hat eine
+// Release-ID und schreibt ein Protokoll (.dwg/deploys/<Release-ID>.json neben der Spec), auch bei Abbruch; bei
+// Teilerfolg nennt es, was live ist und wie der Wiederanlauf geht.
+//
+// Externe Werkzeuge: fab (Fabric CLI), te (Tabular Editor CLI), rayfin (aus node_modules der App) und nur mit --pbir
+// die pbir CLI (Lizenz nur für nicht-kommerzielle Nutzung, siehe LIZENZEN.md). Pfade für
 // fab immer absolut (Windows: fab liest relative Pfade als Fabric-Pfade). Fehler zeigen die ganze Ausgabe, nicht nur
 // die letzte Zeile („Request Id“).
 import { spawn } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -24,7 +31,7 @@ export const ROOT = path.resolve(HERE, "../..");
 const DWG = path.join(ROOT, "dwg.mjs");
 /**
  * `dwg validate` (PBIR-Schemas) möglich? Braucht die npm-Pakete ajv und ajv-formats und das Prüfskript; beides fehlt
- * im Plugin ohne npm ci bzw. in der Verzeichnis-Variante. Dann prüft nur pbir validate den Bericht.
+ * im Plugin ohne npm ci bzw. in der Verzeichnis-Variante. Dann prüft nur pbir validate (mit --pbir) den Bericht.
  */
 export const schemaPackages = (root = ROOT) => ["ajv", "ajv-formats"].every(p => fs.existsSync(path.join(root, "node_modules", p, "package.json")))
     && fs.existsSync(path.join(root, "pbip", "test", "validate.mjs"));
@@ -140,6 +147,7 @@ export const toolCmd = (tool, env = process.env) => ({ fab: env.DWG_FAB || "fab"
  * @param {string} [o.report]      Bericht im PBIP-Ordner
  * @param {string} [o.localModel]  lokales X.SemanticModel (Vorgabe: byPath des Berichts)
  * @param {boolean} [o.noApp] @param {boolean} [o.noPbip] @param {boolean} [o.noValidate] @param {boolean} [o.refresh]
+ * @param {boolean} [o.pbir]      zusätzlich pbir validate (externe CLI, nur nicht-kommerziell lizenziert)
  * @param {boolean} [o.allowSandboxData]  Sandbox-Modell (SANDBOX_DATA) trotzdem in einen Workspace ohne „sandbox“
  * @param {RegExp|string} [o.workspacePattern]  Muster für Sandbox-Workspaces (Vorgabe SANDBOX_WS)
  */
@@ -153,7 +161,8 @@ export async function planDeploy(o) {
     const model = o.model ? strip(String(o.model), ".SemanticModel") : null;
     const ws = `${workspace}.Workspace`;
     const plan = { specFile, spec, workspace, model, fab: { workspace: ws, model: model ? `${ws}/${model}.SemanticModel` : null },
-        app: null, pbip: null, refresh: !!o.refresh, validate: !o.noValidate, check: null, problems, notes };
+        app: null, pbip: null, refresh: !!o.refresh, validate: !o.noValidate, pbirValidate: !!o.pbir && !o.noValidate, check: null, problems, notes };
+    if (o.pbir && o.noValidate) { notes.push("--pbir zusammen mit --no-validate: pbir validate entfällt."); }
 
     // Bericht zuerst: sein Modell ist das lokale Modell für check und app page
     let localModel = o.localModel ? path.resolve(o.localModel) : null;
@@ -174,8 +183,8 @@ export async function planDeploy(o) {
             }
             if (!model) { problems.push("Bericht: --model fehlt (Semantikmodell im Workspace, auf das der Bericht zeigt)."); }
             plan.schema = schemaPackages();
-            if (!plan.schema && o.noValidate) { problems.push(`Bericht: ohne die npm-Pakete von dwg (ajv, als Plugin installiert) entfällt dwg validate; dann muss pbir validate prüfen, also ohne --no-validate (oder im Repo-Klon \`npm ci\`).`); }
-            else if (!plan.schema) { notes.push("dwg validate entfällt (npm-Pakete von dwg fehlen, als Plugin installiert): den Bericht prüft pbir validate."); }
+            if (!plan.schema && !plan.pbirValidate) { problems.push(`Bericht: ohne die npm-Pakete von dwg (ajv, als Plugin installiert) entfällt dwg validate, und nichts prüft die PBIR-Schemas. Im Repo-Klon \`npm ci\`, oder --pbir (externe pbir CLI, nur nicht-kommerziell lizenziert, siehe LIZENZEN.md).`); }
+            else if (!plan.schema) { notes.push("dwg validate entfällt (npm-Pakete von dwg fehlen, als Plugin installiert): den Bericht prüft pbir validate (--pbir)."); }
             if (!byPath && !o.localModel) { notes.push("Bericht zeigt nicht per byPath auf ein Modell: te validate entfällt, check ohne Felder (oder --local-model)."); }
         } catch (e) { problems.push(`Bericht: ${e.message}`); }
     }
@@ -255,17 +264,24 @@ function steps(plan) {
     const lm = plan.localModel ? ["--model", rel(plan.localModel)] : [];
     s.push({ id: "check", title: "dwg check", show: shell("node dwg.mjs", ["check", ...specArgs, ...lm]) });
     s.push({ id: "ids", title: "IDs lesen", show: [shell("fab", ["get", plan.fab.workspace, "-q", "id"]), ...(plan.model ? [shell("fab", ["get", plan.fab.model, "-q", "id"])] : [])].join(NL) });
+    // Phase 1: lokal erzeugen und prüfen (online ändert sich nichts)
     if (plan.app) {
         const a = plan.app;
         s.push({ id: "app", title: "App erzeugen", show: shell("node dwg.mjs", ["app", "page", "--app", rel(a.dir), ...specArgs, "--connector", a.connector ?? "<Konnektor>", ...lm]) });
-        s.push({ id: "up", title: "App deployen", show: `${shell("rayfin", upArgs(a, "<Workspace-ID>"))} (im App-Ordner)` });
     }
     if (plan.pbip) {
         const p = plan.pbip;
         s.push({ id: "pages", title: "Bericht erzeugen", show: shell("node dwg.mjs", ["pbip", "pages", "--report", rel(p.dir), ...specArgs, ...(p.addOnly ? ["--add-only"] : [])]) });
         if (plan.schema) { s.push({ id: "schema", title: "PBIR-Schemas", show: shell("node dwg.mjs", ["validate", rel(p.dir)]) }); }
         if (plan.validate && plan.localModel) { s.push({ id: "te", title: "Modell prüfen", show: shell("te", ["validate", "-m", rel(plan.localModel), "--errors-only"]) }); }
-        if (plan.validate) { s.push({ id: "pbir", title: "Bericht prüfen", show: shell("pbir", ["validate", rel(p.dir)]) }); }
+        if (plan.pbirValidate) { s.push({ id: "pbir", title: "Bericht prüfen (pbir)", show: shell("pbir", ["validate", rel(p.dir)]) }); }
+    }
+    // Phase 2: veröffentlichen
+    if (plan.app) {
+        s.push({ id: "up", title: "App deployen", show: `${shell("rayfin", upArgs(plan.app, "<Workspace-ID>"))} (im App-Ordner)` });
+    }
+    if (plan.pbip) {
+        const p = plan.pbip;
         s.push({ id: "import", title: "Bericht importieren", show: `Kopie im Temp-Ordner, definition.pbir byConnection semanticmodelid=<Modell-ID>, dann${NL}${shell("fab", ["import", p.fabItem, "-i", "<Kopie>", "-f"])}` });
         s.push({ id: "rebind", title: "Rebind", show: `${shell("fab", ["get", p.fabItem, "-q", "id"])}${NL}${shell("fab", ["api", "-A", "powerbi", "groups/<Workspace-ID>/reports/<Bericht-ID>/Rebind", "-X", "post", "-i"])} <Datei: {"datasetId": "<Modell-ID>"}>` });
     }
@@ -301,11 +317,14 @@ export function formatPlan(plan, { yes = false } = {}) {
         L.push(`Power-BI-Bericht: ${rel(p.dir)} (${p.pagesBefore} Seiten bisher; ${p.addOnly ? "--add-only: nur neue Seiten, vorhandene bleiben unverändert" : "pbip pages ersetzt gleichnamige"})`);
         L.push(`  Ziel-Item: ${p.fabItem} (fab import -f überschreibt ein vorhandenes)`);
         L.push(`  Rebind: auf „${plan.model ?? "?"}“`);
-        L.push(`  Prüfung: ${[plan.schema ? "dwg validate" : null, ...(plan.validate ? [plan.localModel ? "te validate" : null, "pbir validate"] : [])].filter(Boolean).join(", ")}${plan.validate ? "" : " (--no-validate: ohne te und pbir)"}`);
+        L.push(`  Prüfung: ${[plan.schema ? "dwg validate" : null, ...(plan.validate ? [plan.localModel ? "te validate" : null, plan.pbirValidate ? "pbir validate" : null] : [])].filter(Boolean).join(", ") || "keine"}${plan.validate ? "" : " (--no-validate: ohne te und pbir)"}`);
     } else { L.push("Power-BI-Bericht: aus"); }
     L.push(`Refresh des Modells: ${plan.refresh ? (plan.model ? "ja" : "ja, aber ohne --model nicht möglich") : "nein (--refresh schaltet ein)"}`);
-    L.push("", "Schritte:");
-    plan.steps.forEach((st, i) => L.push(`  ${i + 1}. ${st.title}: ${st.show}`));
+    L.push("", "Schritte (erst alles lokal erzeugen und prüfen, dann veröffentlichen):");
+    plan.steps.forEach((st, i) => {
+        if (PUBLISH.includes(st.id) && !PUBLISH.includes(plan.steps[i - 1]?.id)) { L.push("  ── ab hier online ──"); }
+        L.push(`  ${i + 1}. ${st.title}: ${st.show}`);
+    });
     if (plan.warnings?.length) { L.push("", "Warnungen:", ...plan.warnings.map(w => `  ${w.code}: ${w.text}`)); }
     if (plan.notes.length) { L.push("", "Hinweise:", ...plan.notes.map(n => `  ${n}`)); }
     if (plan.problems.length) { L.push("", `Probleme (${plan.problems.length}, so läuft nichts):`, ...plan.problems.map(n => `  ${n}`)); }
@@ -362,8 +381,57 @@ const full = r => [r.stdout?.trim(), r.stderr?.trim()].filter(Boolean).join("\n"
  * @param {Function} [o.log]
  * @returns {Promise<{ok: boolean, failed: string|null, error: string|null, ids: object, links: object, done: string[]}>}
  */
-export async function runDeploy(plan, { runner = defaultRunner, log = console.log } = {}) {
-    if (plan.problems.length) { return { ok: false, failed: "plan", error: `Plan mit ${plan.problems.length} Problemen:\n  ${plan.problems.join("\n  ")}`, ids: {}, links: {}, done: [] }; }
+export async function runDeploy(plan, { runner = defaultRunner, log = console.log, release = releaseIdOf(plan), protocolDir = protocolDirOf(plan), now = () => new Date() } = {}) {
+    if (plan.problems.length) { return { ok: false, failed: "plan", error: `Plan mit ${plan.problems.length} Problemen:\n  ${plan.problems.join("\n  ")}`, ids: {}, links: {}, done: [], release: null, status: "failed-local", published: [], protocol: null }; }
+    const started = now().toISOString();
+    log(`Release ${release}`);
+    const r = await runSteps(plan, { runner, log });
+    r.release = release;
+    r.published = r.done.filter(d => PUBLISH.includes(d));
+    r.status = r.ok ? "ok" : r.published.length ? "partial" : "failed-local";
+    r.resume = r.ok ? null : resumeHint(plan, r);
+    r.protocol = writeProtocol(plan, r, { protocolDir, started, finished: now().toISOString() });
+    return r;
+}
+
+/** Schritte, die online etwas ändern */
+export const PUBLISH = ["up", "import", "rebind", "refresh"];
+
+/** Release-ID: Zeitpunkt (UTC) und Prüfsumme der Spec, z. B. 20261219-110742-3fa9c2d1 */
+export function releaseIdOf(plan, date = new Date()) {
+    const t = date.toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15);
+    return `${t}-${specHash(plan).slice(0, 8)}`;
+}
+const specHash = plan => crypto.createHash("sha256").update(fs.readFileSync(plan.specFile)).digest("hex");
+/** Protokollordner: .dwg/deploys neben der Spec */
+export const protocolDirOf = plan => path.join(path.dirname(plan.specFile), ".dwg", "deploys");
+const DWG_VERSION = (() => { try { return JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8")).version; } catch { return null; } })();
+
+/** Was nach einem Abbruch zu tun ist */
+function resumeHint(plan, r) {
+    const pub = r.published;
+    if (!pub.length) { return "Online ist nichts verändert. Fehler beheben und denselben Befehl erneut ausführen."; }
+    const live = [pub.includes("up") ? "die App" : null, pub.includes("import") ? `der Bericht${pub.includes("rebind") ? "" : " (ohne Rebind)"}` : null].filter(Boolean).join(" und ");
+    if (r.failed === "refresh") { return `App und Bericht sind veröffentlicht, nur der Refresh scheiterte: im Dienst erneut anstoßen oder denselben Befehl mit --no-app.`; }
+    const again = pub.includes("up") && plan.pbip ? " mit --no-app (die App ist schon auf diesem Stand)" : "";
+    return `Teilweise veröffentlicht: ${live} ist live mit dieser Release, der Rest nicht. App und Bericht passen erst wieder zusammen, wenn der Lauf durch ist: Fehler beheben, dann denselben Befehl${again} erneut ausführen. Ein älterer Stand lässt sich nicht automatisch zurückholen.`;
+}
+
+/** Protokoll des Laufs als JSON; Fehler beim Schreiben brechen den Lauf nicht ab */
+function writeProtocol(plan, r, { protocolDir, started, finished }) {
+    if (!protocolDir) { return null; }
+    const file = path.join(protocolDir, `${r.release}.json`);
+    const data = { release: r.release, status: r.status, started, finished, dwg: DWG_VERSION,
+        spec: { file: plan.specFile, name: plan.spec.name ?? null, sha256: specHash(plan) },
+        workspace: plan.workspace, model: plan.model, app: plan.app ? { dir: plan.app.dir, item: plan.app.item } : null,
+        report: plan.pbip ? { dir: plan.pbip.dir, item: plan.pbip.fabItem } : null,
+        steps: plan.steps.map(s => ({ id: s.id, title: s.title, state: r.done.includes(s.id) ? "ok" : s.id === r.failed ? "failed" : "skipped", online: PUBLISH.includes(s.id) })),
+        published: r.published, failed: r.failed, error: r.error, resume: r.resume, ids: r.ids, links: r.links };
+    try { fs.mkdirSync(protocolDir, { recursive: true }); fs.writeFileSync(file, JSON.stringify(data, null, 2) + "\n"); return file; }
+    catch { return null; }
+}
+
+async function runSteps(plan, { runner, log }) {
     const ids = {}, links = {}, done = [];
     const tmp = [];
     let n = 0;
@@ -424,19 +492,6 @@ export async function runDeploy(plan, { runner = defaultRunner, log = console.lo
             const g = await must("dwg", ["app", "page", "--app", a.dir, "--spec", plan.specFile, "--connector", a.connector, ...lm], "dwg app page");
             log(indent(g.stdout.split(/\n\s*\n/)[0]));
             done.push("app");
-            step("App deployen (rayfin up)");
-            const up = await run("rayfin", upArgs(a, ids.workspace), { cwd: a.dir });
-            const j = jsonOf(up.stdout ?? "");
-            if (up.code !== 0 || j?.status !== "success") {
-                throw new StepError(`rayfin up gescheitert (Exit ${up.code}${j?.status ? `, ${j.status}` : ""}):\n${full(up)}`);
-            }
-            const d = j.deployment ?? {};
-            ids.app = d.rayfinItemId ?? null;
-            links.app = d.hostingUrl ?? null;
-            links.appPortal = d.fabricPortalUrl ?? null;
-            log(`  App-Item „${d.itemName ?? a.item}“ ${ids.app ?? ""}${links.app ? `\n  ${links.app}` : ""}`);
-            for (const sk of j.skippedConnectors ?? []) { log(`  Hinweis: Konnektor ${sk.name} übersprungen: ${sk.reason}`); }
-            done.push("up");
         }
 
         if (plan.pbip) {
@@ -455,11 +510,32 @@ export async function runDeploy(plan, { runner = defaultRunner, log = console.lo
                 await must("te", ["validate", "-m", plan.localModel, "--errors-only"], "te validate");
                 done.push("te");
             }
-            if (plan.validate) {
+            if (plan.pbirValidate) {
                 step("Bericht prüfen (pbir validate)");
                 await must("pbir", ["validate", p.dir], "pbir validate");
                 done.push("pbir");
             }
+        }
+
+        // ab hier online
+        if (plan.app) {
+            const a = plan.app;
+            step("App deployen (rayfin up)");
+            const up = await run("rayfin", upArgs(a, ids.workspace), { cwd: a.dir });
+            const j = jsonOf(up.stdout ?? "");
+            if (up.code !== 0 || j?.status !== "success") {
+                throw new StepError(`rayfin up gescheitert (Exit ${up.code}${j?.status ? `, ${j.status}` : ""}):\n${full(up)}`);
+            }
+            const d = j.deployment ?? {};
+            ids.app = d.rayfinItemId ?? null;
+            links.app = d.hostingUrl ?? null;
+            links.appPortal = d.fabricPortalUrl ?? null;
+            log(`  App-Item „${d.itemName ?? a.item}“ ${ids.app ?? ""}${links.app ? `\n  ${links.app}` : ""}`);
+            for (const sk of j.skippedConnectors ?? []) { log(`  Hinweis: Konnektor ${sk.name} übersprungen: ${sk.reason}`); }
+            done.push("up");
+        }
+        if (plan.pbip) {
+            const p = plan.pbip;
             step("Bericht importieren (fab import)");
             const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dwg-deploy-")); tmp.push(dir);
             const stage = path.join(dir, path.basename(p.dir));
@@ -500,12 +576,17 @@ const indent = t => (t ?? "").trim().split("\n").filter(Boolean).map(l => `  ${l
 /** Ergebnis als Text */
 export function formatResult(r) {
     const L = [];
-    if (r.ok) { L.push("", `Fertig: ${r.done.length} Schritte.`); }
-    else { L.push("", `Abgebrochen bei „${r.failed}“ nach ${r.done.length} Schritten${r.done.length ? ` (${r.done.join(", ")})` : ""}.`, r.error); }
+    if (r.ok) { L.push("", `Fertig: ${r.done.length} Schritte.${r.release ? ` Release ${r.release}.` : ""}`); }
+    else {
+        L.push("", `Abgebrochen bei „${r.failed}“ nach ${r.done.length} Schritten${r.done.length ? ` (${r.done.join(", ")})` : ""}.`, r.error);
+        if (r.release) { L.push("", `Status: ${{ partial: "TEILWEISE VERÖFFENTLICHT", "failed-local": "nichts veröffentlicht" }[r.status] ?? r.status} (Release ${r.release})`); }
+        if (r.resume) { L.push(r.resume); }
+    }
     const id = Object.entries(r.ids).map(([k, v]) => `  ${{ workspace: "Workspace", model: "Modell", app: "App-Item", report: "Bericht" }[k] ?? k}: ${v}`);
     if (id.length) { L.push("IDs:", ...id); }
     const ln = Object.entries(r.links).filter(([, v]) => v).map(([k, v]) => `  ${{ app: "App", appPortal: "App im Portal", report: "Bericht", model: "Modell" }[k] ?? k}: ${v}`);
     if (ln.length) { L.push("Links:", ...ln); }
+    if (r.protocol) { L.push(`Protokoll: ${rel(r.protocol)}`); }
     return L.join("\n");
 }
 
@@ -516,17 +597,17 @@ const one = (a, k) => {
     return String(a[k]);
 };
 export const DEPLOY_OPTS = new Set(["add-only", "spec", "app", "pbip", "report", "workspace", "model", "local-model", "connector", "item-name",
-    "plan", "yes", "no-app", "no-pbip", "no-validate", "refresh", "json", "allow-sandbox-data"]);
+    "plan", "yes", "no-app", "no-pbip", "no-validate", "pbir", "refresh", "json", "allow-sandbox-data"]);
 
 /** Optionen der Kommandozeile → planDeploy-Optionen */
 export function optionsOf(a) {
     const unknown = Object.keys(a).filter(k => k !== "_" && !DEPLOY_OPTS.has(k));
     if (unknown.length || a._.length) { throw new Error(`${[...unknown.map(k => `--${k}`), ...a._].join(", ")} gibt es bei deploy nicht (${[...DEPLOY_OPTS].map(k => `--${k}`).join(", ")}).`); }
-    for (const k of ["add-only", "plan", "yes", "no-app", "no-pbip", "no-validate", "refresh", "json", "allow-sandbox-data"]) { if (a[k] != null && a[k] !== true) { throw new Error(`--${k} hat keinen Wert („${a[k]}“).`); } }
+    for (const k of ["add-only", "plan", "yes", "no-app", "no-pbip", "no-validate", "pbir", "refresh", "json", "allow-sandbox-data"]) { if (a[k] != null && a[k] !== true) { throw new Error(`--${k} hat keinen Wert („${a[k]}“).`); } }
     if (a.plan && a.yes) { throw new Error("--plan und --yes schließen sich aus."); }
     return { spec: one(a, "spec"), app: one(a, "app"), pbip: one(a, "pbip"), report: one(a, "report"), workspace: one(a, "workspace"), model: one(a, "model"),
         localModel: one(a, "local-model"), connector: one(a, "connector"), itemName: one(a, "item-name"),
-        noApp: !!a["no-app"], noPbip: !!a["no-pbip"], noValidate: !!a["no-validate"], refresh: !!a.refresh, yes: !!a.yes, json: !!a.json,
+        noApp: !!a["no-app"], noPbip: !!a["no-pbip"], noValidate: !!a["no-validate"], pbir: !!a.pbir, refresh: !!a.refresh, yes: !!a.yes, json: !!a.json,
         allowSandboxData: !!a["allow-sandbox-data"], addOnly: !!a["add-only"] };
 }
 

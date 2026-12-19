@@ -8,6 +8,30 @@
   reports it as a problem before any step runs. Cannot be combined with `--prune`. Meant for pages that MockupKitchen
   framed from an existing report (suffix " (Standard)"), so the original pages stay untouched.
 
+## v0.2.0 (19.12.2026)
+
+- **`dwg deploy`: first check, then publish (19.12.2026).** The run now builds and checks everything locally (`dwg
+  check`, `app page`, `pbip pages`, `dwg validate`, `te validate`) before anything goes online (`rayfin up`, `fab
+  import`, rebind, refresh). A failed check leaves the workspace unchanged; before, the app was already published when
+  the report check failed. The plan marks the line „ab hier online“.
+- **Release id and protocol per deploy.** Every run gets a release id (UTC time plus spec hash) and writes
+  `.dwg/deploys/<release>.json` next to the spec, also on failure: status `ok`, `failed-local` or `partial`, each step
+  with its state, what went online, IDs, links and the resume (`--no-app` after a failed report import). The text result
+  says „TEILWEISE VERÖFFENTLICHT“ when only part went online. A deploy is not a transaction; nothing is rolled back.
+- **`pbir` only with `--pbir`.** pbir-cli is licensed for non-commercial use only (no paid consulting or development).
+  `dwg deploy` no longer calls it by default; `dwg validate` checks the PBIR schemas. Without the npm packages (plugin
+  without `npm ci`) the plan asks for `npm ci` or `--pbir`. MCP `dwg_deploy` has `pbir: true`.
+- **LIZENZEN.md:** licence matrix of all components and external tools, what works in paid projects without pbir.
+- **RELEASES.md and releases.json:** one source for versions, status, „tested with“, template count, PBIR schemas and
+  the five levels of parity (structure, rendering, data, interaction, service) with their evidence.
+  `test/releases.mjs` checks them against `package.json`, `plugin.json`, `visuals/dist` and the docs.
+- **Fixed plugin version.** `.claude-plugin/plugin.json` carries `0.2.0`; an update arrives with a new version, no
+  longer with every commit on `main`.
+- **Handbuch: „Welche Datei führt“.** Which file leads, what Desktop may change, what the next build overwrites, what
+  the round trip loses without `--base`. README and handbook now name ChartKitchen 1.62.0.0 and P&L 1.12.0.0.
+
+### Earlier, unreleased until 0.2.0
+
 - **`dwg sandbox`: build with an agent without real data (18.12.2026).** Structure from a TMDL model or a gold
   lakehouse (`schema`, also `fab table schema` or a metadata-only notebook export), metadata scan with approval of
   DAX literals (`scan`), a reviewable data profile (`profile`), deterministic synthetic data with finance structures
