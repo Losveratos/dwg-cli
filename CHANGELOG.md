@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **`dwg mockup export --app`: read a Rayfin app built by dwg (19.12.2026).** Reads `src/dwg/apps/*.ts` and
+  `src/dwg/pages/*.ts` (the JSON literals `dwg app page` writes) back into an app spec and turns it into a MockupKitchen
+  state: pages, tiles, layout, roles, format pane, filters, links and slicers come back exactly; the design does not (the
+  app only holds it resolved, there is a hint). `--app-name` picks one of several apps, `--spec-out` writes the read spec
+  (use it as `--base` later), `--out -` prints the working file to stdout (with `--json` including hints) for MockupKitchen
+  in the Claude app. Third-party Rayfin apps are approximated by MockupKitchen itself. Test: `mockup/test/fromapp.mjs`.
+
 - **`--add-only`: framed pages next to the old ones (19.12.2026).** `dwg pbip pages --add-only` and
   `dwg deploy --add-only` (MCP: `add_only` on `dwg_build_pbip` and `dwg_deploy`) only add pages. If a page of the
   spec already exists in the report, nothing is written and the command names the conflicting pages; the deploy plan

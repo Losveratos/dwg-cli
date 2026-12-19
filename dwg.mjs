@@ -15,6 +15,7 @@
 //   node dwg.mjs mockup build [--kitchen <pfad>] [--check]          Pixelraster, Prüfungen, Skill-Konverter holen
 //   node dwg.mjs mockup import --in <mockup-spec.json | Export-ZIP> --out <app-spec.json> [--model <Y.SemanticModel>] [--base <app-spec.json>]
 //   node dwg.mjs mockup export --in <app-spec.json> --out <name.mockup.json | mockup-spec.json | name.zip> [--model <Y.SemanticModel>]
+//   node dwg.mjs mockup export --app <Rayfin-App> [--app-name <name>] [--spec-out <app-spec.json>] --out <…>
 //   node dwg.mjs mockup open --spec <app-spec.json> [--out <app-spec.json>] [--model <Y.SemanticModel>] [--kitchen <Klon> | --live]
 //                                                                  in MockupKitchen öffnen, „Zurück an dwg“ schreibt die Spec
 //   node dwg.mjs mockup pull [--out <app-spec.json>] [--port <n> | --spec <app-spec.json>] [--json]   Stand der offenen Seite
@@ -101,6 +102,11 @@ const HELP = `dwg · eine App-Spec für Fabric App und Power BI
                                          App-Spec als MockupKitchen-Stand: .mockup.json öffnet MockupKitchen ab 0.14
                                          (Datei › Öffnen), mockup-spec.json ist die Export-Spec (specVersion 4), .zip beides.
                                          Seiten, Raster, Kacheln mit Rollen, Rahmen, Format und Gestaltung; Rest als Hinweis
+  mockup export --app <Rayfin-App> [--app-name <name>] [--spec-out <app-spec.json>] --out <…> [--model <Y.SemanticModel>]
+                                         Dasselbe aus einer Rayfin-App, die dwg app page gebaut hat (src/dwg): Seiten,
+                                         Kacheln, Rollen, Filter und Slicer exakt; die Gestaltung nicht (steht dort nur
+                                         aufgelöst). --spec-out schreibt die gelesene App-Spec (später als --base).
+                                         --out - gibt die Arbeitsdatei auf stdout aus (mit --json samt Hinweisen)
   mockup open --spec <app-spec.json> [--out <app-spec.json>] [--model <Y.SemanticModel>] [--kitchen <Klon> | --live]
               [--port <n>] [--no-browser] [--stay] [--keep]
                                          App-Spec in MockupKitchen öffnen (lokaler Server nur auf 127.0.0.1, zufälliges
@@ -321,16 +327,25 @@ try {
         }
     } else if (cmd === "mockup" && sub === "export") {
         const a = args(rest);
-        for (const k of ["in", "out"]) { if (!a[k] || a[k] === true) { throw new Error(`--${k} fehlt.`); } }
-        const r = exportMockup({ input: a.in, output: a.out, modelDir: a.model === true ? undefined : a.model });
+        if (!a.out || a.out === true) { throw new Error("--out fehlt."); }
+        if (a.app === true || (!a.app && (!a.in || a.in === true))) { throw new Error("--in <app-spec.json> oder --app <Rayfin-App> fehlt."); }
+        if (a.app && a.in) { throw new Error("--in und --app schließen sich aus."); }
+        for (const k of ["app-name", "spec-out"]) { if (a[k] === true) { throw new Error(`--${k} braucht einen Wert.`); } }
+        if (a["spec-out"] && !a.app) { throw new Error("--spec-out gibt es nur mit --app."); }
+        const r = exportMockup({ input: a.in, output: a.out, modelDir: a.model === true ? undefined : a.model,
+            appDir: a.app, appName: a["app-name"], specOut: a["spec-out"] });
         const tiles = r.spec.pages.reduce((s, p) => s + p.visuals.length, 0);
-        if (a.json) { console.log(JSON.stringify({ kind: r.kind, files: r.files, hints: r.hints, spec: r.spec }, null, 2)); }
+        if (a.out === "-") { process.stdout.write(JSON.stringify(a.json ? { state: r.state, hints: r.hints, app: r.app } : r.state) + "\n"); }
+        else if (a.json) { console.log(JSON.stringify({ kind: r.kind, files: r.files, hints: r.hints, spec: r.spec }, null, 2)); }
         else {
             const what = { work: `Arbeitsdatei für MockupKitchen ${MK_VERSION}`, spec: "Export-Spec (specVersion 4)", zip: "ZIP mit mockup-spec.json und Arbeitsdatei" }[r.kind];
             console.log(`${a.out}: ${what}, ${r.spec.pages.length} Seiten, ${tiles} Kacheln, ${(r.spec.zones.filter?.slicers ?? []).length} Slicer`);
             if (r.hints.length) { console.log(`\nHinweise (${r.hints.length}):\n  ${r.hints.join("\n  ")}`); }
             if (r.kind !== "spec") { console.log("\nIn MockupKitchen: Datei › Öffnen, die Arbeitsdatei wählen."); }
-            console.log(`Zurück: node dwg.mjs mockup import --in <MockupKitchen-Export> --out <app-spec.json> --base ${a.in}`);
+            if (a.app) {
+                console.log(`Gelesen: App „${r.app}“ aus ${a.app} (von dwg app page gebaut)${a["spec-out"] ? `, App-Spec in ${a["spec-out"]}` : ""}.`);
+                console.log(`Zurück: node dwg.mjs mockup import --in <MockupKitchen-Export> --out <app-spec.json>${a["spec-out"] ? ` --base ${a["spec-out"]}` : ""}`);
+            } else { console.log(`Zurück: node dwg.mjs mockup import --in <MockupKitchen-Export> --out <app-spec.json> --base ${a.in}`); }
         }
     } else if (cmd === "mockup" && (sub === "pull" || sub === "push")) {
         const a = args(rest);
