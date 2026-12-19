@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **`--add-only`: framed pages next to the old ones (19.12.2026).** `dwg pbip pages --add-only` and
+  `dwg deploy --add-only` (MCP: `add_only` on `dwg_build_pbip` and `dwg_deploy`) only add pages. If a page of the
+  spec already exists in the report, nothing is written and the command names the conflicting pages; the deploy plan
+  reports it as a problem before any step runs. Cannot be combined with `--prune`. Meant for pages that MockupKitchen
+  framed from an existing report (suffix " (Standard)"), so the original pages stay untouched.
+
 ## v0.2.0 (19.12.2026)
 
 - **`dwg deploy`: first check, then publish (19.12.2026).** The run now builds and checks everything locally (`dwg

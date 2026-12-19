@@ -179,6 +179,16 @@ Nicht in der Spec: „GuV Statement“ (ohne dwg-Kennung, bleibt), „C07 Abweic
 Seiten, Seiten aus älteren dwg-Läufen ohne Kennung und Seiten einer anderen Spec bleiben immer; sie werden nur
 gemeldet. Bericht-Measures der Skala auf entfernten Seiten fallen mit weg.
 
+`--add-only` ist das Gegenstück für einen bestehenden Bericht: dwg legt nur neue Seiten an und ersetzt nie eine
+vorhandene. Steht eine Seite der Spec schon im Bericht (gleicher Name, von dwg oder von Hand), bricht der Lauf ab,
+bevor etwas geschrieben ist. So kommen die gerahmten Seiten aus MockupKitchen (Einstieg „Bestehendes Projekt“, Seiten
+„… (Standard)“) neben die alten Seiten, das Original bleibt unberührt. `dwg deploy --add-only` prüft das schon im Plan.
+Mit `--prune` zusammen geht es nicht.
+
+```bash
+node dwg.mjs pbip pages --report "Vertrieb.Report" --spec mockup/app-spec.json --add-only
+```
+
 ## Was `dwg app page` in die App schreibt
 
 Unter `packages/frontend/src/`, bei jedem Lauf ersetzt (nicht von Hand ändern):

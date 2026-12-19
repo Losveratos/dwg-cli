@@ -309,6 +309,10 @@ node dwg.mjs validate "<Name>.Report"
   selbst aus dieser Spec angelegt hat (Annotation `dwg.spec` in `page.json`); von Hand gebaute Seiten und Seiten aus
   älteren Läufen ohne Kennung bleiben immer. Vor `--prune` dem Nutzer die Liste zeigen:
   `node dwg.mjs pbip pages --report "<Name>.Report" --spec <spec> --prune`
+- Gerahmte Seiten aus MockupKitchen (Einstieg „Bestehendes Projekt“, Seitennamen „… (Standard)“) immer mit
+  `--add-only` schreiben (auch `dwg deploy --add-only`): nur neue Seiten, eine vorhandene gleichnamige bricht vor dem
+  Schreiben ab. Das Original des Kunden bleibt so unberührt; bei einem Abbruch nicht ohne `--add-only` wiederholen,
+  sondern den Nutzer fragen.
 - Drill-through-Seiten (`pages[].drillthrough`) werden ausgeblendete Drill-through-Seiten mit `pageBinding` und
   Zurück-Knopf; den Sprung bietet Power BI per Rechtsklick in jedem Visual mit dem Feld an (ChartKitchen: Kategorie und
   Small Multiples, P&L: Kontenschlüssel bzw. erste Ebene, nur mit Interaktionen). In Desktop einmal prüfen.

@@ -175,6 +175,23 @@ function frameVisuals(spec, page, model, zFrom) {
     return out;
 }
 
+/** Seiten der Spec, deren Anzeigename im Bericht schon vorkommt (für --add-only) */
+function conflictsOf(existing, spec) {
+    const have = new Set(existing.map(e => e.name).filter(Boolean));
+    return (spec.pages ?? []).map(pageLabel).filter(n => have.has(n));
+}
+/** Dasselbe für einen Report-Ordner, ohne etwas zu bauen (deploy --plan) */
+export function pageConflicts(reportDir, spec) {
+    const pagesDir = path.join(reportDir, "definition", "pages");
+    const pj = path.join(pagesDir, "pages.json");
+    if (!fs.existsSync(pj)) { return []; }
+    const existing = (readJson(pj).pageOrder ?? []).map(id => {
+        const f = path.join(pagesDir, id, "page.json");
+        return { id, name: fs.existsSync(f) ? readJson(f)?.displayName ?? null : null };
+    });
+    return conflictsOf(existing, spec);
+}
+
 /** Datenrollen eines eingetragenen Visuals (aus seiner pbiviz.json) */
 export function registeredVisuals(reportDir) {
     const dir = path.join(reportDir, "CustomVisuals");
@@ -226,8 +243,10 @@ export function valueProblems(spec, model) {
  * in der Spec stehen, kommen als `stale` zurück; mit `prune` entfernt dwg davon nur die mit eigener Kennung aus
  * derselben Spec, von Hand gebaute Seiten bleiben immer. Gebaut wird erst im Speicher, geschrieben danach: ein Abbruch
  * lässt den Bericht unverändert.
+ * `addOnly` (--add-only, ab dem Einstieg „Bestehendes Projekt“ in MockupKitchen): nur neue Seiten, nie eine vorhandene
+ * ersetzen. Trägt eine Seite der Spec den Namen einer Seite im Bericht, bricht der Lauf vor dem Schreiben ab.
  */
-export function addPages(reportDir, spec, { scale = null, prune = false, specDir = process.cwd() } = {}) {
+export function addPages(reportDir, spec, { scale = null, prune = false, specDir = process.cwd(), addOnly = false } = {}) {
     needReport(reportDir);
     checkSpec(spec);
     const model = readModel(modelDirOf(reportDir));
@@ -278,6 +297,11 @@ export function addPages(reportDir, spec, { scale = null, prune = false, specDir
         return { id, name: json?.displayName ?? null, dwg: Boolean(mark), spec: mark?.value ?? null };
     });
     const specMark = typeof spec.name === "string" ? spec.name : "";
+    if (addOnly) {
+        if (prune) { throw new Error("--add-only und --prune schließen sich aus."); }
+        const clash = conflictsOf(existing, spec);
+        if (clash.length) { throw new Error(`--add-only: ${clash.length === 1 ? "diese Seite gibt" : "diese Seiten gibt"} es im Bericht schon, nichts geschrieben: ${clash.map(n => `„${n}“`).join(", ")}. In der Spec umbenennen oder ohne --add-only ersetzen.`); }
+    }
     const created = [];
     // Erst alle Seiten im Speicher bauen, dann schreiben: bricht der Aufbau ab, bleibt der Bericht unverändert
     const built = [];

@@ -23,6 +23,7 @@ import { fileURLToPath } from "node:url";
 import { readSpec } from "../../templates/lib/readspec.mjs";
 import { connectorsOf } from "../../app/lib/app.mjs";
 import { readModel } from "../../pbip/lib/tmdl.mjs";
+import { pageConflicts } from "../../pbip/lib/report.mjs";
 import { runCheck } from "../../rules/lib/engine.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -175,7 +176,11 @@ export async function planDeploy(o) {
             localModel ??= byPath;
             const name = reportName(dir);
             const pages = fs.existsSync(path.join(dir, "definition", "pages")) ? fs.readdirSync(path.join(dir, "definition", "pages")).filter(n => n !== "pages.json").length : 0;
-            plan.pbip = { dir, name, byPath, pagesBefore: pages, fabItem: `${ws}/${name}.Report` };
+            plan.pbip = { dir, name, byPath, pagesBefore: pages, fabItem: `${ws}/${name}.Report`, addOnly: !!o.addOnly };
+            if (o.addOnly) {
+                const clash = pageConflicts(dir, spec);
+                if (clash.length) { problems.push(`Bericht: --add-only, ${clash.map(n => `„${n}“`).join(", ")} gibt es schon. In der Spec umbenennen oder ohne --add-only ersetzen.`); }
+            }
             if (!model) { problems.push("Bericht: --model fehlt (Semantikmodell im Workspace, auf das der Bericht zeigt)."); }
             plan.schema = schemaPackages();
             if (!plan.schema && !plan.pbirValidate) { problems.push(`Bericht: ohne die npm-Pakete von dwg (ajv, als Plugin installiert) entfällt dwg validate, und nichts prüft die PBIR-Schemas. Im Repo-Klon \`npm ci\`, oder --pbir (externe pbir CLI, nur nicht-kommerziell lizenziert, siehe LIZENZEN.md).`); }
@@ -266,7 +271,7 @@ function steps(plan) {
     }
     if (plan.pbip) {
         const p = plan.pbip;
-        s.push({ id: "pages", title: "Bericht erzeugen", show: shell("node dwg.mjs", ["pbip", "pages", "--report", rel(p.dir), ...specArgs]) });
+        s.push({ id: "pages", title: "Bericht erzeugen", show: shell("node dwg.mjs", ["pbip", "pages", "--report", rel(p.dir), ...specArgs, ...(p.addOnly ? ["--add-only"] : [])]) });
         if (plan.schema) { s.push({ id: "schema", title: "PBIR-Schemas", show: shell("node dwg.mjs", ["validate", rel(p.dir)]) }); }
         if (plan.validate && plan.localModel) { s.push({ id: "te", title: "Modell prüfen", show: shell("te", ["validate", "-m", rel(plan.localModel), "--errors-only"]) }); }
         if (plan.pbirValidate) { s.push({ id: "pbir", title: "Bericht prüfen (pbir)", show: shell("pbir", ["validate", rel(p.dir)]) }); }
@@ -309,7 +314,7 @@ export function formatPlan(plan, { yes = false } = {}) {
     } else { L.push("Fabric App: aus"); }
     if (plan.pbip) {
         const p = plan.pbip;
-        L.push(`Power-BI-Bericht: ${rel(p.dir)} (${p.pagesBefore} Seiten bisher; pbip pages ersetzt gleichnamige)`);
+        L.push(`Power-BI-Bericht: ${rel(p.dir)} (${p.pagesBefore} Seiten bisher; ${p.addOnly ? "--add-only: nur neue Seiten, vorhandene bleiben unverändert" : "pbip pages ersetzt gleichnamige"})`);
         L.push(`  Ziel-Item: ${p.fabItem} (fab import -f überschreibt ein vorhandenes)`);
         L.push(`  Rebind: auf „${plan.model ?? "?"}“`);
         L.push(`  Prüfung: ${[plan.schema ? "dwg validate" : null, ...(plan.validate ? [plan.localModel ? "te validate" : null, plan.pbirValidate ? "pbir validate" : null] : [])].filter(Boolean).join(", ") || "keine"}${plan.validate ? "" : " (--no-validate: ohne te und pbir)"}`);
@@ -492,7 +497,7 @@ async function runSteps(plan, { runner, log }) {
         if (plan.pbip) {
             const p = plan.pbip;
             step("Bericht erzeugen (pbip pages)");
-            const pg = await must("dwg", ["pbip", "pages", "--report", p.dir, "--spec", plan.specFile], "dwg pbip pages");
+            const pg = await must("dwg", ["pbip", "pages", "--report", p.dir, "--spec", plan.specFile, ...(p.addOnly ? ["--add-only"] : [])], "dwg pbip pages");
             log(indent(pg.stdout));
             done.push("pages");
             if (plan.schema) {
@@ -591,19 +596,19 @@ const one = (a, k) => {
     if (a[k] === true || Array.isArray(a[k])) { throw new Error(`--${k} braucht genau einen Wert.`); }
     return String(a[k]);
 };
-export const DEPLOY_OPTS = new Set(["spec", "app", "pbip", "report", "workspace", "model", "local-model", "connector", "item-name",
+export const DEPLOY_OPTS = new Set(["add-only", "spec", "app", "pbip", "report", "workspace", "model", "local-model", "connector", "item-name",
     "plan", "yes", "no-app", "no-pbip", "no-validate", "pbir", "refresh", "json", "allow-sandbox-data"]);
 
 /** Optionen der Kommandozeile → planDeploy-Optionen */
 export function optionsOf(a) {
     const unknown = Object.keys(a).filter(k => k !== "_" && !DEPLOY_OPTS.has(k));
     if (unknown.length || a._.length) { throw new Error(`${[...unknown.map(k => `--${k}`), ...a._].join(", ")} gibt es bei deploy nicht (${[...DEPLOY_OPTS].map(k => `--${k}`).join(", ")}).`); }
-    for (const k of ["plan", "yes", "no-app", "no-pbip", "no-validate", "pbir", "refresh", "json", "allow-sandbox-data"]) { if (a[k] != null && a[k] !== true) { throw new Error(`--${k} hat keinen Wert („${a[k]}“).`); } }
+    for (const k of ["add-only", "plan", "yes", "no-app", "no-pbip", "no-validate", "pbir", "refresh", "json", "allow-sandbox-data"]) { if (a[k] != null && a[k] !== true) { throw new Error(`--${k} hat keinen Wert („${a[k]}“).`); } }
     if (a.plan && a.yes) { throw new Error("--plan und --yes schließen sich aus."); }
     return { spec: one(a, "spec"), app: one(a, "app"), pbip: one(a, "pbip"), report: one(a, "report"), workspace: one(a, "workspace"), model: one(a, "model"),
         localModel: one(a, "local-model"), connector: one(a, "connector"), itemName: one(a, "item-name"),
         noApp: !!a["no-app"], noPbip: !!a["no-pbip"], noValidate: !!a["no-validate"], pbir: !!a.pbir, refresh: !!a.refresh, yes: !!a.yes, json: !!a.json,
-        allowSandboxData: !!a["allow-sandbox-data"] };
+        allowSandboxData: !!a["allow-sandbox-data"], addOnly: !!a["add-only"] };
 }
 
 /** Plan als JSON (ohne die ganze Spec) */

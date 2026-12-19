@@ -4,7 +4,7 @@
 // Einstieg normalerweise über `node dwg.mjs pbip …`, direkt geht auch:
 //   node pbip/dwg-pbip.mjs new      --out "dwg Spike.Report" --name "dwg Spike" --model "<X>.SemanticModel" --template "<Y>.Report"
 //   node pbip/dwg-pbip.mjs register --report "dwg Spike.Report" --pbiviz <datei.pbiviz> [--pbiviz …]
-//   node pbip/dwg-pbip.mjs pages    --report "dwg Spike.Report" --spec specs/spike.json [--scale <spec>.scale.json | --no-scale] [--prune]
+//   node pbip/dwg-pbip.mjs pages    --report "dwg Spike.Report" --spec specs/spike.json [--scale <spec>.scale.json | --no-scale] [--prune | --add-only]
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -34,13 +34,16 @@ const HELP = `dwg pbip · App-Spec → Power-BI-Projekt (PBIR)
 
   new       --out <X.Report> --name <Anzeigename> --model <Y.SemanticModel> --template <Z.Report>
   register  --report <X.Report> --pbiviz <datei.pbiviz> [--pbiviz …]
-  pages     --report <X.Report> --spec <app-spec.json> [--scale <datei> | --no-scale] [--prune]
+  pages     --report <X.Report> --spec <app-spec.json> [--scale <datei> | --no-scale] [--prune | --add-only]
             Liegt <spec>.scale.json neben der Spec (dwg scale snapshot), bekommt jede Kachel einer Skalengruppe ein
             Bericht-Measure für die Rolle scaleMax (und scaleVarMax), nur bei Specs mit Notation.
             Seiten werden erst geschrieben, wenn alle gebaut sind: ein Abbruch lässt den Bericht unverändert.
             Am Ende stehen die Seiten, die im Bericht sind, aber nicht in der Spec („Nicht in der Spec“).
             --prune entfernt davon die Seiten, die dwg aus dieser Spec angelegt hat (Annotation dwg.spec in
             page.json); von Hand gebaute Seiten bleiben immer
+            --add-only legt nur neue Seiten an und ersetzt nie eine vorhandene: gibt es eine Seite der Spec im
+            Bericht schon (gleicher Name), bricht der Lauf ab, bevor etwas geschrieben ist (für gerahmte Seiten aus
+            MockupKitchen, Einstieg „Bestehendes Projekt“)
 `;
 
 /** Seite im Bericht, die nicht in der Spec steht, mit dem, was --prune mit ihr täte */
@@ -67,10 +70,11 @@ export function main(argv) {
         const spec = readSpec(specFile);
         if (a.scale === true) { throw new Error("--scale braucht eine Datei."); }
         if (a.prune != null && a.prune !== true) { throw new Error(`--prune hat keinen Wert („${a.prune}“).`); }
+        if (a["add-only"] != null && a["add-only"] !== true) { throw new Error(`--add-only hat keinen Wert („${a["add-only"]}“).`); }
         const auto = scaleFileOf(specFile);
         const scaleFile = a["no-scale"] ? null : a.scale ?? (isNotationSpec(spec) && fs.existsSync(auto) ? auto : null);
         const scale = scaleFile ? readScaleFile(scaleFile) : null;
-        const { created, warnings, scaleMeasures, stale, pruned, images, theme } = addPages(need(a, "report"), spec, { scale, prune: Boolean(a.prune), specDir: path.dirname(path.resolve(specFile)) });
+        const { created, warnings, scaleMeasures, stale, pruned, images, theme } = addPages(need(a, "report"), spec, { scale, prune: Boolean(a.prune), addOnly: Boolean(a["add-only"]), specDir: path.dirname(path.resolve(specFile)) });
         for (const p of created) { console.log(`Seite „${p.name}“: ${p.tiles} Kacheln (${p.id})`); }
         if (images.length) { console.log(`Bilder: ${images.join(", ")} (StaticResources/RegisteredResources)`); }
         if (theme) { console.log(`Theme: ${theme} (Farben aus design: Akzent, Paletten, Schrift; Grundlage das eigene Theme des Berichts)`); }
