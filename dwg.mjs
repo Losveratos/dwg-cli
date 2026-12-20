@@ -123,6 +123,12 @@ const HELP = `dwg · eine App-Spec für Fabric App und Power BI
   fabric serve                           MCP-Server über stdio: Semantikmodelle mit der Anmeldung der Fabric CLI lesen
                                          (find_models, execute_dax über executeQueries), z. B. für StoryKitchen
   fabric check                           prüft, ob fab angemeldet ist und die Power-BI-API erreicht
+  fabric pull --workspace <ws> --report <Name> --out <Ordner> [--model <Name>] [--model-workspace <ws>] [--no-model]
+              [--force] [--json]
+                                         Bericht (PBIR) und Semantikmodell (TMDL) aus dem Workspace als PBIP-Ordner holen,
+                                         nur lesend (fab export). definition.pbir zeigt danach aufs geholte Modell, die
+                                         Verbindung steht in definition.pbir.fabric. Für MockupKitchen „Bestehendes
+                                         Projekt“; zurück mit deploy --pbip <Ordner> --add-only
   mcp [--kitchen <Klon> | --live]        MCP-Server über stdio für Claude und andere Agenten: MockupKitchen im Chat
                                          (MCP Apps) oder als Adresse auf 127.0.0.1, Werkzeuge kitchen_open,
                                          kitchen_attach, kitchen_get_state, kitchen_apply, kitchen_wait, kitchen_handover,
@@ -368,6 +374,10 @@ try {
         }
     } else if (cmd === "mockup" && sub === "open") {
         process.exit(await mockupOpen(rest));
+    } else if (cmd === "fabric" && sub === "pull") {
+        // Bericht und Modell aus dem Workspace als PBIP-Ordner (nur lesend, Anmeldung der Fabric CLI)
+        const m = await import("./fabric/pull.mjs");
+        process.exit(await m.main(args(rest)));
     } else if (cmd === "fabric" && (sub === "serve" || sub === "check")) {
         // serve: MCP-Server über stdio (stdout gehört dem Protokoll), check: Anmeldung der Fabric CLI prüfen
         const m = await import("./fabric/serve.mjs");
