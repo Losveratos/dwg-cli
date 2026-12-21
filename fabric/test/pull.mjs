@@ -9,7 +9,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { pull, connectionOf, readPullMarker, reportHash, deployModelArg } from "../pull.mjs";
+import { pull, connectionOf, readPullMarker, reportHash, deployModelArg, freshOut } from "../pull.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dwg-pulltest-"));
@@ -84,7 +84,15 @@ await test("Bericht und Modell (aus der Verbindung, eigener Workspace des Modell
     assert.deepEqual(pbir.datasetReference, { byPath: { path: "../Vertrieb.SemanticModel" } });
     assert.match(fs.readFileSync(path.join(out, "Umsatz.Report/definition.pbir.fabric"), "utf8"), /semanticmodelid/);
     assert.equal(JSON.parse(fs.readFileSync(path.join(out, "Umsatz.pbip"), "utf8")).artifacts[0].report.path, "Umsatz.Report");
-    await assert.rejects(run({ workspace: "Vertrieb", report: "Umsatz", out }), /gibt es schon.*--force/);
+    // Ziel gibt es schon: zwei Wege, neuer Zielordner mit Datum oder --force (legt beiseite)
+    const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    await assert.rejects(run({ workspace: "Vertrieb", report: "Umsatz", out }),
+        new RegExp(`gibt es schon\\. Zwei Wege: einen neuen Zielordner wählen, z\\. B\\. --out "${esc(out)}-\\d{4}-\\d{2}-\\d{2}", oder --force: holt neu und legt den alten Ordner beiseite \\(Umsatz\\.Report\\.vorher-<Zeit>, nichts wird gelöscht\\)`));
+    const when = new Date("2026-12-21T11:23:00Z");
+    assert.equal(freshOut(out, "Umsatz.Report", when), `${out}-2026-12-21`);
+    fs.mkdirSync(path.join(`${out}-2026-12-21`, "Umsatz.Report"), { recursive: true });
+    assert.equal(freshOut(out, "Umsatz.Report", when), `${out}-20261221-112300`, "Tagesordner hat den Bericht schon: mit Uhrzeit");
+    fs.rmSync(`${out}-2026-12-21`, { recursive: true, force: true });
     // --force: früherer vollständiger Pull wird beiseitegelegt, nicht gelöscht
     fs.writeFileSync(path.join(out, "Umsatz.Report", "lokal.txt"), "eigene Änderung");
     const again = await run({ workspace: "Vertrieb", report: "Umsatz", out, force: true });
@@ -97,7 +105,7 @@ await test("Bericht und Modell (aus der Verbindung, eigener Workspace des Modell
     // --force ersetzt kein Projekt, das nicht aus dwg fabric pull stammt
     const own = path.join(dir, "eigen");
     fs.mkdirSync(path.join(own, "Umsatz.Report"), { recursive: true });
-    await assert.rejects(run({ workspace: "Vertrieb", report: "Umsatz", out: own, force: true }), /stammt nicht aus einem vollständigen dwg fabric pull/);
+    await assert.rejects(run({ workspace: "Vertrieb", report: "Umsatz", out: own, force: true }), /stammt nicht aus einem vollständigen dwg fabric pull.*einen neuen Zielordner wählen, z\. B\. --out ".*eigen-\d{4}-\d{2}-\d{2}"/);
     assert.deepEqual(fs.readdirSync(own), ["Umsatz.Report"]);
 });
 

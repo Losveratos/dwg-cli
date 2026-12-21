@@ -66,7 +66,10 @@ export async function buildBundle({ kitchen, live = false, fetchImpl, adapter = 
     const reader = await kitchenReader({ kitchen, live, fetchImpl });
     let html = await reader.read(PAGE);
     // Website-Teile ohne Funktion in der Ansicht
+    // Die Meta-CSP der Website (script-src 'self', ab Kitchen 0.16.0) sperrt die hier eingebetteten Skripte; in der Ansicht gilt
+    // die CSP des Hosts. Sie steht im zweiten seo-ld-Block, wird hier aber auch ohne die Marken entfernt.
     html = html.replace(/<!--seo-ld:start-->[\s\S]*?<!--seo-ld:end-->/g, "")
+        .replace(/<meta\b[^>]*http-equiv=["']?Content-Security-Policy["']?[^>]*>\s*/gi, "")
         .replace(/<link\b[^>]*rel="(?:icon|apple-touch-icon|canonical|preload|manifest)"[^>]*>\s*/gi, "");
     // Stile
     for (const m of [...html.matchAll(/<link\b[^>]*rel="stylesheet"[^>]*href="([^"]+)"[^>]*>/gi)]) {

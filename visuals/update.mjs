@@ -38,7 +38,10 @@ const fail = m => { console.error(`Fehler: ${m}`); process.exit(1); };
 
 // ---------------------------------------------------------------- 1 · Kitchen-Klon und Checkout unter .kitchen/
 const isKitchen = p => p && fs.existsSync(path.join(p, "ibcsInspiredChartDeck", "src", "visual.ts"));
-const candidates = [val("--kitchen"), process.env.DWG_KITCHEN, path.resolve(ROOT, "..", "PowerBI-Kitchen-")].filter(Boolean);
+// Ein genannter Klon (--kitchen, DWG_KITCHEN) gilt allein: ist er keiner, endet der Befehl, statt still den Klon neben
+// dem Repo zu nehmen (und dort git fetch auszuführen). Nur ohne Angabe sucht dwg ../PowerBI-Kitchen-.
+const named = [val("--kitchen"), process.env.DWG_KITCHEN].filter(Boolean);
+const candidates = named.length ? named : [path.resolve(ROOT, "..", "PowerBI-Kitchen-")];
 const clone = candidates.find(isKitchen);
 if (!clone) { fail(`Kitchen-Repo nicht gefunden (geprüft: ${candidates.join(", ")}). --kitchen <pfad> oder DWG_KITCHEN setzen.`); }
 if (git(["rev-parse", "--git-dir"], clone).code !== 0) { fail(`${clone} ist kein Git-Checkout; --ref braucht einen Klon von PowerBI-Kitchen-.`); }

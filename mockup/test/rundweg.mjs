@@ -115,4 +115,35 @@ test("Hinweise: kein „weder fcFlag noch forecast“ bei gebundenem Forecast, S
     assert.ok(r.hints.some(fc), r.hints.join("\n"));
 });
 
+test("Herkunft im Rundlauf Kitchen → dwg → Kitchen: meta.addOnly und pages[].framedFrom bleiben", () => {
+    // MockupKitchen-Export aus einem bestehenden Projekt (Einstieg „Bestehendes Projekt“, Seiten gerahmt)
+    const mk = readJson(path.join(HERE, "beispiel", "mockup-spec.json"));
+    mk.meta.addOnly = true;
+    mk.pages[0].framedFrom = { name: "Umsatz (alt)", page: "ReportSection01" };
+    const first = buildSpec(mk, runSkill(mk), {});
+    assert.deepEqual(first.spec.deploy, { addOnly: true });
+    assert.deepEqual(first.spec.pages[0].framedFrom, { name: "Umsatz (alt)", page: "ReportSection01" });
+    assert.equal(first.spec.pages[1].framedFrom, undefined);
+    // zurück nach MockupKitchen: Arbeitsdatei und Export-Spec tragen die Herkunft
+    const { state } = stateOf(first.spec);
+    assert.ok(state.source?.pbir);
+    assert.deepEqual(state.pages[0].framedFrom, mk.pages[0].framedFrom);
+    const again = specOf(state);
+    assert.equal(again.meta.addOnly, true);
+    assert.deepEqual(again.pages.map(p => p.framedFrom ?? null), [mk.pages[0].framedFrom, null]);
+    // und noch einmal zu dwg, mit und ohne --base: dieselbe Herkunft
+    const second = buildSpec(again, runSkill(again), {});
+    assert.deepEqual(second.spec.deploy, first.spec.deploy);
+    assert.deepEqual(second.spec.pages.map(p => p.framedFrom), first.spec.pages.map(p => p.framedFrom));
+    const prep = prepareBase(first.spec);
+    const merged = mergeBase(buildSpec(again, runSkill(again), { pageSize: prep.pageSize }).spec, again, prep);
+    assert.deepStrictEqual(merged.spec, clone(first.spec));
+    // die Cockpit-Spec mit deploy.addOnly: mit --base unverändert
+    const withAdd = { ...clone(app), deploy: { addOnly: true } };
+    const m2 = specOf(stateOf(withAdd).state);
+    assert.equal(m2.meta.addOnly, true);
+    const p2 = prepareBase(withAdd);
+    assert.deepStrictEqual(mergeBase(buildSpec(m2, runSkill(m2), { pageSize: p2.pageSize }).spec, m2, p2).spec, clone(withAdd));
+});
+
 console.log(`mockup rundweg: ${n} Tests grün`);

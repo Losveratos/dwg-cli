@@ -12,7 +12,7 @@ import zlib from "node:zlib";
 import { fileURLToPath } from "node:url";
 import { verifyVendor, FILES, CONTRACT } from "../build.mjs";
 import { lintSpec, shellPalette, formatFindings } from "../lib/lint.mjs";
-import { importMockup, daxRef, skillInput, buildSpec, runSkill, readMockupInput, checkSpecVersion, langOf, skillArgs } from "../lib/import.mjs";
+import { importMockup, daxRef, skillInput, skillKnows, buildSpec, runSkill, readMockupInput, checkSpecVersion, langOf, skillArgs } from "../lib/import.mjs";
 import { layoutOf } from "../../app/lib/app.mjs";
 import { PG } from "../lib/shared.mjs";
 import { hasScalingComma, scalingCommas, scalingCommaWarning } from "../../templates/lib/formats.mjs";
@@ -216,19 +216,53 @@ if (!python) {
         m.meta.addOnly = true;
         m.pages[0].framedFrom = { name: "Umsatz alt", page: "a1b2c3" };
         m.pages[1].framedFrom = { name: "GuV alt" };
-        // der Konverter bekommt beides nicht (ältere Schema-Kopien lehnen die Felder ab)
+        m.pages[1].visuals[0].framedFrom = { kind: "columns", page: "a1b2c3", visual: "v1" };
+        // das mitgebrachte Schema (Kitchen 0.16.0) kennt meta.addOnly und pages[].framedFrom: beides geht an den
+        // Konverter; framedFrom an einer Kachel kennt es nicht, das fällt weg
+        assert.deepEqual(skillKnows(), { addOnly: true, pageFramedFrom: true, visualFramedFrom: false });
         const inp = skillInput(m);
-        assert.equal(inp.meta.addOnly, undefined);
-        assert.ok(inp.pages.every(p => p.framedFrom === undefined));
+        assert.equal(inp.meta.addOnly, true);
+        assert.deepEqual(inp.pages.map(p => p.framedFrom), [m.pages[0].framedFrom, m.pages[1].framedFrom]);
+        assert.ok(inp.pages.flatMap(p => p.visuals).every(v => v.framedFrom === undefined));
+        // ältere Schema-Kopie (ohne die Felder, additionalProperties false): herausgenommen, wie vor dem Vendoring
+        const old = skillInput(m, skillKnows(path.join(os.tmpdir(), "gibt-es-nicht.schema.json")));
+        assert.equal(old.meta.addOnly, undefined);
+        assert.ok(old.pages.every(p => p.framedFrom === undefined));
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dwg-import-ff-"));
         fs.writeFileSync(path.join(dir, "m.json"), JSON.stringify(m));
         const r = importMockup({ input: path.join(dir, "m.json"), output: path.join(dir, "app-spec.json"), modelDir: MODEL });
         assert.deepEqual(r.spec.deploy, { addOnly: true });
         assert.deepEqual(r.spec.pages.map(p => p.framedFrom), [{ name: "Umsatz alt", page: "a1b2c3" }, { name: "GuV alt" }]);
+        // der Konverter baut mit der Herkunft dieselben Kacheln
+        assert.deepEqual(r.spec.pages.map(p => p.tiles), spec.pages.map(p => p.tiles));
         assert.deepEqual(spec.deploy, undefined, "ohne meta.addOnly kein deploy-Block");
         // --base mit addOnly, Mockup ohne: nur neue Seiten bleibt gesetzt
         const merged = importMockup({ input: MOCKUP, output: path.join(dir, "b.json"), modelDir: MODEL, base: r.spec });
         assert.equal(merged.spec.deploy?.addOnly, true);
+        fs.rmSync(dir, { recursive: true, force: true });
+    });
+
+    test("import: Altbestand unter meta.addOnly (pbir ohne framedFrom) bleibt im Bericht, dwg legt ihn nicht an, auch mit --base", () => {
+        const m = readJson(MOCKUP);
+        m.meta.addOnly = true;
+        m.pages[0].pbir = { page: "a1b2c3" };                      // aus dem Bericht eingelesen, nicht gerahmt
+        m.pages[1].framedFrom = { name: "GuV alt", page: "d4e5f6" };  // gerahmt: neue Seite
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dwg-import-kept-"));
+        fs.writeFileSync(path.join(dir, "m.json"), JSON.stringify(m));
+        const r = importMockup({ input: path.join(dir, "m.json"), output: path.join(dir, "app-spec.json"), modelDir: MODEL });
+        assert.deepEqual(r.spec.pages.map(p => p.name), ["GuV"], "nur die gerahmte Seite");
+        assert.deepEqual(r.spec.pages[0].tiles, page("GuV").tiles, "gleiche Kacheln wie ohne Altbestand");
+        assert.ok(r.hints.some(h => /Nur neue Seiten \(meta\.addOnly\): „Umsatz und Absatz“ stammt aus dem Bericht/.test(h)), r.hints.join("\n"));
+        // --base: Seiten über den Namen zuordnen, nicht über die Stelle im Mockup (die gerahmte Seite steht an Stelle 2)
+        const merged = importMockup({ input: path.join(dir, "m.json"), output: path.join(dir, "b.json"), modelDir: MODEL, base: r.spec });
+        assert.deepEqual(merged.spec.pages.map(p => p.name), ["GuV"]);
+        assert.deepEqual(merged.spec.pages[0].tiles, r.spec.pages[0].tiles);
+        // ohne meta.addOnly bleibt die eingelesene Seite eine Seite der Spec (bisheriges Verhalten)
+        delete m.meta.addOnly;
+        fs.writeFileSync(path.join(dir, "m2.json"), JSON.stringify(m));
+        const r2 = importMockup({ input: path.join(dir, "m2.json"), output: path.join(dir, "c.json"), modelDir: MODEL });
+        assert.deepEqual(r2.spec.pages.map(p => p.name), ["Umsatz und Absatz", "GuV"]);
+        fs.rmSync(dir, { recursive: true, force: true });
     });
 
     test("import: ChartKitchen-Rollen und Formatbereich vom Skill-Konverter", () => {

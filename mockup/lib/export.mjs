@@ -22,7 +22,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { PG } from "./shared.mjs";
 import { readJsonFile } from "../../templates/lib/readspec.mjs";
-import { layoutOf, isPhone, navigationOf, PHONE, checkSpec } from "../../app/lib/app.mjs";
+import { layoutOf, isPhone, navigationOf, PHONE, checkSpec, addOnlyOf } from "../../app/lib/app.mjs";
 import { readModel } from "../../pbip/lib/tmdl.mjs";
 import { shellPalette } from "./lint.mjs";
 import { readAppSpec } from "./fromapp.mjs";
@@ -351,17 +351,99 @@ function edgeFrac(pos, P) {
     const g = gcdN(pos, P);
     return [pos / g, P / g];
 }
-/** Brüche einer Kachel im Pitch-Raum des dwg-Rasters; clamped = lag außerhalb des Inhalts und wurde hineingeschoben */
-export function tileFractions(rect, to) {
+/** Kleinste Kachel im Pitch-Raum: Abstand g plus 8 px */
+const MIN_EDGE = g => g + 8;
+/**
+ * Kanten einer Kachel im Pitch-Raum (px ab content; rechts und unten mit dem Abstand g): [x0, x1, y0, y1].
+ * clamped = lag außerhalb des Inhalts bzw. war kleiner als die kleinste Kachel und wurde hineingeschoben.
+ */
+function tileEdges(rect, to) {
     const [x, y, w, h] = rect, c = to.content, g = to.g, Px = to.pitch.x, Py = to.pitch.y;
     const cl = (v, max) => Math.min(Math.max(v, 0), max);
     const e = [x - c.x, x + w + g - c.x, y - c.y, y + h + g - c.y];
     const lim = [Px, Px, Py, Py];
     const k = e.map((v, i) => cl(v, lim[i]));
     let clamped = k.some((v, i) => v !== e[i]);
-    if (k[1] - k[0] < g + 8) { k[0] = Math.max(0, k[1] - g - 8); clamped = true; }
-    if (k[3] - k[2] < g + 8) { k[2] = Math.max(0, k[3] - g - 8); clamped = true; }
-    return { x: [edgeFrac(k[0], Px), edgeFrac(k[1], Px)], y: [edgeFrac(k[2], Py), edgeFrac(k[3], Py)], clamped };
+    if (k[1] - k[0] < MIN_EDGE(g)) { k[0] = Math.max(0, k[1] - MIN_EDGE(g)); clamped = true; }
+    if (k[3] - k[2] < MIN_EDGE(g)) { k[2] = Math.max(0, k[3] - MIN_EDGE(g)); clamped = true; }
+    return { k, clamped };
+}
+const fracOfEdges = (k, to) => ({ x: [edgeFrac(k[0], to.pitch.x), edgeFrac(k[1], to.pitch.x)], y: [edgeFrac(k[2], to.pitch.y), edgeFrac(k[3], to.pitch.y)] });
+/** Brüche einer Kachel im Pitch-Raum des dwg-Rasters; clamped = lag außerhalb des Inhalts und wurde hineingeschoben */
+export function tileFractions(rect, to) {
+    const { k, clamped } = tileEdges(rect, to);
+    return { ...fracOfEdges(k, to), clamped };
+}
+
+/**
+ * Kandidaten für eine gemeinsame Kante zwischen lo und hi (px im Pitch-Raum P), beste zuerst: Linien des Rasters mit
+ * kleinem Nenner (1, 1/12, 1/24, 1/48, 1/96) bis g/2 neben den Kanten, nach Abstand zur Mitte; danach die Pixel
+ * dazwischen, die als Bruch den kleinsten Nenner haben.
+ */
+function snapCandidates(lo, hi, P, g) {
+    const tol = Math.ceil(g / 2), mid = (lo + hi) / 2, out = [], seen = new Set();
+    const push = v => { if (v >= 0 && v <= P && !seen.has(v)) { seen.add(v); out.push(v); } };
+    for (const d of [1, 12, 24, 48, 96]) {
+        const lines = [];
+        for (let a = 0; a <= d; a++) { const L = PG.line(a, d, P); if (L >= lo - tol && L <= hi + tol) { lines.push(L); } }
+        lines.sort((a, b) => Math.abs(a - mid) - Math.abs(b - mid) || a - b).forEach(push);
+    }
+    const own = [];
+    for (let v = Math.ceil(lo); v <= hi; v++) { own.push([v, edgeFrac(v, P)[1]]); }
+    own.sort((a, b) => a[1] - b[1] || Math.abs(a[0] - mid) - Math.abs(b[0] - mid) || a[0] - b[0]).forEach(([v]) => push(v));
+    return out;
+}
+
+/**
+ * Kanten einrasten statt Kacheln verwerfen (Review E5). Liegen zwei Kacheln mit weniger Abstand als dem Rasterabstand g
+ * nebeneinander (Fabric Apps: 16 px bei g 18), überdecken sie sich im Pitch-Raum, ohne dass sich ihre Pixel berühren;
+ * gridOf hätte eine davon verworfen. Je Achse werden das Ende der einen und der Anfang der anderen Kachel zu einer
+ * gemeinsamen Rasterkante (snapCandidates; Kanten mit gleichem Wert bleiben gleich, ausgerichtete Kacheln bleiben
+ * bündig). Echte Überlappung (gemeinsame Pixel) bleibt ein Befund von gridOf.
+ * @param items [{ rect: [x, y, w, h], k: [x0, x1, y0, y1] }] (k aus tileEdges)
+ * @returns {{ k: number[][], snapped: Set<number>, gap: number|null }} neue Kanten, Kacheln mit gerückter Kante, kleinster Abstand
+ */
+export function snapEdges(items, to) {
+    const g = to.g, P = [to.pitch.x, to.pitch.y], min = MIN_EDGE(g);
+    const k = items.map(it => [...it.k]);
+    const px = items.map(({ rect: [x, y, w, h] }) => [[x, x + w], [y, y + h]]);
+    const overlap = (a, b, ax, e) => e(a, ax)[0] < e(b, ax)[1] && e(b, ax)[0] < e(a, ax)[1];
+    const pix = (i, ax) => px[i][ax], pit = (i, ax) => [k[i][2 * ax], k[i][2 * ax + 1]];
+    const snapped = new Set();
+    let gap = null;
+    for (const ax of [0, 1]) {
+        const parent = new Map();
+        const find = v => { while (parent.get(v) !== v) { v = parent.get(v); } return v; };
+        const join = (a, b) => { for (const v of [a, b]) { if (!parent.has(v)) { parent.set(v, v); } } parent.set(find(a), find(b)); };
+        for (let a = 0; a < items.length; a++) {
+            for (let b = 0; b < items.length; b++) {
+                if (a === b) { continue; }
+                // im Raster im Weg (beide Achsen überdecken sich im Pitch-Raum), aber keine gemeinsamen Pixel
+                if (![0, 1].every(x => overlap(a, b, x, pit)) || [0, 1].every(x => overlap(a, b, x, pix))) { continue; }
+                const s = pix(b, ax)[0] - pix(a, ax)[1];
+                if (s < 0 || s >= g) { continue; }
+                join(k[a][2 * ax + 1], k[b][2 * ax]);
+                gap = gap == null ? s : Math.min(gap, s);
+            }
+        }
+        const groups = new Map();
+        for (const v of parent.keys()) { const r = find(v); groups.has(r) ? groups.get(r).push(v) : groups.set(r, [v]); }
+        for (const vals of groups.values()) {
+            const lo = Math.min(...vals), hi = Math.max(...vals);
+            if (vals.length < 2 || hi - lo > g) { continue; }
+            const hit = new Set(vals);
+            const touched = k.map((e, i) => [i, e]).filter(([, e]) => hit.has(e[2 * ax]) || hit.has(e[2 * ax + 1]));
+            const R = snapCandidates(lo, hi, P[ax], g).find(c => touched.every(([, e]) => {
+                const a = hit.has(e[2 * ax]) ? c : e[2 * ax], b = hit.has(e[2 * ax + 1]) ? c : e[2 * ax + 1];
+                return b - a >= min;
+            }));
+            if (R == null) { continue; }
+            for (const [i, e] of touched) {
+                for (const j of [2 * ax, 2 * ax + 1]) { if (hit.has(e[j]) && e[j] !== R) { e[j] = R; snapped.add(i); } }
+            }
+        }
+    }
+    return { k, snapped, gap };
 }
 const fkey = f => `${f[0]}/${f[1]}`;
 const fval = f => f[0] / f[1];
@@ -440,18 +522,76 @@ export function designOf(spec) {
 }
 
 // ---------------------------------------------------------------------------------------------------- Arbeitsdatei
+/**
+ * Kennung, die MockupKitchen unverändert übernimmt (app.js ID_RX, ab 0.16.0): Buchstaben, Ziffern, _ . -, 1 bis 128
+ * Zeichen, nicht nur Punkte. Andere Seiten- und Knoten-IDs ersetzt MockupKitchen beim Öffnen durch eine neue.
+ */
+export const isMkId = id => typeof id === "string" && /^[\p{L}\p{N}_.-]{1,128}$/u.test(id) && !/^\.+$/.test(id);
+/** id eindeutig machen (seen: schon vergebene, als Schlüssel key(id)); hängt _ an, bleibt bei 128 Zeichen */
+function uniqueId(id, seen, key = x => x) {
+    while (seen.has(key(id))) { id = id.length < 128 ? `${id}_` : `${id.slice(0, 120)}_${seen.size}`; }
+    seen.add(key(id));
+    return id;
+}
+
 /** Eindeutige, für MockupKitchen und PBIR brauchbare Kachel-IDs: ID der Spec, bei Doppelungen p<Seite>_<ID> */
 export function nodeIds(spec) {
     const count = new Map();
     for (const p of spec.pages ?? []) { for (const t of p.tiles ?? []) { count.set(t.id, (count.get(t.id) ?? 0) + 1); } }
-    const ok = id => /^[A-Za-z0-9_.-]+$/.test(id);
+    const ok = id => /^[A-Za-z0-9_.-]{1,128}$/.test(id) && isMkId(id);
     const out = new Map(), seen = new Set();
     (spec.pages ?? []).forEach((p, pi) => (p.tiles ?? []).forEach((t, ti) => {
-        let id = ok(String(t.id)) && count.get(t.id) === 1 ? String(t.id) : `p${pi + 1}_${String(t.id ?? `t${ti + 1}`).replace(/[^A-Za-z0-9_.-]+/g, "_")}`;
-        while (seen.has(id)) { id += "_"; }
-        seen.add(id); out.set(`${pi}:${ti}`, id);
+        const id = ok(String(t.id)) && count.get(t.id) === 1 ? String(t.id) : `p${pi + 1}_${String(t.id ?? `t${ti + 1}`).replace(/[^A-Za-z0-9_.-]+/g, "_")}`.slice(0, 120);
+        out.set(`${pi}:${ti}`, uniqueId(id, seen));
     }));
     return out;
+}
+
+/**
+ * Seiten-IDs für MockupKitchen (Index → ID): Hauptseite einer Ansichtsgruppe (erste Seite mit dieser viewGroup) →
+ * viewGroup, sonst id, ohne id pg<n>. Was MockupKitchen nicht als Kennung nimmt (Leerzeichen, Sonderzeichen, über 128
+ * Zeichen, nur Punkte), wird wie in nodeIds() bereinigt: andere Zeichen → _, bleibt nichts, pg<n>. Eindeutig ohne
+ * Rücksicht auf Groß/klein, stabil (gleiche Spec, gleiche IDs). Sprungziele (link), Ansichten (viewOf, viewGroup) und
+ * die aktuelle Seite laufen über diese IDs, ziehen also mit; `import --base` findet die Seiten über dieselbe Zuordnung.
+ * @returns {{ ids: Map<number, string>, groupRoot: Map<string, number>, cleaned: [string, string][] }}
+ */
+export function pageIdsOf(spec) {
+    const pages = spec.pages ?? [];
+    const groupRoot = new Map();
+    pages.forEach((p, i) => { if (p.viewGroup && !groupRoot.has(p.viewGroup)) { groupRoot.set(p.viewGroup, i); } });
+    const ids = new Map(), seen = new Set(), cleaned = [];
+    pages.forEach((p, i) => {
+        const raw = String(p.viewGroup && groupRoot.get(p.viewGroup) === i ? p.viewGroup : p.id ?? `pg${i + 1}`);
+        let id = raw;
+        if (!isMkId(id)) {
+            id = raw.normalize("NFC").replace(/[^\p{L}\p{N}_.-]+/gu, "_").replace(/^_+|_+$/g, "").slice(0, 120);
+            if (!isMkId(id)) { id = `pg${i + 1}`; }
+        }
+        id = uniqueId(id, seen, x => x.toLowerCase());
+        if (!isMkId(raw)) { cleaned.push([raw, id]); }
+        ids.set(i, id);
+    });
+    return { ids, groupRoot, cleaned };
+}
+
+/** Herkunft einer gerahmten Seite (pages[].framedFrom der App- bzw. Mockup-Spec): { name, page? } oder null */
+export function framedFromOf(page) {
+    const f = page?.framedFrom;
+    if (!f || typeof f !== "object" || typeof f.name !== "string" || !f.name) { return null; }
+    return { name: f.name, ...(typeof f.page === "string" && f.page ? { page: f.page } : {}) };
+}
+
+/**
+ * Stand aus einem bestehenden Projekt, wie MK_EXPORT.addOnlyOf in MockupKitchen: source.pbir, .rayfin oder .fabric,
+ * oder eine Seite bzw. Kachel mit pbir, rayfin oder framedFrom. Dann trägt die Export-Spec meta.addOnly.
+ */
+export function stateAddOnly(state) {
+    if (!state) { return false; }
+    const src = state.source ?? {};
+    if (src.pbir || src.rayfin || src.fabric) { return true; }
+    const from = o => !!(o && (o.pbir || o.rayfin || o.framedFrom));
+    const leaves = (n, out = []) => { if (!n) { return out; } if (n.type === "leaf") { out.push(n); } else { (n.children ?? []).forEach(c => leaves(c?.node, out)); } return out; };
+    return (state.pages ?? []).some(p => p && (from(p) || leaves(p.layout).some(l => from(l.visual))));
 }
 
 /** Feld für MockupKitchen ({ table, name, kind, type, isNew }); kind aus dem Modell, sonst aus der Rolle */
@@ -501,17 +641,10 @@ export function stateOf(spec, { model, modelName } = {}) {
     }
     const fieldMeta = {};
     const placed = new Map();
-    const pageIds = new Map();
-    // Ansichten: die erste Seite einer viewGroup ist die Hauptseite (MockupKitchen: viewOf = ID der Hauptseite)
-    const groupRoot = new Map();
-    pages0.forEach((p, i) => { if (p.viewGroup && !groupRoot.has(p.viewGroup)) { groupRoot.set(p.viewGroup, i); } });
-    const usedPageIds = new Set();
+    // Seiten-IDs, die MockupKitchen behält (bereinigt); Ansichten: die erste Seite einer viewGroup ist die Hauptseite
+    // (MockupKitchen: viewOf = ID der Hauptseite)
+    const { ids: pageIds, groupRoot, cleaned } = pageIdsOf(spec);
     const renamed = [], lostBy = new Map();
-    pages0.forEach((p, i) => {
-        let id = p.viewGroup && groupRoot.get(p.viewGroup) === i ? String(p.viewGroup) : String(p.id ?? `pg${i + 1}`);
-        while (usedPageIds.has(id)) { id += "_"; }
-        usedPageIds.add(id); pageIds.set(i, id);
-    });
     // Drill-through: Kachel → MockupKitchen-ID der Zielseite (visual.link), Zielseite mit Rolle drill
     const drillHints = new Set();
     const pages = pages0.map((p, pi) => {
@@ -532,16 +665,28 @@ export function stateOf(spec, { model, modelName } = {}) {
                     drillHints.add(`Seite „${target.name}“: Drill-Felder ${fields.join(", ")}; MockupKitchen zeigt je Verknüpfung nur die Kategorie der Kachel als Drill-Feld. Mit --base bleiben die Felder.`);
                 }
             }
-            const frac = tileFractions(t.rect, to);
-            if (frac.clamped) { hints.push(`${where(t)}: lag außerhalb des Inhaltsbereichs, in MockupKitchen hineingeschoben; mit --base bleibt die Lage.`); }
             const node = { id, type: "leaf", visual, ...(t.pixelFree ? { pixelFree: true } : {}) };
-            items.push({ node, frac, tile: t });
-            placed.set(id, { page: pi, tile: t, frac, visual });
+            items.push({ node, tile: t, visual, edges: tileEdges(t.rect, to) });
         });
+        // Kanten mit weniger Abstand als g aufs Raster rücken (Review E5), sonst verwürfe gridOf die Nachbarkachel
+        const snap = snapEdges(items.map(it => ({ rect: it.tile.rect, k: it.edges.k })), to);
+        items.forEach((it, i) => {
+            it.frac = { ...fracOfEdges(snap.k[i], to), clamped: it.edges.clamped, ...(snap.snapped.has(i) ? { snapped: true } : {}) };
+            if (it.edges.clamped) { hints.push(`${where(it.tile)}: lag außerhalb des Inhaltsbereichs, in MockupKitchen hineingeschoben; mit --base bleibt die Lage.`); }
+            placed.set(it.node.id, { page: pi, tile: it.tile, frac: it.frac, visual: it.visual });
+        });
+        if (snap.snapped.size) {
+            const moved = items.filter((_, i) => snap.snapped.has(i)).map(it => it.tile.id);
+            hints.push(`Seite „${p.name}“: ${moved.length === 1 ? "Kachel" : `${moved.length} Kacheln`} ${moved.slice(0, 4).join(", ")}${moved.length > 4 ? ", …" : ""} mit weniger Abstand als ${to.g} px (${snap.gap} px) `
+                + "an gemeinsame Rasterkanten gerückt; mit --base bleibt die Lage.");
+        }
         const { layout, lost } = gridOf(items, nextId);
         for (const id of lost) { hints.push(`Seite „${p.name}“, Kachel ${placed.get(id).tile.id}: überdeckt eine andere Kachel, im Raster von MockupKitchen nicht darstellbar, weggelassen.`); placed.delete(id); }
         const out = { id: pageIds.get(pi), name: p.name, notes: "", question: p.description ?? "", layout };
         if (p.pixelFree) { out.pixelFree = true; }
+        // Herkunft einer gerahmten Seite (MockupKitchen „In DatenWG-Standards bringen“): bleibt im Rundlauf
+        const ff = framedFromOf(p);
+        if (ff) { out.framedFrom = ff; }
         if (p.viewGroup) {
             const root = groupRoot.get(p.viewGroup);
             if (root !== pi) { out.viewOf = pageIds.get(root); out.role = "detail"; }
@@ -585,6 +730,10 @@ export function stateOf(spec, { model, modelName } = {}) {
     for (const [what, where] of lostBy) {
         hints.push(`${where.length === 1 ? where[0] : `${where.length} Kacheln (${where.slice(0, 2).join("; ")}${where.length > 2 ? "; …" : ""})`}: in MockupKitchen ohne ${what}; mit --base kommt es zurück, solange Art und Rollen gleich bleiben.`);
     }
+    if (cleaned.length) {
+        const [a, b] = cleaned[0];
+        hints.push(`${cleaned.length} Seiten-ID${cleaned.length === 1 ? "" : "s"} mit Zeichen, die MockupKitchen nicht als Kennung nimmt, bereinigt (z. B. „${b}“ statt „${a}“; Sprungziele und Ansichten ziehen mit); mit --base kommen die IDs zurück.`);
+    }
     if (spec.crossFilter === false) { hints.push("crossFilter: false hat in MockupKitchen keinen Platz (Querfilter immer an); mit --base bleibt es aus."); }
     const state = {
         version: 2, dfltV: 1, name: spec.name ?? "", tool: "dwg mockup export",
@@ -602,6 +751,9 @@ export function stateOf(spec, { model, modelName } = {}) {
         newFields: [],
         pixel: { mode: "lattice", n: 12 },
     };
+    // Stand aus einem bestehenden Projekt (deploy.addOnly): MockupKitchen erkennt ihn an source (MK_EXPORT.addOnlyOf),
+    // exportiert dann meta.addOnly, und `mockup import` schreibt wieder deploy.addOnly. Gerahmte Seiten tragen es ohnehin.
+    if (addOnlyOf(spec)) { state.source = { pbir: { from: "dwg mockup export", addOnly: true } }; }
     return { state, hints, placed };
 }
 
@@ -740,8 +892,10 @@ export function specOf(state, { exportedAt = "2026-01-01T00:00:00.000Z" } = {}) 
         const root = p.viewOf && pagesById.get(p.viewOf) && !pagesById.get(p.viewOf).viewOf ? pagesById.get(p.viewOf) : p;
         const members = [root, ...S.pages.filter(x => x.viewOf === root.id && x.id !== root.id)];
         const vOut = members.length > 1 ? { viewGroup: root.id, viewLabel: p.viewLabel || p.name, views: members.map(m => ({ id: m.id, name: m.name, label: m.viewLabel || m.name })) } : {};
+        // framedFrom wie MockupKitchen (export.js framedOf): Originalseite { name, page? }, zählt nicht zum specHash
+        const ff = framedFromOf(p);
         return { ...vOut, id: p.id, index: pi + 1, name: p.name, role, hidden: role !== "nav", ...(p.pixelFree ? { pixelFree: true } : {}), pixelExact: !!lat.exact && !p.pixelFree,
-            question: p.question || "", notes: p.notes || "", contentRect: z.content, visuals, layoutTree: stripTree(p.layout) };
+            ...(ff ? { framedFrom: ff } : {}), question: p.question || "", notes: p.notes || "", contentRect: z.content, visuals, layoutTree: stripTree(p.layout) };
     });
     const navPos = c.navPos || "header";
     const navList = S.pages.filter(p => (["nav", "detail", "drill"].includes(p.role) ? p.role : "nav") === "nav").map(p => p.name);
@@ -779,7 +933,9 @@ export function specOf(state, { exportedAt = "2026-01-01T00:00:00.000Z" } = {}) 
     const varianceColors = (d.palette || "teal") === "ibcs" ? { good: "#3A9A5B", bad: "#C8412F" } : { good: "#1E8F9E", bad: "#D64541" };
     const pageBg = pageBgOf(d);
     const spec = {
-        meta: { tool: TOOL, version: MK_VERSION, specVersion: SPEC_VERSION, specHash: "", name: S.name, lang: L, exportedAt, skill: "dwg mockup import", target: "app" },
+        // addOnly (Vertrag 4.x, nur wenn wahr): wie MockupKitchen nach stateAddOnly; zählt nicht zum specHash
+        meta: { tool: TOOL, version: MK_VERSION, specVersion: SPEC_VERSION, specHash: "", name: S.name, lang: L, exportedAt, skill: "dwg mockup import", target: "app",
+            ...(stateAddOnly(S) ? { addOnly: true } : {}) },
         report: { name: S.name, ...S.report },
         canvas: { width: S.canvas.w, height: S.canvas.h, preset: S.canvas.preset, uiScale: +k.toFixed(3), ...(S.canvas.base && S.canvas.base !== 1280 ? { base: S.canvas.base, form: "phone" } : {}), pixel: PG.pixelBlock(lat) },
         spacing: { margin: Math.round(S.spacing.margin * k), gutter: Math.round(S.spacing.gutter * k), tilePadding: Math.round(S.spacing.pad * k), base: { margin: S.spacing.margin, gutter: S.spacing.gutter, tilePadding: S.spacing.pad } },

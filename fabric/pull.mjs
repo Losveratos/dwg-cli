@@ -76,6 +76,15 @@ export function writePullMarker(outDir, reportDirName, entry) {
 const stamp = d => d.toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15);
 
 /**
+ * Vorschlag für einen neuen Zielordner neben dem alten, mit Datum: <out>-2026-12-21, gibt es dort den Bericht schon,
+ * mit Uhrzeit (<out>-20261221-112300)
+ */
+export function freshOut(out, repName, when = new Date()) {
+    const day = `${out}-${when.toISOString().slice(0, 10)}`;
+    return fs.existsSync(path.join(day, repName)) ? `${out}-${stamp(when)}` : day;
+}
+
+/**
  * @param {object} o
  * @param {string} o.workspace  Workspace des Berichts
  * @param {string} o.report     Name des Berichts
@@ -97,9 +106,13 @@ export async function pull(o, { runner = defaultRunner, env = process.env, log =
     const repDir = path.join(out, repName);
     const known = readPullMarker(out).reports[repName];
     if (fs.existsSync(repDir)) {
-        if (!o.force) { throw new Error(`${repDir} gibt es schon. Anderen --out wählen oder --force (legt den alten Ordner beiseite und holt neu).`); }
+        const fresh = freshOut(out, repName, now());
+        if (!o.force) {
+            throw new Error(`${repDir} gibt es schon. Zwei Wege: einen neuen Zielordner wählen, z. B. --out "${fresh}", `
+                + `oder --force: holt neu und legt den alten Ordner beiseite (${repName}.vorher-<Zeit>, nichts wird gelöscht).`);
+        }
         // --force ersetzt nur einen vollständigen früheren Pull von dwg, nie ein eigenes Projekt im selben Ordner
-        if (!known) { throw new Error(`${repDir} stammt nicht aus einem vollständigen dwg fabric pull (${PULL_MARKER} nennt ihn nicht). --force ersetzt ihn nicht: anderen --out wählen.`); }
+        if (!known) { throw new Error(`${repDir} stammt nicht aus einem vollständigen dwg fabric pull (${PULL_MARKER} nennt ihn nicht). --force ersetzt ihn nicht: einen neuen Zielordner wählen, z. B. --out "${fresh}".`); }
     }
     fs.mkdirSync(out, { recursive: true });
     const tmp = fs.mkdtempSync(path.join(out, ".dwg-pull-"));
@@ -197,7 +210,8 @@ export const deployModelArg = r => (r.modelName ? (r.modelWorkspace && r.modelWo
 /** Kommandozeile: dwg fabric pull … */
 export const USAGE = `dwg fabric pull --workspace <ws> --report <Bericht> --out <Ordner> [--model <Modell>] [--model-workspace <ws>] [--no-model] [--force] [--json]
   Holt Bericht und Semantikmodell mit deiner fab-Anmeldung als PBIP-Ordner (nur lesend). Nach einem Abbruch läuft
-  derselbe Befehl noch einmal; --force holt einen früheren Pull neu und legt den alten Ordner beiseite.`;
+  derselbe Befehl noch einmal. Liegt der Bericht im Ziel schon: neuen --out wählen (z. B. mit Datum) oder --force
+  (holt einen früheren Pull neu und legt den alten Ordner beiseite).`;
 
 export async function main(a, deps) {
     if (a.help || a.h) { console.log(USAGE); return 0; }

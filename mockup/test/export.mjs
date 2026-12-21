@@ -86,7 +86,7 @@ test("ohne --base: Seiten, Kacheln, Visual, Lage und Bindungen bleiben, bis auf 
             const t = pl.tile, b = back.get(id), where = `${label(f)}, ${app.pages[pl.page].name}, ${t.id}`;
             assert.ok(b, `${where}: Kachel fehlt`);
             assert.equal(b.visual, t.visual, where);
-            if (!pl.frac.clamped) { assert.deepEqual(b.rect, t.rect, `${where}: Lage`); }
+            if (!pl.frac.clamped && !pl.frac.snapped) { assert.deepEqual(b.rect, t.rect, `${where}: Lage`); }
             assert.equal(b.title, t.title, `${where}: Titel`);
             const lost = new Set(mockupKindOf(t).lost.filter(x => x.startsWith("Rolle ")).map(x => x.slice(6)));
             for (const [role, refs] of Object.entries(t.bindings ?? {})) {
@@ -225,6 +225,128 @@ test("überdeckte Kachel: Hinweis beim Export, mit --base zurück", () => {
     const r = roundTrip(app, { base: true });
     assert.deepStrictEqual(r.spec, clone(app));
     assert.ok(r.hints.some(h => /doppelt: war in MockupKitchen nicht darstellbar/.test(h)));
+});
+
+// Repro E5 (Review MockupKitchen, repros/B/frac.mjs): Fabric App mit 16 px Abstand bei Rasterabstand 18; vorher
+// verwarf der Export zwei von drei Kacheln der ersten Seite
+const RAYFIN_16 = {
+    name: "Vertrieb dwg", slicers: [{ label: "Region", column: "'Region'[Region]" }],
+    pages: [
+        { name: "Übersicht", tiles: [
+            { id: "kpi", visual: "chartkitchen", title: "Umsatz", rect: [336, 132, 500, 200], bindings: { category: "'Datum'[Jahr]", actual: "'Kennzahlen'[Umsatz]", previousYear: "'Kennzahlen'[Umsatz VJ]" }, objects: { chart: { orientation: "cards" } } },
+            { id: "monat", visual: "chartkitchen", title: "Umsatz je Monat", rect: [852, 132, 1032, 420], bindings: { category: "'Datum'[Monat]", actual: "'Kennzahlen'[Umsatz]", previousYear: "'Kennzahlen'[Umsatz VJ]" }, objects: { chart: { orientation: "columns" } } },
+            { id: "kunden", visual: "table", title: "Kunden", rect: [336, 348, 500, 660], bindings: { rows: ["'Kunde'[Kunde]"], values: ["'Kennzahlen'[Umsatz]"] } },
+        ] },
+        { name: "Regionen", tiles: [
+            { id: "reg", visual: "chartkitchen", title: "Umsatz je Region", rect: [336, 132, 1548, 876], bindings: { category: "'Region'[Region]", actual: "'Kennzahlen'[Umsatz]", plan: "'Kennzahlen'[Umsatz Plan]" }, objects: { chart: { orientation: "bars" } } },
+        ] },
+    ],
+};
+
+test("Kanten einrasten statt Kacheln verwerfen (E5): 16 px Abstand bei Raster 18, alle Kacheln bleiben, mit --base genau", () => {
+    const app = clone(RAYFIN_16);
+    const { state, hints, placed } = stateOf(app);
+    assert.deepEqual([...placed.keys()], ["kpi", "monat", "kunden", "reg"], hints.join(" | "));
+    assert.ok(!hints.some(h => /überdeckt/.test(h)), hints.join(" | "));
+    assert.ok(hints.some(h => /Übersicht“: 3 Kacheln kpi, monat, kunden mit weniger Abstand als 18 px \(16 px\) an gemeinsame Rasterkanten gerückt/.test(h)), hints.join(" | "));
+    assert.deepEqual(["kpi", "monat", "kunden", "reg"].map(id => !!placed.get(id).frac.snapped), [true, true, true, false]);
+    // gemeinsame Kanten auf dem Raster: senkrecht bei 1/3, waagrecht bei 1/4 des Inhalts
+    assert.deepEqual([placed.get("kpi").frac.x[1], placed.get("monat").frac.x[0], placed.get("kunden").frac.x[1]], [[1, 3], [1, 3], [1, 3]]);
+    assert.deepEqual([placed.get("kpi").frac.y[1], placed.get("kunden").frac.y[0]], [[1, 4], [1, 4]]);
+    const m = specOf(state);
+    const r = Object.fromEntries(m.pages[0].visuals.map(v => [v.stableId, v.rect]));
+    assert.equal(r.monat.x - (r.kpi.x + r.kpi.w), 18, "Abstand im Raster");
+    assert.equal(r.kunden.y - (r.kpi.y + r.kpi.h), 18, "Abstand im Raster");
+    // ohne --base: alle Kacheln, Lage höchstens wenige Pixel gerückt; mit --base unverändert
+    const plain = roundTrip(app);
+    const back = Object.fromEntries(plain.spec.pages.flatMap(p => p.tiles.map(t => [t.id, t.rect])));
+    for (const t of app.pages.flatMap(p => p.tiles)) { assert.ok(back[t.id].every((v, i) => Math.abs(v - t.rect[i]) <= 4), `${t.id}: ${back[t.id]} statt ${t.rect}`); }
+    assert.deepStrictEqual(roundTrip(app, { base: true }).spec, clone(app));
+    checkSpec(plain.spec);
+});
+
+test("echte Überlappung bleibt ein Befund, auch neben gerückten Kanten", () => {
+    const app = clone(RAYFIN_16);
+    app.pages[0].tiles.push({ ...clone(app.pages[0].tiles[0]), id: "drauf", rect: [400, 200, 300, 100] });   // liegt auf kpi
+    const { hints, placed } = stateOf(app);
+    assert.ok(hints.some(h => /Kachel drauf: überdeckt eine andere Kachel/.test(h)), hints.join(" | "));
+    assert.deepEqual([...placed.keys()], ["kpi", "monat", "kunden", "reg"]);
+    assert.deepStrictEqual(roundTrip(app, { base: true }).spec, clone(app));
+});
+
+test("Seiten-IDs mit Leerzeichen und Sonderzeichen: bereinigt, eindeutig, stabil; Sprungziele und Ansichten ziehen mit", () => {
+    const tile = (id, extra = {}) => ({ id, visual: "chartkitchen", rect: [327, 123, 1566, 894], objects: { chart: { orientation: "bars" } },
+        bindings: { category: "'Sales Demo'[Country]", actual: "'Sales Demo'[AC]", plan: "'Sales Demo'[PL]" }, ...extra });
+    const app = { name: "Seiten-IDs", resolution: "fullhd", pages: [
+        { name: "Übersicht", id: "Umsatz Übersicht", tiles: [tile("land", { link: { page: "Land Detail" } })] },
+        { name: "Gruppe klein", id: "gruppe_1", tiles: [tile("t2")] },
+        { name: "Land Detail", id: "Land Detail #2", drillthrough: { fields: ["'Sales Demo'[Country]"] }, tiles: [tile("t3")] },
+        { name: "Ansicht A", id: "...", viewGroup: "Gruppe #1", viewLabel: "A", tiles: [tile("t4")] },
+        { name: "Ansicht B", id: "x".repeat(140), viewGroup: "Gruppe #1", viewLabel: "B", tiles: [tile("t5")] },
+        { name: "Zeichen", id: "a/b:c?", tiles: [tile("t6")] },
+    ] };
+    checkSpec(app);
+    const { state, hints, placed } = stateOf(app);
+    const got = state.pages.map(p => p.id);
+    // Hauptseite der Ansichtsgruppe heißt wie die (bereinigte) viewGroup; gruppe_1 gibt es schon (ohne Groß/klein) → _
+    assert.deepEqual(got, ["Umsatz_Übersicht", "gruppe_1", "Land_Detail_2", "Gruppe_1_", "x".repeat(120), "a_b_c"]);
+    for (const id of got) { assert.match(id, /^[\p{L}\p{N}_.-]{1,128}$/u); assert.ok(!/^\.+$/.test(id)); }
+    assert.equal(new Set(got.map(x => x.toLowerCase())).size, got.length, "eindeutig ohne Groß/klein");
+    assert.deepEqual(stateOf(clone(app)).state.pages.map(p => p.id), got, "stabil");
+    assert.equal(state.cur, got[0]);
+    assert.equal(state.pages[4].viewOf, "Gruppe_1_", "Ansicht zeigt auf die bereinigte Hauptseite");
+    assert.equal(placed.get("land").visual.link, "Land_Detail_2", "Sprungziel zeigt auf die bereinigte Zielseite");
+    assert.ok(hints.some(h => /Seiten-IDs mit Zeichen, die MockupKitchen nicht als Kennung nimmt, bereinigt/.test(h)), hints.join(" | "));
+    // Export-Spec: Ansichten, Sprungziel und Verknüpfung mit den bereinigten IDs; Rundlauf mit --base bringt die IDs der Spec zurück
+    const m = specOf(state);
+    assert.deepEqual(m.pages[3].views.map(v => v.id), ["Gruppe_1_", "x".repeat(120)]);
+    assert.equal(m.pages[0].visuals[0].link.pageId, "Land_Detail_2");
+    assert.equal(m.links[0].toPageId, "Land_Detail_2");
+    const back = roundTrip(app, { base: true }).spec;
+    assert.deepStrictEqual(back, clone(app));
+    // ohne --base: Sprungziel und Ansichtsgruppe bleiben verbunden
+    const plain = roundTrip(app).spec;
+    assert.deepEqual(plain.pages[0].tiles[0].link, { page: "Land Detail" });
+    assert.deepEqual(plain.pages.slice(3, 5).map(p => p.viewGroup), ["Gruppe_1_", "Gruppe_1_"]);
+    checkSpec(plain);
+});
+
+test("Herkunft (deploy.addOnly, pages[].framedFrom): Export trägt meta.addOnly und framedFrom, Rundlauf behält beides", () => {
+    const app = readJson(path.join(ROOT, "specs", "guv.json"));
+    app.deploy = { addOnly: true };
+    app.pages[0].framedFrom = { name: "GuV alt", page: "a1b2c3d4" };
+    if (app.pages[1]) { app.pages[1].framedFrom = { name: "Bilanz alt" }; }
+    const { state } = stateOf(app);
+    // Arbeitsdatei: MockupKitchen erkennt den Stand an source (MK_EXPORT.addOnlyOf) und an framedFrom der Seiten
+    assert.ok(state.source?.pbir, "source.pbir");
+    assert.deepEqual(state.pages[0].framedFrom, { name: "GuV alt", page: "a1b2c3d4" });
+    const m = specOf(state);
+    assert.equal(m.meta.addOnly, true);
+    assert.deepEqual(m.pages[0].framedFrom, { name: "GuV alt", page: "a1b2c3d4" });
+    if (app.pages[1]) { assert.deepEqual(m.pages[1].framedFrom, { name: "Bilanz alt" }); }
+    // specHash zählt Herkunft nicht (wie MockupKitchen)
+    const plainApp = readJson(path.join(ROOT, "specs", "guv.json"));
+    assert.equal(m.meta.specHash, specOf(stateOf(plainApp).state).meta.specHash);
+    // ohne Herkunft: kein meta.addOnly, kein source
+    const p0 = stateOf(plainApp).state;
+    assert.equal(p0.source, undefined);
+    assert.equal(specOf(p0).meta.addOnly, undefined);
+    // nur gerahmte Seiten (ohne deploy.addOnly) reichen MockupKitchen auch: meta.addOnly
+    const framedOnly = clone(app); delete framedOnly.deploy;
+    assert.equal(specOf(stateOf(framedOnly).state).meta.addOnly, true);
+    // Rundlauf Kitchen → dwg → Kitchen: ohne --base kommen deploy.addOnly und framedFrom zurück, mit --base alles
+    const r = roundTrip(app);
+    assert.deepEqual(r.spec.deploy, { addOnly: true });
+    assert.deepEqual(r.spec.pages.map(p => p.framedFrom ?? null), app.pages.map(p => p.framedFrom ?? null));
+    assert.deepStrictEqual(roundTrip(app, { base: true }).spec, clone(app));
+    // Export-Spec auf Platte (mockup-spec.json) und ZIP tragen es ebenso
+    const src = path.join(TMP, "guv-addonly.json");
+    fs.writeFileSync(src, JSON.stringify(app));
+    const zip = path.join(TMP, "guv-addonly.zip");
+    exportMockup({ input: src, output: zip });
+    const files = readZip(fs.readFileSync(zip));
+    assert.equal(JSON.parse(files.get("mockup-spec.json")).meta.addOnly, true);
+    assert.ok(JSON.parse(files.get(workFileName(state.name))).source.pbir);
 });
 
 test("Nicht-Abbildbares als Hinweis: crossFilter, Seitengrößen, Feld ohne Tabelle", () => {
