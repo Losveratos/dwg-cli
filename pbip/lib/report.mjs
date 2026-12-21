@@ -10,7 +10,7 @@ import { drillFieldsOf } from "../../app/lib/drill.mjs";
 import { resolveDesign, resolveColors } from "../../app/lib/design.mjs";
 import { isNativeVisual } from "../../app/lib/native.mjs";
 import { nativeVisual, varianceObjects, writeResources } from "./native.mjs";
-import { checkSpec, checkValues, slug, isShellSpec, layoutOf } from "../../app/lib/app.mjs";
+import { checkSpec, checkValues, slug, isShellSpec, layoutOf, addOnlyOf } from "../../app/lib/app.mjs";
 import { slicerStack } from "../../layout/pixelgrid.mjs";
 import { isNotationSpec } from "../../notation/lib/source.mjs";
 import { applyNotation } from "../../notation/lib/apply.mjs";
@@ -175,21 +175,45 @@ function frameVisuals(spec, page, model, zFrom) {
     return out;
 }
 
-/** Seiten der Spec, deren Anzeigename im Bericht schon vorkommt (für --add-only) */
+/** Wert der Kennung dwg.spec für eine Spec (Name der Spec) */
+const specMarkOf = spec => (typeof spec.name === "string" ? spec.name : "");
+
+/** Vorhandene Seiten eines Berichts: Anzeigename und dwg-Kennung (Annotation dwg.spec in page.json, Wert = Name der Spec) */
+function existingPages(pagesDir, pageOrder) {
+    return (pageOrder ?? []).map(id => {
+        const pj = path.join(pagesDir, id, "page.json");
+        const json = fs.existsSync(pj) ? readJson(pj) : null;
+        const mark = Array.isArray(json?.annotations) ? json.annotations.find(a => a?.name === PAGE_MARK) : null;
+        return { id, name: json?.displayName ?? null, dwg: Boolean(mark), spec: mark?.value ?? null };
+    });
+}
+
+/**
+ * Für --add-only: Seiten im Bericht mit dem Namen einer Seite der Spec, die dwg nicht aus dieser Spec angelegt hat.
+ * Eigene Seiten (Kennung dwg.spec mit dem Namen dieser Spec, z. B. aus dem ersten Deploy gerahmter Seiten) darf dwg
+ * ersetzen; fremde nie. Ergebnis: [{ name, spec }] (spec: Name der Spec einer dwg-Seite aus einer anderen Spec, sonst null).
+ */
 function conflictsOf(existing, spec) {
-    const have = new Set(existing.map(e => e.name).filter(Boolean));
-    return (spec.pages ?? []).map(pageLabel).filter(n => have.has(n));
+    const labels = new Set((spec.pages ?? []).map(pageLabel));
+    const mark = specMarkOf(spec);
+    return existing.filter(e => e.name && labels.has(e.name) && !(e.dwg && e.spec === mark)).map(e => ({ name: e.name, spec: e.dwg ? e.spec : null }));
+}
+/** Meldung für Seiten aus conflictsOf, ohne Rat zum Ersetzen */
+export function conflictText(clash) {
+    const list = names => names.map(n => `„${n}“`).join(", ");
+    const foreign = clash.filter(c => c.spec == null).map(c => c.name);
+    const other = clash.filter(c => c.spec != null);
+    const parts = [];
+    if (foreign.length) { parts.push(`${foreign.length === 1 ? `Seite ${list(foreign)} gibt` : `Seiten ${list(foreign)} gibt`} es im Bericht schon und ${foreign.length === 1 ? "stammt" : "stammen"} nicht von dwg.`); }
+    for (const c of other) { parts.push(`Seite „${c.name}“ gibt es im Bericht schon, dwg hat sie aus einer anderen Spec angelegt („${c.spec}“).`); }
+    return `${parts.join(" ")} Andere Seitennamen wählen.`;
 }
 /** Dasselbe für einen Report-Ordner, ohne etwas zu bauen (deploy --plan) */
 export function pageConflicts(reportDir, spec) {
     const pagesDir = path.join(reportDir, "definition", "pages");
     const pj = path.join(pagesDir, "pages.json");
     if (!fs.existsSync(pj)) { return []; }
-    const existing = (readJson(pj).pageOrder ?? []).map(id => {
-        const f = path.join(pagesDir, id, "page.json");
-        return { id, name: fs.existsSync(f) ? readJson(f)?.displayName ?? null : null };
-    });
-    return conflictsOf(existing, spec);
+    return conflictsOf(existingPages(pagesDir, readJson(pj).pageOrder), spec);
 }
 
 /** Datenrollen eines eingetragenen Visuals (aus seiner pbiviz.json) */
@@ -243,12 +267,17 @@ export function valueProblems(spec, model) {
  * in der Spec stehen, kommen als `stale` zurück; mit `prune` entfernt dwg davon nur die mit eigener Kennung aus
  * derselben Spec, von Hand gebaute Seiten bleiben immer. Gebaut wird erst im Speicher, geschrieben danach: ein Abbruch
  * lässt den Bericht unverändert.
- * `addOnly` (--add-only, ab dem Einstieg „Bestehendes Projekt“ in MockupKitchen): nur neue Seiten, nie eine vorhandene
- * ersetzen. Trägt eine Seite der Spec den Namen einer Seite im Bericht, bricht der Lauf vor dem Schreiben ab.
+ * `addOnly` (--add-only oder deploy.addOnly in der Spec, ab dem Einstieg „Bestehendes Projekt“ in MockupKitchen): nur
+ * neue Seiten. Eine vorhandene Seite ersetzt dwg nur, wenn es sie selbst aus dieser Spec angelegt hat (zweiter Deploy
+ * gerahmter Seiten); trägt eine Seite der Spec den Namen einer fremden Seite, bricht der Lauf vor dem Schreiben ab.
+ * report.json, Theme und Bericht-Measures bleiben unverändert (nur neue Bilder kommen als Ressource dazu); die Farben
+ * der Spec stehen in den Objekten der neuen Visuals.
  */
 export function addPages(reportDir, spec, { scale = null, prune = false, specDir = process.cwd(), addOnly = false } = {}) {
     needReport(reportDir);
     checkSpec(spec);
+    const addOnlySource = addOnly ? "--add-only" : addOnlyOf(spec) ? "Spec (deploy.addOnly)" : null;
+    addOnly = Boolean(addOnlySource);
     const model = readModel(modelDirOf(reportDir));
     // Notation (docs/notation.md, 2.5): dieselben objects wie in der App; das App-Feld scale ignoriert der Bericht
     if (isNotationSpec(spec)) { spec = applyNotation(spec, loadCatalog(), model).spec; }
@@ -290,17 +319,12 @@ export function addPages(reportDir, spec, { scale = null, prune = false, specDir
     const pagesDir = path.join(reportDir, "definition", "pages");
     const pagesJson = readJson(path.join(pagesDir, "pages.json"));
     // vorhandene Seiten: Anzeigename und dwg-Kennung (Annotation dwg.spec in page.json, Wert = Name der Spec)
-    const existing = pagesJson.pageOrder.map(id => {
-        const pj = path.join(pagesDir, id, "page.json");
-        const json = fs.existsSync(pj) ? readJson(pj) : null;
-        const mark = Array.isArray(json?.annotations) ? json.annotations.find(a => a?.name === PAGE_MARK) : null;
-        return { id, name: json?.displayName ?? null, dwg: Boolean(mark), spec: mark?.value ?? null };
-    });
-    const specMark = typeof spec.name === "string" ? spec.name : "";
+    const existing = existingPages(pagesDir, pagesJson.pageOrder);
+    const specMark = specMarkOf(spec);
     if (addOnly) {
-        if (prune) { throw new Error("--add-only und --prune schließen sich aus."); }
+        if (prune) { throw new Error(addOnlySource === "--add-only" ? "--add-only und --prune schließen sich aus." : "--prune geht nicht: die Spec verlangt nur neue Seiten (deploy.addOnly, Stand aus einem bestehenden Projekt)."); }
         const clash = conflictsOf(existing, spec);
-        if (clash.length) { throw new Error(`--add-only: ${clash.length === 1 ? "diese Seite gibt" : "diese Seiten gibt"} es im Bericht schon, nichts geschrieben: ${clash.map(n => `„${n}“`).join(", ")}. In der Spec umbenennen oder ohne --add-only ersetzen.`); }
+        if (clash.length) { throw new Error(`Nur neue Seiten (${addOnlySource}), nichts geschrieben. ${conflictText(clash)}`); }
     }
     const created = [];
     // Erst alle Seiten im Speicher bauen, dann schreiben: bricht der Aufbau ab, bleibt der Bericht unverändert
@@ -453,11 +477,19 @@ export function addPages(reportDir, spec, { scale = null, prune = false, specDir
         pagesJson.activePageName = pagesJson.pageOrder[0];
     }
     writeJson(path.join(pagesDir, "pages.json"), pagesJson);
-    // Bilder und Theme-Fragment (RegisteredResources)
-    const written = writeResources(reportDir, resources, colors);
-    // Bericht-Measures der Skala: neu erzeugte und entfernte Seiten verlieren ihre alten
-    const measures = writeExtensions(reportDir, [...labels, ...pruned.map(e => e.name)], scaled?.measures ?? []);
-    return { created, warnings, scaleMeasures: measures, stale, pruned: pruned.map(({ id, name }) => ({ id, name })), images: written.images, theme: written.theme };
+    // Bilder und Theme-Fragment (RegisteredResources). Nur neue Seiten: das Theme gilt für den ganzen Bericht (auch die
+    // alten Seiten), es bleibt; Abweichungsfarben, Akzent und Schrift stehen schon in den Objekten der neuen Visuals
+    const written = writeResources(reportDir, resources, colors, { theme: !addOnly });
+    if (addOnly && colors) {
+        warnings.push(`Theme des Berichts bleibt (${addOnlySource}): Farben der Spec stehen nur in den neuen Visuals (Abweichung, Akzent, Schrift)`
+            + `${colors.dataColors ? "; die Datenfarben (nativePalette) setzt dwg nicht, sie gelten nur über ein Theme" : ""}.`);
+    }
+    // Bericht-Measures der Skala: neu erzeugte und entfernte Seiten verlieren ihre alten. Nur neue Seiten: die Datei des
+    // Berichts nur anfassen, wenn es Measures der Skala gibt oder eigene Seiten ersetzt werden
+    const touchExt = !addOnly || (scaled?.measures ?? []).length > 0 || built.some(b => b.reused);
+    const measures = touchExt ? writeExtensions(reportDir, [...labels, ...pruned.map(e => e.name)], scaled?.measures ?? []) : 0;
+    return { created, warnings, scaleMeasures: measures, stale, pruned: pruned.map(({ id, name }) => ({ id, name })), images: written.images, theme: written.theme,
+        addOnly: addOnlySource, replaced: built.filter(b => b.reused).map(b => b.pageId) };
 }
 
 /** Objekte zusammenführen (je Objekt Eigenschaften überlagern), ohne die Spec zu ändern */

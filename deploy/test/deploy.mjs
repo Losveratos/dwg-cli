@@ -3,6 +3,8 @@
 //   1. Plan: zeigt Seiten, Konnektor, Ziel-Items, Rebind, Refresh; ändert nichts (auch lokal nicht); Probleme sperren
 //   1b. Sandbox-Schutz: SANDBOX_DATA sperrt (außer --allow-sandbox-data), REAL_IN_SANDBOX warnt, Warnungen auch mit --yes und JSON
 //   2. Lauf mit Attrappe: Reihenfolge, absolute Pfade, byConnection, Rebind-Body, IDs und Links, Temp-Ordner weg
+//   2b/2c/2d. --add-only und deploy.addOnly, Bericht aus dwg fabric pull (Warnung, Vergleich, Stand merken), Modell in
+//      einem anderen Workspace
 //   3. Abbrüche: dwg check, fab import (ganze Meldung, nicht nur „Request Id“), Konnektor auf anderes Modell
 //   3b. Erst prüfen, dann veröffentlichen: Release-ID, Protokoll, Status bei Teilerfolg und Wiederanlauf
 //   4. Schalter: --no-app, --no-pbip, --no-validate, --pbir, --refresh
@@ -14,7 +16,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { planDeploy, runDeploy, optionsOf, formatPlan, formatResult, connectorTarget, workspaceKey, jsonOf, shell, isSandboxWorkspace, SANDBOX_WS, releaseIdOf } from "../lib/deploy.mjs";
+import { planDeploy, runDeploy, optionsOf, formatPlan, formatResult, connectorTarget, workspaceKey, jsonOf, shell, isSandboxWorkspace, SANDBOX_WS, releaseIdOf, modelRefOf } from "../lib/deploy.mjs";
+import { writePullMarker, readPullMarker, reportHash } from "../../fabric/pull.mjs";
 import { fakeRunner, IDS } from "./fake-runner.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -204,12 +207,96 @@ const tmpDeployDirs = () => new Set(fs.readdirSync(os.tmpdir()).filter(n => /^dw
     const r = await runDeploy(plan, { runner: fakeRunner({ calls }), log: () => {} });
     const pg = calls.find(c => c.tool === "dwg" && c.args[0] === "pbip");
     check("--add-only: Lauf gibt --add-only an pbip pages weiter", r.ok && pg && pg.args.includes("--add-only"), `${r.error ?? ""} ${JSON.stringify(pg)}`);
-    // zweiter Plan: die Seiten gibt es jetzt, --add-only meldet es als Problem, ohne Flag wie bisher (ersetzt gleichnamige)
+    // zweiter Deploy (H3): die Seiten stammen von dwg aus dieser Spec, kein Problem, der Lauf ersetzt sie
     const again = await planDeploy({ spec: f.spec, workspace: "Test WS", model: MODEL, pbip: f.pbip, addOnly: true });
-    check("--add-only: vorhandene Seiten sind ein Problem im Plan", again.problems.some(p => /--add-only, .* gibt es schon/.test(p)), again.problems.join(" | "));
+    check("--add-only: zweiter Plan derselben Spec ohne Probleme", !again.problems.length, again.problems.join(" | "));
+    const pagesDir = path.join(f.report, "definition", "pages");
+    const count = () => JSON.parse(fs.readFileSync(path.join(pagesDir, "pages.json"), "utf8")).pageOrder.length;
+    const n1 = count();
+    const r2 = await runDeploy(again, { runner: fakeRunner(), log: () => {} });
+    check("--add-only: zweiter Lauf ersetzt die eigenen Seiten, keine doppelten", r2.ok && count() === n1, `${r2.error ?? ""} ${n1} → ${count()}`);
+    // Seite mit dem Namen einer fremden Seite: Problem im Plan, ohne Rat zum Ersetzen
+    const handId = JSON.parse(fs.readFileSync(path.join(pagesDir, "pages.json"), "utf8")).pageOrder.find(id => !JSON.parse(fs.readFileSync(path.join(pagesDir, id, "page.json"), "utf8")).annotations);
+    const handName = JSON.parse(fs.readFileSync(path.join(pagesDir, handId, "page.json"), "utf8")).displayName;
+    const clash = structuredClone(framed); clash.pages[0].name = handName; delete clash.pages[0].template;
+    const clashFile = path.join(f0.dir, "kollision.json");
+    fs.writeFileSync(clashFile, JSON.stringify(clash, null, 2));
+    const bad = await planDeploy({ spec: clashFile, workspace: "Test WS", model: MODEL, pbip: f.pbip, addOnly: true });
+    check("--add-only: fremde Seite gleichen Namens ist ein Problem im Plan, ohne Rat zum Ersetzen",
+        bad.problems.some(p => p.includes(`Seite „${handName}“ gibt es im Bericht schon und stammt nicht von dwg. Andere Seitennamen wählen.`)) && !bad.problems.some(p => /ohne --add-only/.test(p)), bad.problems.join(" | "));
+    // deploy.addOnly in der Spec: gilt ohne Flag, Befehl pbip pages bekommt --add-only
+    const own = structuredClone(clash); own.deploy = { addOnly: true };
+    fs.writeFileSync(clashFile, JSON.stringify(own, null, 2));
+    const bySpec = await planDeploy({ spec: clashFile, workspace: "Test WS", model: MODEL, pbip: f.pbip });
+    check("deploy.addOnly aus der Spec: nur neue Seiten auch ohne --add-only", bySpec.pbip.addOnly && bySpec.problems.some(p => /nur neue Seiten \(Spec \(deploy\.addOnly\)\)/.test(p))
+        && bySpec.steps.find(s => s.id === "pages").show.includes("--add-only") && /Spec \(deploy\.addOnly\): nur neue Seiten/.test(formatPlan(bySpec)), bySpec.problems.join(" | "));
     const plain = await planDeploy({ spec: f.spec, workspace: "Test WS", model: MODEL, pbip: f.pbip });
     check("ohne --add-only: wie bisher", !plain.problems.length && /ersetzt gleichnamige/.test(formatPlan(plain)), plain.problems.join(" | "));
     check("--add-only in den Optionen", optionsOf({ _: [], spec: "x", workspace: "y", "add-only": true }).addOnly === true);
+}
+
+// ------------------------------------------------------------------ 2c. Bericht aus dwg fabric pull: Warnung und Vergleich mit dem Workspace (H4)
+{
+    const f0 = fixture("geholt");
+    // gerahmte Seiten „… (Standard)“ neben den Seiten des geholten Berichts
+    const framed = JSON.parse(fs.readFileSync(f0.spec, "utf8"));
+    framed.pages.forEach(p => { p.name += " (Standard)"; });
+    const f = { ...f0, spec: path.join(f0.dir, "gerahmt.json") };
+    fs.writeFileSync(f.spec, JSON.stringify(framed, null, 2));
+    // Stand im Workspace (Attrappe für fab export) und Merkdatei wie nach dwg fabric pull
+    const service = path.join(f.dir, "service", "DWG GuV.Report");
+    fs.cpSync(f.report, service, { recursive: true, filter: src => !src.includes(`${path.sep}.pbi`) });
+    writePullMarker(f.pbip, "DWG GuV.Report", { workspace: "Test WS", report: "DWG GuV", pulledAt: "2026-12-20T10:00:00.000Z", reportHash: reportHash(service), model: MODEL, modelWorkspace: "Test WS", modelDir: `${MODEL}.SemanticModel` });
+    const o = { spec: f.spec, workspace: "Test WS", model: MODEL, pbip: f.pbip, addOnly: true };
+    const quiet = await planDeploy(o);
+    const warn = quiet.warnings.find(w => w.code === "SERVICE_REPLACE");
+    check("geholt: Warnung, dass der Bericht im Workspace ersetzt wird, mit Datum des Holens",
+        warn && /^Der Bericht im Workspace wird ersetzt\. Änderungen im Service seit dem Holen am 20\.12\.2026, \d{2}:\d{2} gehen verloren\.$/.test(warn.text), JSON.stringify(quiet.warnings));
+    check("geholt: ohne Runner kein Vergleich, Hinweis", quiet.notes.some(n => /Vergleich mit dem Workspace: nicht geprüft/.test(n)) && !quiet.problems.length, quiet.notes.join(" | "));
+    const calls = [];
+    const same = await planDeploy(o, { runner: fakeRunner({ calls, service }) });
+    check("geholt: Plan vergleicht per fab export (nur lesend), unverändert ist kein Problem",
+        !same.problems.length && same.pbip.service?.same === true && calls.length === 1 && calls[0].args[0] === "export" && same.notes.some(n => /unverändert seit dem Holen/.test(n)), `${same.problems.join(" | ")} ${JSON.stringify(calls)}`);
+    check("geholt: Plan nennt den Schritt „Stand merken“ nach dem Rebind", /Rebind: [^\n]*\n[^\n]*\n\s+\d+\. Stand merken: fab export/.test(formatPlan(same)) && (formatPlan(same).match(/ab hier online/g) ?? []).length === 1, formatPlan(same));
+    // im Service geändert: Problem im Plan, der Lauf startet nicht
+    const changed = path.join(f.dir, "service2", "DWG GuV.Report");
+    fs.cpSync(service, changed, { recursive: true });
+    const pj = path.join(changed, "definition", "pages", "pages.json");
+    fs.writeFileSync(pj, fs.readFileSync(pj, "utf8").replace("{", '{"activePageName":"neu",'));
+    const diff = await planDeploy(o, { runner: fakeRunner({ service: changed }) });
+    check("geholt: im Workspace geändert ist ein Problem im Plan, mit Weg (neu holen)",
+        diff.problems.some(p => /wurde im Workspace seit dem Holen am .* geändert; der Deploy würde diese Änderungen überschreiben\. Erst neu holen \(node dwg\.mjs fabric pull .*--force\)/.test(p)) && /GEÄNDERT/.test(formatPlan(diff)), diff.problems.join(" | "));
+    const failed = await planDeploy(o, { runner: fakeRunner() });
+    check("geholt: Vergleich nicht möglich (fab export scheitert) ist ein Hinweis, kein Problem", !failed.problems.length && failed.notes.some(n => /Vergleich mit dem Workspace nicht möglich \(/.test(n)), failed.notes.join(" | "));
+    const other = await planDeploy({ ...o, workspace: "Anderer WS" });
+    check("geholt: anderer Ziel-Workspace ohne Warnung, mit Hinweis", !other.warnings.some(w => w.code === "SERVICE_REPLACE") && other.notes.some(n => /Bericht geholt aus „Test WS“/.test(n)));
+    // Lauf: nach dem Rebind wird der neue Stand gemerkt, der nächste Plan bezieht sich auf den Deploy
+    const runCalls = [];
+    const r = await runDeploy(same, { runner: fakeRunner({ calls: runCalls, service }), log: () => {}, now: () => new Date("2026-12-21T09:30:00Z") });
+    const ix = name => runCalls.findIndex(c => c.tool === "fab" && c.args[0] === name);
+    const mark = readPullMarker(f.pbip).reports["DWG GuV.Report"];
+    check("geholt: Lauf merkt den Stand nach dem Rebind (fab export, Merkdatei mit syncedAt und Release)",
+        r.ok && ix("export") > runCalls.findIndex(c => c.args.some(a => /Rebind$/.test(a))) && mark.syncedAt === "2026-12-21T09:30:00.000Z" && mark.release === r.release && mark.reportHash === reportHash(service) && mark.pulledAt === "2026-12-20T10:00:00.000Z",
+        `${r.error ?? ""} ${JSON.stringify(mark)}`);
+    const next = await planDeploy(o);
+    check("geholt: zweiter Plan nennt den letzten Deploy", next.warnings.some(w => /seit dem letzten Deploy am 21\.12\.2026/.test(w.text)), JSON.stringify(next.warnings));
+    // CLI: Plan mit der Attrappe, Warnung im Text
+    const env = { ...process.env, DWG_DEPLOY_RUNNER: path.join(HERE, "fake-runner.mjs"), DWG_FAKE_SERVICE: changed };
+    const cli = spawnSync(process.execPath, [DWG, "deploy", "--spec", f.spec, "--workspace", "Test WS", "--model", MODEL, "--pbip", f.pbip, "--add-only", "--no-app"], { encoding: "utf8", env });
+    check("geholt: CLI-Plan zeigt SERVICE_REPLACE und das Problem, Exit 1", cli.status === 1 && /SERVICE_REPLACE: Der Bericht im Workspace wird ersetzt/.test(cli.stdout) && /im Workspace seit dem letzten Deploy am .* geändert/.test(cli.stdout), cli.stdout + cli.stderr);
+}
+
+// ------------------------------------------------------------------ 2d. Modell in einem anderen Workspace (--model "<ws>/<Modell>")
+{
+    const f = fixture("modell-ws");
+    check("modelRefOf: <Workspace>/<Modell>, gleicher Workspace fällt weg", JSON.stringify(modelRefOf("Finanzen.Workspace/Vertrieb.SemanticModel", "Test WS")) === '{"model":"Vertrieb","modelWorkspace":"Finanzen"}'
+        && modelRefOf("test ws/Vertrieb", "Test WS").modelWorkspace === null && modelRefOf("Vertrieb", "x").modelWorkspace === null);
+    const plan = await planDeploy({ spec: f.spec, workspace: "Test WS", model: `Finanzen/${MODEL}`, pbip: f.pbip, refresh: true, noApp: true });
+    check("Modell-Workspace: fab-Pfad des Modells im eigenen Workspace, Plan nennt ihn", plan.fab.model === `Finanzen.Workspace/${MODEL}.SemanticModel` && /Modell „ChartKitchen byDatenWG Demo“ aus Workspace „Finanzen“/.test(formatPlan(plan)), plan.fab.model);
+    const calls = [];
+    const r = await runDeploy(plan, { runner: fakeRunner({ calls }), log: () => {} });
+    check("Modell-Workspace: Lauf liest die ID des Modell-Workspace und nimmt sie für den Refresh", r.ok && calls.some(c => c.tool === "fab" && c.args[0] === "get" && c.args[1] === "Finanzen.Workspace") && calls.some(c => c.tool === "fab" && c.args[1] === `Finanzen.Workspace/${MODEL}.SemanticModel`) && r.ids.modelWorkspace,
+        `${r.error ?? ""} ${JSON.stringify(calls.filter(c => c.tool === "fab").map(c => c.args.slice(0, 2)))}`);
 }
 
 // ------------------------------------------------------------------ 3. Abbrüche

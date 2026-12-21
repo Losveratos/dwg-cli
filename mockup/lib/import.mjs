@@ -89,6 +89,13 @@ function findPython() {
     return null;
 }
 
+/** Herkunft einer gerahmten Seite (pages[].framedFrom der Mockup-Spec): { name, page? } oder null */
+export function framedFromOf(page) {
+    const f = page?.framedFrom;
+    if (!f || typeof f !== "object" || typeof f.name !== "string" || !f.name) { return null; }
+    return { name: f.name, ...(typeof f.page === "string" && f.page ? { page: f.page } : {}) };
+}
+
 /** Kennung der Fassung n (ab 1) einer Kachel mit Visual-Wechsel im Eingang des Konverters */
 const altId = (id, n) => `${id}__alt${n}`;
 
@@ -99,9 +106,13 @@ const altId = (id, n) => `${id}__alt${n}`;
  */
 export function skillInput(mockup) {
     const m = JSON.parse(JSON.stringify(mockup));
+    // Herkunft (meta.addOnly, framedFrom) liest dwg selbst; der Konverter braucht sie nicht, ältere Schema-Kopien lehnen sie ab
+    if (m.meta) { delete m.meta.addOnly; }
     const fields = new Map((m.fields ?? []).map(f => [f.ref, f]));
     const field = ref => fields.get(ref) ?? (() => { const i = ref.indexOf("."); return { table: ref.slice(0, i), name: ref.slice(i + 1), kind: "column", ref }; })();
     for (const p of m.pages ?? []) {
+        delete p.framedFrom;
+        for (const v of p.visuals ?? []) { delete v.framedFrom; }
         const extra = [];
         for (const v of p.visuals ?? []) {
             (v.alternatives ?? []).forEach((a, i) => {
@@ -495,6 +506,9 @@ export function buildSpec(mockup, slots, { model, width, height, pageSize } = {}
     if (shell.crossFilter === false) { spec.crossFilter = false; }
     const design = designFrom(mockup);
     if (design) { spec.design = design; }
+    // Stand aus einem bestehenden Projekt (MockupKitchen „Bestehendes Projekt“): pbip pages, deploy und app page legen
+    // nur neue Seiten an, auch ohne --add-only
+    if (mockup.meta?.addOnly === true) { spec.deploy = { addOnly: true }; }
     spec.pages = [];
     const to0 = layoutOf({ ...spec, navigation }, { width: W, height: H });
 
@@ -567,6 +581,9 @@ export function buildSpec(mockup, slots, { model, width, height, pageSize } = {}
             }
         }
         const out = { name: page.name, width: size?.width ?? W, height: size?.height ?? H, ...(page.pixelFree === true ? { pixelFree: true } : {}), tiles };
+        // Herkunft einer gerahmten Seite (Name der alten Seite, Kennung im Bericht)
+        const ff = framedFromOf(page);
+        if (ff) { out.framedFrom = ff; }
         if (page.question) { out.description = page.question; }
         // Ansichten (ab 0.8.0): Seiten mit gleicher viewGroup sind eine Seite mit Umschalter, die Filter bleiben
         if (page.viewGroup) { out.viewGroup = page.viewGroup; out.viewLabel = page.viewLabel || page.name; }
@@ -784,6 +801,7 @@ export function mergeBase(built, mockup, prep) {
             .map(l => ({ from: l.fromVisual, field: l.drillField ?? null })).sort((a, b) => a.from.localeCompare(b.from)));
         setOrDrop(o, "drillthrough", (mp.role ?? "nav") === (wp.role ?? "nav") && into(mockup) === into(was) ? bp.drillthrough : bt.drillthrough);
         setOrDrop(o, "pixelFree", same(mp.pixelFree, wp.pixelFree) ? bp.pixelFree : bt.pixelFree);
+        setOrDrop(o, "framedFrom", bt.framedFrom ?? bp.framedFrom);
         pages.push(o);
     });
     base.pages.forEach((p, i) => { if (!keptPages.has(i)) { hints.push(`Seite „${p.name}“ fehlt im Mockup und entfällt.`); } });
@@ -805,6 +823,8 @@ export function mergeBase(built, mockup, prep) {
     const frameSame = same(frameOf(mockup), frameOf(was));
     takeIf(frameSame, "navigation"); takeIf(frameSame, "resolution");
     if (mockup.app?.shell?.crossFilter === false) { spec.crossFilter = false; }
+    // nur neue Seiten: einmal gesetzt (Ausgangs-Spec oder MockupKitchen), bleibt es
+    if (built.deploy?.addOnly) { spec.deploy = { ...(spec.deploy ?? {}), addOnly: true }; }
     const footer = mockup.zones?.footer?.text ?? "";
     if (footer !== (was.zones.footer?.text ?? "")) { setOrDrop(spec, "footer", footer || undefined); }
     // Gestaltung mit Oberflächen-Stil (MockupKitchen ab 0.15): design wie Kacheln, unverändert → aus der Ausgangs-Spec

@@ -266,27 +266,71 @@ test("Abbruch von pbip pages lässt den Bericht unverändert, validate danach gr
     assert.equal(r.status, 0, r.stdout + r.stderr);
 });
 
-test("--add-only: nur neue Seiten, eine vorhandene gleichnamige bricht vor dem Schreiben ab (MockupKitchen, Bestehendes Projekt)", () => {
+test("--add-only: nur neue Seiten; eigene Seiten aus derselben Spec ersetzt der zweite Lauf, fremde nie (MockupKitchen, Bestehendes Projekt)", () => {
     const d = reportCopy();
     const pagesDir = path.join(d, "definition", "pages");
     const snap = () => fs.readdirSync(pagesDir, { recursive: true }).sort().map(f => { const p = path.join(pagesDir, f); return fs.statSync(p).isFile() ? f + ":" + fs.readFileSync(p, "utf8") : f; }).join("\n");
     const before = snap();
     const hand = readJson(path.join(pagesDir, "pages.json")).pageOrder;
+    const handFiles = () => hand.map(id => fs.readdirSync(path.join(pagesDir, id), { recursive: true }).sort().map(f => { const p = path.join(pagesDir, id, f); return fs.statSync(p).isFile() ? f + ":" + fs.readFileSync(p, "utf8") : f; }).join("\n")).join("\n");
+    const handBefore = handFiles();
     const first = addPages(d, SPEC, { addOnly: true });
     assert.equal(first.created.length, SPEC.pages.length);
+    assert.equal(first.addOnly, "--add-only");
     for (const id of hand) { assert.ok(readJson(path.join(pagesDir, "pages.json")).pageOrder.includes(id), `Seite ${id} bleibt`); }
-    // zweiter Lauf mit derselben Spec: alle Namen gibt es schon, nichts wird geschrieben
+    assert.notEqual(snap(), before);
+    // zweiter Deploy derselben Spec (H3): die Seiten stammen von dwg aus dieser Spec, sie werden ersetzt, IDs bleiben
+    const second = addPages(d, SPEC, { addOnly: true });
+    assert.deepEqual(second.created.map(c => c.id), first.created.map(c => c.id));
+    assert.deepEqual(second.replaced.sort(), first.created.map(c => c.id).sort());
+    const order = readJson(path.join(pagesDir, "pages.json")).pageOrder;
+    assert.equal(order.length, hand.length + SPEC.pages.length, "keine doppelten Seiten");
+    assert.equal(handFiles(), handBefore, "Seiten des Berichts unverändert");
     const after = snap();
-    assert.throws(() => addPages(d, SPEC, { addOnly: true }), /--add-only: .*gibt es im Bericht schon, nichts geschrieben/);
-    assert.equal(snap(), after, "Abbruch lässt den Bericht unverändert");
-    assert.notEqual(before, after);
-    // gleichnamige Seite von Hand (ohne dwg-Kennung) wird mit --add-only nie ersetzt
+    // gleichnamige Seite von Hand (ohne dwg-Kennung) wird nie ersetzt, Meldung ohne Rat zum Ersetzen
     const handName = readJson(path.join(pagesDir, hand[0], "page.json")).displayName;
-    const clash = structuredClone(SPEC); clash.name = "Gerahmt"; clash.pages = [structuredClone(SPEC.pages[0])]; clash.pages[0].name = handName; delete clash.pages[0].template;
-    assert.throws(() => addPages(d, clash, { addOnly: true }), new RegExp(handName));
+    const clash = structuredClone(SPEC); clash.pages = [structuredClone(SPEC.pages[0])]; clash.pages[0].name = handName; delete clash.pages[0].template;
+    assert.throws(() => addPages(d, clash, { addOnly: true }), e => e.message.includes(`Seite „${handName}“ gibt es im Bericht schon und stammt nicht von dwg. Andere Seitennamen wählen.`)
+        && !/ohne --add-only|ersetzen/.test(e.message));
     assert.equal(snap(), after);
-    assert.deepEqual(pageConflicts(d, clash), [handName]);
+    assert.deepEqual(pageConflicts(d, clash), [{ name: handName, spec: null }]);
+    // Seite von dwg aus einer anderen Spec: auch fremd
+    const other = structuredClone(SPEC); other.name = "Andere Spec";
+    assert.throws(() => addPages(d, other, { addOnly: true }), /aus einer anderen Spec angelegt \(„.+“\)\. Andere Seitennamen wählen/);
+    assert.equal(pageConflicts(d, other).length, SPEC.pages.length);
+    assert.equal(snap(), after, "Abbruch lässt den Bericht unverändert");
     assert.throws(() => addPages(d, SPEC, { addOnly: true, prune: true }), /schließen sich aus/);
+    const r = spawnSync(process.execPath, [path.join(HERE, "validate.mjs"), d], { encoding: "utf8" });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+});
+
+test("--add-only lässt report.json und Theme byte-gleich, Farben stehen in den neuen Visuals (H2)", () => {
+    const d = reportCopy();
+    const rj = path.join(d, "definition", "report.json");
+    const reg = path.join(d, "StaticResources", "RegisteredResources");
+    const list = () => (fs.existsSync(reg) ? fs.readdirSync(reg).sort() : []);
+    const repBefore = fs.readFileSync(rj, "utf8"), regBefore = list();
+    const spec = structuredClone(SPEC);
+    spec.design = { accent: "#C25A2D", variancePalette: "ibcs", nativePalette: "kitchen" };
+    const r = addPages(d, spec, { addOnly: true });
+    assert.equal(fs.readFileSync(rj, "utf8"), repBefore, "report.json unverändert");
+    assert.deepEqual(list(), regBefore, "kein dwg-theme.json");
+    assert.equal(r.theme, null);
+    assert.ok(r.warnings.some(w => /Theme des Berichts bleibt \(--add-only\).*Datenfarben \(nativePalette\)/.test(w)), r.warnings.join("\n"));
+    // Abweichungsfarben der Spec in den Objekten der ChartKitchen-Kacheln
+    const colors = resolveColors(spec.design);
+    const ck = r.created.flatMap(c => pageVisuals(d, c.id)).filter(v => /^chartKitchen/.test(v.visual.visualType));
+    assert.ok(ck.length);
+    for (const v of ck) { assert.equal(v.visual.objects.colors[0].properties.goodColor.solid.color.expr.Literal.Value, `'${colors.variance.good}'`); }
+    // deploy.addOnly in der Spec gilt auch ohne Flag; zweiter Lauf ersetzt die eigenen Seiten, report.json bleibt
+    const again = addPages(d, { ...spec, deploy: { addOnly: true } });
+    assert.equal(again.addOnly, "Spec (deploy.addOnly)");
+    assert.equal(again.replaced.length, spec.pages.length);
+    assert.equal(fs.readFileSync(rj, "utf8"), repBefore);
+    assert.throws(() => addPages(d, { ...spec, deploy: { addOnly: true } }, { prune: true }), /--prune geht nicht: die Spec verlangt nur neue Seiten/);
+    // ohne --add-only wie bisher: Theme-Fragment des Berichts
+    const plain = addPages(reportCopy(), spec);
+    assert.equal(plain.theme, "dwg-theme.json");
 });
 
 test("Seiten, die nicht in der Spec stehen: gemeldet, --prune entfernt nur Seiten von dwg (DW-3)", () => {

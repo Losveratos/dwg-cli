@@ -18,6 +18,8 @@ import { PG } from "../lib/shared.mjs";
 import { hasScalingComma, scalingCommas, scalingCommaWarning } from "../../templates/lib/formats.mjs";
 import { modelFormatWarnings } from "../../app/lib/check.mjs";
 import { addPages } from "../../pbip/lib/report.mjs";
+import { ensureSessionDir, sessionDirProblem, isLocalApi } from "../lib/open.mjs";
+import { listSessions } from "../lib/session.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DWG = path.resolve(HERE, "../..");
@@ -160,6 +162,34 @@ test("import: Sprache aus meta.lang (en, en-US), Deutsch als Vorgabe; der Konver
     assert.deepEqual(skillArgs("m.json", "plan", langOf(readJson(MOCKUP))).slice(-2), ["--lang", "de"]);
 });
 
+test("Sitzungsordner: 0700, nur eigener Ordner (POSIX), Sitzungen nur mit Adresse auf diesem Rechner (A16)", () => {
+    assert.ok(isLocalApi("http://127.0.0.1:4711/__dwg/") && isLocalApi("http://localhost:1/x") && isLocalApi("http://[::1]:2/"));
+    for (const bad of ["https://127.0.0.1:1/", "http://evil.example/__dwg/", "http://u:p@127.0.0.1:1/", "http://127.0.0.1.evil.example/", "file:///etc/passwd", null]) { assert.ok(!isLocalApi(bad), String(bad)); }
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), "dwg-sess-"));
+    const dir = ensureSessionDir(path.join(base, "s"));
+    const posix = process.platform !== "win32" && typeof process.getuid === "function";
+    if (posix) {
+        assert.equal(fs.statSync(dir).mode & 0o777, 0o700);
+        fs.chmodSync(dir, 0o777);
+        assert.equal(sessionDirProblem(dir), null);
+        assert.equal(fs.statSync(dir).mode & 0o777, 0o700, "zu offene Rechte auf 0700");
+        assert.match(sessionDirProblem(dir, { uid: process.getuid() + 1 }), /gehört einem anderen Benutzer/);
+        fs.symlinkSync(dir, path.join(base, "link"));
+        assert.match(sessionDirProblem(path.join(base, "link")), /kein Ordner/);
+    }
+    // Sitzung mit fremder Adresse zählt nicht, lokale schon
+    const write = (port, api) => fs.writeFileSync(path.join(dir, `${port}.json`), JSON.stringify({ api, token: "t".repeat(20), port, pid: process.pid, started: new Date().toISOString() }));
+    write(1111, "http://evil.example:80/__dwg/");
+    write(2222, "http://127.0.0.1:2222/__dwg/");
+    assert.deepEqual(listSessions(dir).map(x => x.port), [2222]);
+    if (posix && process.getuid() === 0) {
+        fs.chownSync(dir, 65534, 65534);
+        assert.throws(() => listSessions(dir), /Sitzungsordner unsicher: .*gehört einem anderen Benutzer/);
+        assert.throws(() => ensureSessionDir(dir), /Sitzungsordner unsicher/);
+    }
+    fs.rmSync(base, { recursive: true, force: true });
+});
+
 const python = ["python", "python3", "py"].some(c => spawnSync(c, ["--version"], { encoding: "utf8" }).status === 0);
 if (!python) {
     console.log("  --  import mit dem Skill-Konverter übersprungen: Python 3 fehlt");
@@ -179,6 +209,26 @@ if (!python) {
             { column: "'Kalender'[Jahr]", label: "Jahr", multi: false, default: [2026] },
             { column: "'Produkt'[Sorte]", label: "Sorte", multi: true, sortBy: "'Produkt'[Sorte Sort]" },
         ]);
+    });
+
+    test("import: Herkunft aus einem bestehenden Projekt (meta.addOnly → deploy.addOnly, pages[].framedFrom), bleibt mit --base", () => {
+        const m = readJson(MOCKUP);
+        m.meta.addOnly = true;
+        m.pages[0].framedFrom = { name: "Umsatz alt", page: "a1b2c3" };
+        m.pages[1].framedFrom = { name: "GuV alt" };
+        // der Konverter bekommt beides nicht (ältere Schema-Kopien lehnen die Felder ab)
+        const inp = skillInput(m);
+        assert.equal(inp.meta.addOnly, undefined);
+        assert.ok(inp.pages.every(p => p.framedFrom === undefined));
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dwg-import-ff-"));
+        fs.writeFileSync(path.join(dir, "m.json"), JSON.stringify(m));
+        const r = importMockup({ input: path.join(dir, "m.json"), output: path.join(dir, "app-spec.json"), modelDir: MODEL });
+        assert.deepEqual(r.spec.deploy, { addOnly: true });
+        assert.deepEqual(r.spec.pages.map(p => p.framedFrom), [{ name: "Umsatz alt", page: "a1b2c3" }, { name: "GuV alt" }]);
+        assert.deepEqual(spec.deploy, undefined, "ohne meta.addOnly kein deploy-Block");
+        // --base mit addOnly, Mockup ohne: nur neue Seiten bleibt gesetzt
+        const merged = importMockup({ input: MOCKUP, output: path.join(dir, "b.json"), modelDir: MODEL, base: r.spec });
+        assert.equal(merged.spec.deploy?.addOnly, true);
     });
 
     test("import: ChartKitchen-Rollen und Formatbereich vom Skill-Konverter", () => {

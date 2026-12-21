@@ -1,6 +1,7 @@
 // Test für dwg fabric pull: Bericht und Modell aus dem Workspace holen, mit einer nachgebauten Fabric CLI (DWG_FAB), ohne Netz.
 // Geprüft: fab export für Bericht und Modell (Modell aus byConnection, nur ID über die API, --model, --no-model),
-// definition.pbir auf byPath, Verbindung in definition.pbir.fabric, .pbip, vorhandener Ordner nur mit --force,
+// definition.pbir auf byPath, Verbindung in definition.pbir.fabric, .pbip, vorhandener Ordner nur mit --force (alter
+// Stand beiseite, nur nach einem Pull von dwg), Temp-Ordner und Wiederholung nach Abbruch, Merkdatei, Modell-Workspace,
 // nicht angemeldet, kein PBIR, Kommandozeile mit --json.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -8,7 +9,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { pull, connectionOf } from "../pull.mjs";
+import { pull, connectionOf, readPullMarker, reportHash, deployModelArg } from "../pull.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dwg-pulltest-"));
@@ -64,16 +65,59 @@ await test("Bericht und Modell (aus der Verbindung, eigener Workspace des Modell
     assert.equal(r.pages, 1);
     assert.equal(path.basename(r.model), "Vertrieb.SemanticModel");
     const c = calls();
-    assert.deepEqual(c[0], ["export", "Vertrieb.Workspace/Umsatz.Report", "-o", out, "-f"]);
-    assert.deepEqual(c[1], ["export", "Finanzen Prod.Workspace/Vertrieb.SemanticModel", "-o", out, "-f"]);
+    // fab schreibt in einen Temp-Ordner neben dem Ziel, der danach weg ist
+    const tmp = c[0][3];
+    assert.equal(path.dirname(tmp), out); assert.match(path.basename(tmp), /^\.dwg-pull-/);
+    assert.deepEqual(c[0], ["export", "Vertrieb.Workspace/Umsatz.Report", "-o", tmp, "-f"]);
+    assert.deepEqual(c[1], ["export", "Finanzen Prod.Workspace/Vertrieb.SemanticModel", "-o", tmp, "-f"]);
+    assert.ok(!fs.existsSync(tmp), "Temp-Ordner weg");
     assert.ok(!c.some(x => x[0] === "import" || x[0] === "rm" || x[0] === "set"), "nur lesend");
+    // Modell in einem anderen Workspace: im Ergebnis, damit die App --model "<ws>/<Modell>" bilden kann
+    assert.equal(r.modelWorkspace, "Finanzen Prod");
+    assert.equal(deployModelArg(r), "Finanzen Prod/Vertrieb");
+    // Merkdatei: Zeitpunkt, Workspace, Prüfsumme der Definition wie geholt (vor dem Umstellen auf byPath)
+    const mark = readPullMarker(out).reports["Umsatz.Report"];
+    assert.equal(mark.workspace, "Vertrieb"); assert.equal(mark.report, "Umsatz"); assert.equal(mark.modelWorkspace, "Finanzen Prod");
+    assert.ok(Date.parse(mark.pulledAt) && /^[0-9a-f]{64}$/.test(mark.reportHash));
+    assert.notEqual(mark.reportHash, reportHash(path.join(out, "Umsatz.Report")), "lokal steht byPath, geholt war byConnection");
     const pbir = JSON.parse(fs.readFileSync(path.join(out, "Umsatz.Report/definition.pbir"), "utf8"));
     assert.deepEqual(pbir.datasetReference, { byPath: { path: "../Vertrieb.SemanticModel" } });
     assert.match(fs.readFileSync(path.join(out, "Umsatz.Report/definition.pbir.fabric"), "utf8"), /semanticmodelid/);
     assert.equal(JSON.parse(fs.readFileSync(path.join(out, "Umsatz.pbip"), "utf8")).artifacts[0].report.path, "Umsatz.Report");
     await assert.rejects(run({ workspace: "Vertrieb", report: "Umsatz", out }), /gibt es schon.*--force/);
+    // --force: früherer vollständiger Pull wird beiseitegelegt, nicht gelöscht
+    fs.writeFileSync(path.join(out, "Umsatz.Report", "lokal.txt"), "eigene Änderung");
     const again = await run({ workspace: "Vertrieb", report: "Umsatz", out, force: true });
     assert.ok(again.model);
+    const old = fs.readdirSync(out).filter(n => /^Umsatz\.Report\.vorher-\d{8}-\d{6}$/.test(n));
+    assert.equal(old.length, 1);
+    assert.equal(fs.readFileSync(path.join(out, old[0], "lokal.txt"), "utf8"), "eigene Änderung");
+    assert.ok(!fs.existsSync(path.join(out, "Umsatz.Report", "lokal.txt")));
+    assert.ok(again.notes.some(t => t.includes(old[0])));
+    // --force ersetzt kein Projekt, das nicht aus dwg fabric pull stammt
+    const own = path.join(dir, "eigen");
+    fs.mkdirSync(path.join(own, "Umsatz.Report"), { recursive: true });
+    await assert.rejects(run({ workspace: "Vertrieb", report: "Umsatz", out: own, force: true }), /stammt nicht aus einem vollständigen dwg fabric pull/);
+    assert.deepEqual(fs.readdirSync(own), ["Umsatz.Report"]);
+});
+
+await test("wiederholbar: Abbruch beim Export (Timeout) lässt das Ziel leer, der zweite Lauf geht (E4)", async () => {
+    const out = path.join(dir, "retry");
+    let first = true;
+    const runner = async ({ args, cwd, env: e }) => {
+        if (first && args[0] === "export" && /\.Report$/.test(args[1])) {
+            first = false;
+            fs.mkdirSync(path.join(args[3], "Umsatz.Report"), { recursive: true });   // halb geschrieben
+            return { code: 1, stdout: "", stderr: "Request timed out" };
+        }
+        const r = spawnSync(fake, args, { cwd, env: e, encoding: "utf8" });
+        return { code: r.status, stdout: r.stdout, stderr: r.stderr };
+    };
+    await assert.rejects(pull({ workspace: "Vertrieb", report: "Umsatz", out }, { runner, env: env() }), /gescheitert.*derselbe Befehl läuft noch einmal/);
+    assert.deepEqual(fs.readdirSync(out), [], "kein halber Ordner, kein Temp-Ordner");
+    const r = await pull({ workspace: "Vertrieb", report: "Umsatz", out }, { runner, env: env() });
+    assert.equal(r.pages, 1);
+    assert.ok(fs.existsSync(path.join(out, "Umsatz.Report", "definition.pbir")));
 });
 
 await test("nur Modell-ID: Name über die API; --model; --no-model; byPath", async () => {
@@ -111,9 +155,11 @@ await test("Kommandozeile: --json, Hilfe", async () => {
     assert.equal(r.status, 0, r.stderr);
     const j = JSON.parse(r.stdout);
     assert.equal(j.pages, 1); assert.ok(j.model && j.pbip);
+    assert.equal(j.modelWorkspace, "Finanzen Prod"); assert.equal(j.modelName, "Vertrieb"); assert.ok(j.pulledAt && j.marker);
     const t = spawnSync(process.execPath, [path.join(ROOT, "dwg.mjs"), "fabric", "pull", "--workspace", "Vertrieb", "--report", "Umsatz", "--out", path.join(dir, "cli2")], { env: env(), encoding: "utf8" });
     assert.equal(t.status, 0, t.stderr);
     assert.match(t.stdout, /Bestehendes Projekt/); assert.match(t.stdout, /--add-only/);
+    assert.match(t.stdout, /--model "Finanzen Prod\/Vertrieb"/);
     assert.match(spawnSync(process.execPath, [path.join(ROOT, "dwg.mjs")], { encoding: "utf8" }).stdout, /fabric pull --workspace/);
 });
 
