@@ -235,7 +235,7 @@ clear (several measure families, a structure axis), it stops and lists candidate
 | `templates [<ID>] [--visual chartkitchen\|pnl] [--lang en] [--json]` | template catalog |
 | `tile add --spec … (--page … \| --new-page … [--description …]) --template <ID> [--model …] [--measure …] [--<role> …] [--title …] [--rect x,y,w,h] [--dry-run]` | add a tile from a template; `--title` is the title line inside the visual |
 | `app page --app … --spec … --connector … [--model …]` | write the pages into a Rayfin app; fonts ship locally, `fabscan.json` maps the connector to the model (`--model`) and lists the fixed filters the app shows (`visibleFilters`) for the governance scanner fabscan |
-| `pbip new`, `pbip register`, `pbip pages` | create a PBIP report, register the `.pbiviz`, write the pages |
+| `pbip new`, `pbip register`, `pbip pages [--prune \| --add-only]` | create a PBIP report, register the `.pbiviz`, write the pages. `--add-only` (also when the spec has `"deploy": { "addOnly": true }`): only new pages next to an existing report; dwg replaces a page only if it built it from this spec, stops on a page of someone else with the same name, and leaves `report.json` and the theme untouched |
 | `validate [<X.Report>]` | validate a report against the PBIR schemas |
 | `lint --spec … [--strict] [--json]` | pixel grid and accessibility |
 | `check --spec … [--model …] [--report …] [--app …] [--notation] [--data …] [--json] [--strict] [--fix] [--only CODE,…]` | check a spec without an app or a report: structure (`SPEC`), roles and bindings per tile, with `--model` also the fields (`FIELD`); warnings for fixed year, month or date filters (`TIME_FILTER`, a slicer with a default is usually better) and, with `--app`, fonts loaded from third-party servers (`FONT`). `--notation` adds the notation rules (specs with `specVersion` 2 or a `notation` block; `--report`/`--app` for rules on the report and the app code, also without `--spec`), `--fix` applies their patches and writes the spec once. Findings with `code`, `page`, `tile`, `patch`; exit 0 without errors (`--strict`: without warnings), 1 on findings, 2 on call or read errors |
@@ -243,8 +243,10 @@ clear (several measure families, a structure axis), it stops and lists candidate
 | `mockup build`, `mockup import --in … --out … [--base <spec>]` | MockupKitchen building blocks and import; `--base` takes back what MockupKitchen cannot hold (format pane, sort, display names, filters, footer, ids, page sizes, image files) from the spec a `mockup export` started from. Native table, text and image become tiles `table`, `text`, `image`; every other kind (Gantt, Deneb, native card …) a `placeholder` that survives the round trip; accent, palettes and tile ink go to `design` |
 | `mockup open --spec <spec> [--out <spec>] [--model …] [--kitchen <clone> \| --live] [--port <n>] [--no-browser] [--stay] [--keep]` | the round trip without files by hand: a small server on 127.0.0.1 with a random token serves MockupKitchen (Kitchen clone, else the live page through the same server) and the draft; „Back to dwg“ posts the export, dwg runs `mockup import --base` and writes the spec (in place without `--out`), then exits (`--stay` keeps it running). Moved tiles keep their id and format. Ctrl+C cancels. `--no-browser` only prints the address (for a browser inside the agent) |
 | `mockup pull [--out <spec>] [--port <n> \| --spec <spec>] [--json]`, `mockup push --in <spec> [--port <n> \| --spec <spec>] [--if-rev <n>]` | live with an open `mockup open`: `pull` gives the current state of the page as app spec at any time (stdout without `--out`), `push` puts an app spec into the open page, which applies it at once (undo works). `--if-rev` only if nobody changed the state since that rev (else 409) |
-| `deploy --spec … --workspace <ws> [--model <model in the workspace>] [--app <Rayfin app>] [--pbip <project \| X.Report>] [--no-app] [--no-pbip] [--no-validate] [--pbir] [--refresh] [--plan \| --yes]` | the last step in one command: first build and check everything, then app and report into a workspace, onto a model that is already there; release id and protocol per run. Without `--yes` only the plan, nothing changes (see [Deploy](#deploy)) |
+| `deploy --spec … --workspace <ws> [--model <model> \| <ws>/<model>] [--app <Rayfin app>] [--pbip <project \| X.Report>] [--no-app] [--no-pbip] [--no-validate] [--pbir] [--refresh] [--add-only] [--plan \| --yes]` | the last step in one command: first build and check everything, then app and report into a workspace, onto a model that is already there (`<ws>/<model>` for a model in another workspace); release id and protocol per run. Without `--yes` only the plan, nothing changes (see [Deploy](#deploy)). `--add-only` passes on to `pbip pages` and checks page names in the plan |
 | `mockup export --in <spec> --out <name.mockup.json \| mockup-spec.json \| name.zip> [--model …]` | a spec as MockupKitchen draft: `.mockup.json` opens in MockupKitchen 0.14 and later (File › Open; written for 0.15.1), `mockup-spec.json` is the export spec (specVersion 4), `.zip` both. Pages, grid, tiles with roles, frame (header, navigation, filter, footer, tab bar, burger), format and design (with `design` the surface style of MockupKitchen 0.15 and all zone colors); anything else as a hint |
+| `mockup export --app <Rayfin app> [--app-name <name>] [--spec-out <spec>] --out <… \| ->` | the same from a Rayfin app that `app page` built (`src/dwg`): pages, tiles, roles, filters and slicers exactly, design not. `--spec-out` writes the app spec it read (later `--base`), `--out -` prints the draft to stdout (MockupKitchen „Existing project“ in the Claude app) |
+| `fabric pull --workspace <ws> --report <name> --out <folder> [--model <name>] [--model-workspace <ws>] [--no-model] [--force] [--json]` | fetch a report (PBIR) and its semantic model (TMDL) from a Fabric workspace as a PBIP folder with your `fab` login, read only. Repeatable after a timeout (export into a temp folder first); `--force` fetches again and moves the old folder aside. `.dwg-fabric-pull.json` remembers time and a checksum, so `deploy --plan` warns that the report in the workspace gets replaced and compares it with the service. `--json` includes `modelWorkspace` |
 
 Run `node dwg.mjs` for the full help.
 
@@ -276,7 +278,9 @@ node dwg.mjs mockup push --in stand.json --if-rev 3  # the open page shows it wi
 ```
 
 The page sends every change as draft (after 0.8 s) and asks for a new agent state every 1.5 s while it is visible.
-`pull`/`push` find the session via `%TEMP%/dwg-mockup-sessions/<port>.json` (address, token; removed at the end);
+`pull`/`push` find the session via `%TEMP%/dwg-mockup-sessions/<port>.json` (address, token; removed at the end;
+the folder is private to the user, dwg refuses a folder owned by someone else and addresses other than 127.0.0.1,
+localhost or [::1]);
 with several sessions `--port` or `--spec` picks one. HTTP under `/__dwg/` with header `X-DWG-Token`, 127.0.0.1 only:
 
 | | |
@@ -389,6 +393,17 @@ automatically.
 
 In `dwg mcp` the same is the tool `dwg_deploy`: it always returns the plan first; `confirm: true` runs it, and only
 with exactly the arguments of a clean plan before (one run per plan). The agent asks you before it confirms.
+
+**Existing report (MockupKitchen „Existing project“, `fabric pull`):** with `--add-only`, or when the spec carries
+`"deploy": { "addOnly": true }` (written by `mockup import` from `meta.addOnly`), the report only gets new pages: own
+pages from the same spec are replaced (a second deploy works), a page of someone else with the same name is a problem
+in the plan, the theme and `report.json` stay. `fab import -f` still replaces the report item in the workspace with the
+local copy: for a folder from `fabric pull` the plan warns (`SERVICE_REPLACE`) and compares the report in the workspace
+with the state at pull time (`fab export`, read only); if it changed, the plan has a problem and nothing runs (fetch
+again with `--force`, then deploy). After the rebind the run remembers the new state for the next plan.
+Framed pages are named „… (Standard)“, the same suffix in both languages; keep page and spec names once deployed,
+dwg only replaces pages it built from the same spec. Needs MockupKitchen 0.16.0 or later.
+
 ## Working without real data (`dwg sandbox`)
 
 Let an agent build the report and the semantic model without exposing real data, at most metadata. `dwg sandbox`

@@ -8,7 +8,8 @@ description: >
   „App-Spec“, „bau mir eine Fabric-App-Seite mit ChartKitchen/P&L“, „dieselbe Seite als Power-BI-Bericht“,
   „Seite aus Template C03/T04B“, „Spec in die App schreiben“, „PBIP aus der Spec“, „ChartKitchen in der Fabric App“,
   „MockupKitchen-Export als App“, „Spec in MockupKitchen öffnen“, „Fabric App fürs Handy“, „Tab-Leiste“, „Burger-Menü“, „gespeicherte Filter“,
-  „neues Visual-Release in die Apps/Berichte bringen“, „deployen“, „in den Workspace bringen“, „dwg deploy“.
+  „neues Visual-Release in die Apps/Berichte bringen“, „deployen“, „in den Workspace bringen“, „dwg deploy“,
+  „bestehenden Bericht in unsere Standards rahmen“, „Bericht aus Fabric holen“, „fabric pull“.
 ---
 
 # dwg · eine Definition für Fabric App und Power BI
@@ -41,8 +42,9 @@ du Specs entwerfen und erklären, aber nichts erzeugen oder testen.
 | Templates | `templates/`, `visuals/dist/templates.json` | `dwg templates` (47 Templates: 24 ChartKitchen, 23 P&L einschließlich der Ansichtsvorlage 11A ROI-Baum, Rollen Pflicht/empfohlen/optional), `dwg tile add` (Kachel aus Template, Feldvorschläge aus dem TMDL) |
 | App-Generator | `app/` | `dwg app page` schreibt Adapter, `DwgPage`/`DwgShell` und die Seiten in eine Rayfin-App |
 | PBIP-Generator | `pbip/` | `dwg pbip new` · `register` · `pages`, `dwg validate` gegen die offiziellen PBIR-Schemas |
-| MockupKitchen-Bausteine | `mockup/`, `layout/` | `dwg lint --spec` (Pixelraster, Barrierefreiheit), `dwg mockup import` (mockup-spec.json oder Export-ZIP aus MockupKitchen, specVersion 3 und 4 → App-Spec, auch Handy-Format), `dwg mockup export` (App-Spec → MockupKitchen-Stand, zurück mit `import --base`), `dwg mockup open` (Rundlauf im Browser ohne Dateien von Hand), `dwg mcp` (MCP-Server: MockupKitchen im Chat mit dem Agenten, Ablauf I), `dwg mockup build` (aus dem Kitchen-Repo holen; nicht von Hand ändern, `--check` läuft in der CI) |
+| MockupKitchen-Bausteine | `mockup/`, `layout/` | `dwg lint --spec` (Pixelraster, Barrierefreiheit), `dwg mockup import` (mockup-spec.json oder Export-ZIP aus MockupKitchen, specVersion 3 und 4 → App-Spec, auch Handy-Format), `dwg mockup export` (App-Spec → MockupKitchen-Stand, zurück mit `import --base`; `--app` liest eine von dwg gebaute Rayfin-App), `dwg mockup open` (Rundlauf im Browser ohne Dateien von Hand), `dwg mcp` (MCP-Server: MockupKitchen im Chat mit dem Agenten, Ablauf I), `dwg mockup build` (aus dem Kitchen-Repo holen; nicht von Hand ändern, `--check` läuft in der CI) |
 | Modell | `model/` | `dwg model check` (Reifeprüfung des Semantikmodells für P&L und ChartKitchen, Ampel und Fix je Punkt), `dwg model scaffold` (Fehlendes anlegen über `te`, Ablauf J) |
+| Fabric | `fabric/` | `dwg fabric pull` (Bericht und Modell aus dem Workspace als PBIP holen, nur lesend, Ablauf M), `dwg fabric serve` (MCP-Server: Semantikmodelle mit der `fab`-Anmeldung lesen) |
 | Sandbox | `sandbox/` | `dwg sandbox` (Ablauf K): synthetische Beispieldaten aus TMDL oder Gold-Lakehouse, Sandbox in Fabric, am Ende nur die Verbindung tauschen |
 | Beispiele | `specs/`, `examples/` | `spike.json`, `guv.json`, `showcase.json` (jedes Template eine Seite) mit Modellen und Berichten |
 
@@ -54,6 +56,7 @@ du Specs entwerfen und erklären, aber nichts erzeugen oder testen.
 - `dwg visuals build` und `dwg mockup build` brauchen einen Klon von **PowerBI-Kitchen-** (Visual-Quellcode) neben
   diesem Repo oder `DWG_KITCHEN=<pfad>`. Sonst reicht das committete `visuals/dist`.
 - `dwg mockup import` braucht Python 3. Browser-Tests brauchen Playwright mit Chromium.
+- MockupKitchen: ab 0.15.1 für den Rundlauf (Ablauf H, I), ab 0.16.0 für „Bestehendes Projekt“ (Ablauf M).
 
 ## Ablauf J · Modell prüfen und vorbereiten (`dwg model`)
 
@@ -149,7 +152,7 @@ Danach `lint` und `check` wie in Schritt 5. In PowerShell die Zeile in eine Date
    einklappbar (Taste F, Chips oben), die Seite passt sich der Fensterhöhe an. Zahlen im
    Untertitel aus der Spec rechnen (`templateCount(app)` aus `./dwg/dwg-page`), nicht fest eintragen.
 3. **Prüfen** in der App: `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`.
-4. **Deploy** mit `dwg deploy` (Ablauf J): erst den Plan zeigen, ausführen nur nach Michaels Freigabe im Chat.
+4. **Deploy** mit `dwg deploy` (Ablauf L): erst den Plan zeigen, ausführen nur nach Michaels Freigabe im Chat.
 
 Was die Shell außerdem kann (Felder in [`references/app-spec.md`](references/app-spec.md), Abschnitt App-Rahmen):
 **gespeicherte Filter** (`savedFilters`, Chip-Zeile unter dem Seitenkopf: Klick setzt die Slicer, erneuter Klick hebt
@@ -235,7 +238,7 @@ Für „mach einen Vorschlag, ich ändere ihn in MockupKitchen, dann deployen“
    Verschobene oder getauschte Kacheln behalten ID, Formatbereich und Filter (dwg merkt sich die Kachel als `dwgId`).
    Hat jemand die Ziel-Datei inzwischen geändert, schreibt dwg daneben (`<name>.aus-mockup.json`). `--stay` lässt den
    Server weiterlaufen, jede Rückgabe schreibt neu. Strg+C bricht ab, die Spec bleibt dann unverändert.
-4. **Weiter wie gewohnt:** `dwg check`, dann `dwg deploy` (Ablauf J: Plan, Freigabe, `--yes`).
+4. **Weiter wie gewohnt:** `dwg check`, dann `dwg deploy` (Ablauf L: Plan, Freigabe, `--yes`).
 
 **Live mitarbeiten (Agent und Michael auf derselben Seite):** Solange `mockup open` läuft, ohne Knopf:
 `node dwg.mjs mockup pull --out stand.json` holt, was Michael gerade sieht (als App-Spec, mit `--base`-Merge),
@@ -310,15 +313,17 @@ node dwg.mjs validate "<Name>.Report"
   älteren Läufen ohne Kennung bleiben immer. Vor `--prune` dem Nutzer die Liste zeigen:
   `node dwg.mjs pbip pages --report "<Name>.Report" --spec <spec> --prune`
 - Gerahmte Seiten aus MockupKitchen (Einstieg „Bestehendes Projekt“, Seitennamen „… (Standard)“) immer mit
-  `--add-only` schreiben (auch `dwg deploy --add-only`): nur neue Seiten, eine vorhandene gleichnamige bricht vor dem
-  Schreiben ab. Das Original des Kunden bleibt so unberührt; bei einem Abbruch nicht ohne `--add-only` wiederholen,
-  sondern den Nutzer fragen.
+  `--add-only` schreiben (auch `dwg deploy --add-only`; trägt die Spec `"deploy": { "addOnly": true }`, gilt es auch
+  ohne Flag): nur neue Seiten, `report.json`, Theme und fremde Seiten bleiben unverändert. Eigene Seiten aus derselben
+  Spec ersetzt dwg (zweiter Deploy geht, IDs bleiben); eine fremde gleichnamige Seite bricht vor dem Schreiben ab
+  („… stammt nicht von dwg. Andere Seitennamen wählen.“). Dann nicht ohne `--add-only` wiederholen, sondern den Nutzer
+  nach einem anderen Seitennamen fragen. Ganzer Ablauf: Ablauf M.
 - Drill-through-Seiten (`pages[].drillthrough`) werden ausgeblendete Drill-through-Seiten mit `pageBinding` und
   Zurück-Knopf; den Sprung bietet Power BI per Rechtsklick in jedem Visual mit dem Feld an (ChartKitchen: Kategorie und
   Small Multiples, P&L: Kontenschlüssel bzw. erste Ebene, nur mit Interaktionen). In Desktop einmal prüfen.
-- In den Service: `dwg deploy` (Ablauf J) oder Fabric-Git-Integration.
+- In den Service: `dwg deploy` (Ablauf L) oder Fabric-Git-Integration.
 
-## Ablauf J · Deploy in einen Workspace (`dwg deploy`)
+## Ablauf L · Deploy in einen Workspace (`dwg deploy`)
 
 Für „bring App und Bericht in den Workspace“. Ein Befehl statt `app page`, `rayfin up`, `pbip pages`, `fab import`,
 Rebind und Refresh. Das Semantikmodell liegt schon im Workspace; der Bericht existiert lokal (sonst erst `pbip new`).
@@ -329,7 +334,8 @@ Rebind und Refresh. Das Semantikmodell liegt schon im Workspace; der Bericht exi
    ```
    Zeigt Seiten, Konnektor mit Ziel, Ziel-Items (App-Item, `<ws>.Workspace/<Bericht>.Report`), Rebind, Refresh, das
    Ergebnis von `dwg check` und jeden Befehl. Probleme (Konnektor falschen Typs, `&` im Item-Namen, anderer Name als
-   in `rayfin/.deployments.json`, Fehler in `check`) sperren den Lauf. Den Plan Michael zeigen.
+   in `rayfin/.deployments.json`, Fehler in `check`) sperren den Lauf. Den Plan Michael zeigen, Warnungen wörtlich.
+   Liegt das Modell in einem anderen Workspace: `--model "<Workspace des Modells>/<Modell>"`.
 2. **Ausführen nur nach Michaels ausdrücklicher Freigabe im Chat:** derselbe Befehl mit `--yes`. Reihenfolge:
    erst alles lokal: `dwg check` (Abbruch bei Fehlern), IDs per `fab get … -q id`, Konnektor in `rayfin.yml` muss auf
    das Modell zeigen, `dwg app page`, `dwg pbip pages`, `dwg validate`, `te validate --errors-only`, mit `--pbir` auch
@@ -340,7 +346,8 @@ Rebind und Refresh. Das Semantikmodell liegt schon im Workspace; der Bericht exi
    genau so sagen (was live ist, was nicht) und den genannten Wiederanlauf vorschlagen, nicht selbst ausführen.
 3. **Schalter:** `--no-app`, `--no-pbip`, `--no-validate` (ohne te und pbir), `--pbir` (nur auf Wunsch: pbir ist nur
    für nicht-kommerzielle Nutzung lizenziert, in Kundenprojekten nicht setzen, siehe `LIZENZEN.md`), `--refresh`, `--item-name` (nur beim
-   ersten Deploy in einen Workspace), `--connector`, `--report` (mehrere Berichte im Ordner), `--local-model`, `--json`.
+   ersten Deploy in einen Workspace), `--connector`, `--report` (mehrere Berichte im Ordner), `--local-model`, `--json`,
+   `--add-only` (bestehender Bericht, Ablauf M; prüft die Seitennamen schon im Plan).
    Exit 0 fertig bzw. Plan ohne Probleme, 1 Probleme oder Abbruch, 2 Aufruffehler.
 4. **Im Chat (`dwg mcp`):** `dwg_deploy` liefert ohne `confirm` den Plan; `confirm: true` geht nur mit genau den
    Argumenten eines Plans ohne Probleme davor, ein Plan gilt für einen Lauf.
@@ -348,6 +355,43 @@ Rebind und Refresh. Das Semantikmodell liegt schon im Workspace; der Bericht exi
 Voraussetzungen für den Lauf: `fab auth login`, `rayfin login` (im App-Ordner `npx rayfin login`), `te` im PATH
 (`pbir` nur mit `--pbir`), `npx -y npm@11 install` in der App. Tests ohne Fabric: `node deploy/test/deploy.mjs` (Attrappen für fab, te,
 pbir, rayfin; `DWG_DEPLOY_RUNNER` nur für Tests).
+
+## Ablauf M · Bestehender Bericht oder App
+
+Für „rahme unseren bestehenden Bericht (oder die Fabric App) in unsere Standards“. Das Original bleibt; die gerahmten
+Seiten heißen „<alter Name> (Standard)“ (dieselbe Endung in Deutsch und Englisch) und kommen daneben. Voraussetzung:
+MockupKitchen ab 0.16.0 (Einstieg „Bestehendes Projekt“, Export mit `meta.addOnly`).
+
+1. **Holen**, wenn der Bericht nur im Workspace liegt (nur lesend, mit der `fab`-Anmeldung):
+   `node dwg.mjs fabric pull --workspace "<ws>" --report "<Bericht>" --out <Ordner>`. Bricht `fab` ab (Timeout, Netz),
+   bleibt das Ziel unverändert: denselben Befehl noch einmal. `--force` holt einen früheren Pull neu und legt den alten
+   Ordner beiseite (`….vorher-<Zeit>`); einen fremden Ordner ersetzt es nie. Den Deploy-Hinweis am Ende übernehmen, er
+   nennt `--model` (Modell in anderem Workspace: `"<ws>/<Modell>"`).
+   Rayfin-App, die dwg gebaut hat (`src/dwg`): MockupKitchen liest sie über `mockup export --app <App> --out -`; von
+   Hand `node dwg.mjs mockup export --app <App> --spec-out <alt.json> --out <alt.mockup.json>`. Fremde Apps ohne
+   `src/dwg` liest MockupKitchen selbst (genähert).
+2. **Rahmen:** Michael öffnet in MockupKitchen „Bestehendes Projekt“ (PBIP-Ordner oder App) und übernimmt Seiten in die
+   Standards. Jede gerahmte Seite merkt sich ihre Quelle (`framedFrom`). Seiten- und Spec-Namen nach dem ersten Deploy
+   nicht mehr ändern: dwg ersetzt später nur Seiten aus derselben Spec.
+3. **Import** wie Ablauf E: `node dwg.mjs mockup import --in mockup-spec.json --out <spec> --model <X>.SemanticModel`.
+   Aus `meta.addOnly` wird `"deploy": { "addOnly": true }` in der App-Spec (die Ausgabe sagt es). Dann `dwg check`.
+4. **Bericht** mit `--add-only` (Ablauf C, L; mit `deploy.addOnly` gilt es auch ohne Flag, trotzdem mitgeben):
+   ```bash
+   node dwg.mjs deploy --spec <spec> --workspace "<ws>" --model "<Modell>" --pbip <Ordner> --add-only --no-app
+   ```
+   Der Plan prüft die Seitennamen (fremde gleichnamige Seite: Problem) und nennt je Seite die alte („aus „Umsatz““).
+   `fab import -f` ersetzt den Bericht im Workspace durch die lokale Kopie: für einen geholten Bericht warnt der Plan
+   `SERVICE_REPLACE` und vergleicht per `fab export` mit dem Stand beim Holen. Die Warnung Michael wörtlich nennen.
+   Meldet der Plan „… wurde im Workspace seit … geändert“, startet nichts: erst `fabric pull … --force`, dann erneut
+   (die Seiten baut dwg aus der Spec neu). Ausführen nur nach Freigabe (`--yes`); danach merkt sich der Lauf den neuen
+   Stand („Stand merken“), ein zweiter Deploy derselben Spec ersetzt nur ihre eigenen Seiten.
+5. **App** mit derselben Spec (Ablauf B): mit `deploy.addOnly` schreibt `app page` nur neue Dateien; `index.html`,
+   `App.tsx` und Router bleiben, bei einer fremden App auch `fabscan.json`. Die Liste „Selbst einbinden“ (Route mit
+   `<DwgShell app={app} connection="<name>" />`, Schrift-Link) Michael zeigen. Ohne `deploy.addOnly` stellt `app page`
+   die App wie die Rayfin-Vorlage um: bei einer fremden App vorher fragen.
+
+Grenzen: Das Theme des Berichts bleibt, die Datenfarben der Spec (`nativePalette`) gelten dort nicht (Hinweis im Lauf);
+Abweichungsfarben, Akzent und Schrift stehen in den neuen Visuals. Mit `--prune` geht `--add-only` nicht zusammen.
 
 ## Ablauf F · Notation und Skala
 
