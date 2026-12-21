@@ -2,6 +2,50 @@
 
 ## Unreleased
 
+- **`--add-only` keeps the theme and allows a second deploy (21.12.2026).** `report.json`, the theme and
+  `reportExtensions.json` stay untouched; deviation colors, accent and font go into the new visuals, `nativePalette`
+  only with a hint. Pages dwg built from the same spec (annotation `dwg.spec`) are replaced; a page of someone else
+  with the same name stops the run before anything is written.
+- **Spec fields `deploy.addOnly` and `pages[].framedFrom`, both ways (21.12.2026).** `mockup import` turns MockupKitchen
+  `meta.addOnly` into `"deploy": { "addOnly": true }` and keeps `framedFrom` (also with `--base`); `pbip pages`,
+  `deploy` and `app page` honour it without a flag; the deploy plan names the old page. `mockup export` now writes
+  both back (`meta.addOnly` and `pages[].framedFrom` in the export spec, `source.pbir` and `framedFrom` in the working
+  file), so a round trip Kitchen → dwg → Kitchen keeps the origin. The converter gets both fields, since the vendored
+  schema knows them; they are only removed for an older schema copy that does not.
+- **`app page` into an existing app (21.12.2026).** With `deploy.addOnly` it only adds files: `index.html`, `App.tsx`,
+  the router and `fabscan.json` of a third-party app stay, files under `src/dwg/` from another spec stop the run, and
+  the result lists what to wire up by hand.
+- **`fabric pull` is repeatable, deploy warns before replacing (21.12.2026).** Temp folder first, a timeout leaves the
+  target unchanged, `--force` moves the old folder aside, `.dwg-fabric-pull.json` remembers time, model with workspace
+  and checksum. If the report is already in the target, the message names both ways: a new folder with the date
+  (`--out <dir>-2026-12-21`) or `--force`. `deploy --plan` warns `SERVICE_REPLACE`, compares the report in the
+  workspace (`fab export`, read only) and blocks if it changed; after the rebind the run remembers the new state.
+- **Model in another workspace (21.12.2026).** `deploy --model "<ws>/<model>"`; `fabric pull --json` returns
+  `modelWorkspace` and prints the matching `--model`.
+- **Session folder checked (21.12.2026).** `dwg-mockup-sessions` is used only if it is owned by the current user and
+  is no symlink (POSIX 0700); sessions with a non-local API are ignored.
+- **`mockup export`: no tiles dropped, clean page ids (21.12.2026).** Tiles closer than the grid gap (Fabric apps:
+  16 px at 18 px) no longer count as overlapping: their shared edges snap to a grid line (1/12 to 1/96 of the content,
+  else one of the edges), with a hint; only real overlap drops a tile (back with `--base`). Before, two of three tiles
+  of such a page were lost. Page ids with spaces or special characters, longer than 128 characters or only dots are
+  cleaned like tile ids (`_`, unique regardless of case, stable), links, views and the current page follow; MockupKitchen
+  no longer replaces them with random ids, and `--base` brings the spec's ids back.
+- **`mockup import` skips old pages under `meta.addOnly` (21.12.2026).** A page that MockupKitchen read from the report
+  (`pbir`, no `framedFrom`) stays in the report unchanged; dwg no longer builds it again, which made the add-only
+  deploy stop at its own old page. Links from such pages are dropped with the page, `--base` matches built pages by
+  name. A hint names each skipped page.
+- **`mockup build`: skill converter and schema with the add-only contract (21.12.2026).** `meta.addOnly: false` (sent by
+  MockupKitchen live mode) switches the origin rule off.
+- **MCP app bundle strips the page's Content Security Policy (21.12.2026).** MockupKitchen now ships a meta CSP; the
+  bundle inlines its scripts, so the tag is removed there.
+- **`visuals update` only uses the Kitchen clone you name (21.12.2026).** With `--kitchen` or `DWG_KITCHEN` set, a
+  wrong path stops the command instead of falling back to `../PowerBI-Kitchen-` (and running `git fetch` there). The
+  release test no longer touches a clone next to the repo.
+- **Docs (21.12.2026).** Handbook (MockupKitchen 0.16.0, existing report and app, Fabric pull, what the round trip
+  keeps), README command rows, skill flow M „Bestehender Bericht oder App“, deploy flow renamed to L, `skill/dwg.zip`
+  rebuilt. The plugin directory README has the one-line install (`/plugin install dwg --marketplace
+  Losveratos/dwg-cli`) that `claude plugin validate` asks for.
+
 - **`dwg fabric pull`: report from a Fabric workspace as PBIP (19.12.2026).** `dwg fabric pull --workspace <ws>
   --report <name> --out <dir>` exports the report and its semantic model with `fab export` (your `fab` login, read
   only) and writes a `.pbip` next to them. The model is found through the report's connection (also in another

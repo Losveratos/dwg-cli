@@ -2,7 +2,7 @@
   "note": "Erzeugt von `dwg mockup build`. Quelle ist das Kitchen-Repo (PowerBI-Kitchen-), nicht von Hand ändern.",
   "kitchen": {
     "branch": "claude/project-thread-bfta9c",
-    "commit": "05b7022d55370b5d02c70a2ddbfc5bc897fcca27",
+    "commit": "f4a6f1ca63b53a972242dca4c2f61b590e59840c",
     "dirty": false
   },
   "files": {
@@ -33,8 +33,8 @@
     },
     "mockup/vendor/skill/scripts/mockup_spec.py": {
       "from": ".claude/skills/mockup-to-powerbi/scripts/mockup_spec.py",
-      "sourceSha256": "10a2f5a04342a6be90381230aa1b0a62a24b8a0b66e427a61281c01872d05bbf",
-      "sha256": "10a2f5a04342a6be90381230aa1b0a62a24b8a0b66e427a61281c01872d05bbf"
+      "sourceSha256": "e35456dd31b5465423dbe4e283094525b742246b06bf07181258bdd4578de019",
+      "sha256": "e35456dd31b5465423dbe4e283094525b742246b06bf07181258bdd4578de019"
     },
     "mockup/vendor/skill/scripts/mockup_to_pbir.py": {
       "from": ".claude/skills/mockup-to-powerbi/scripts/mockup_to_pbir.py",
@@ -43,8 +43,8 @@
     },
     "mockup/vendor/skill/references/mockup-spec.schema.json": {
       "from": ".claude/skills/mockup-to-powerbi/references/mockup-spec.schema.json",
-      "sourceSha256": "5a42101b0e6edc6bf7b0eb5ee26a384ff6bc4ce9fbe318b41b2e7305d0d2d988",
-      "sha256": "5a42101b0e6edc6bf7b0eb5ee26a384ff6bc4ce9fbe318b41b2e7305d0d2d988"
+      "sourceSha256": "45b1344094590d84d403b6c8725e22adb0d8c5822f7a6a5bc9a75c96c4ceb646",
+      "sha256": "45b1344094590d84d403b6c8725e22adb0d8c5822f7a6a5bc9a75c96c4ceb646"
     },
     "mockup/test/contract/pbi-quer-ansichten-wechsel.mockup-spec.json": {
       "from": "tests/mockup/contract.fixtures/pbi-quer-ansichten-wechsel.mockup-spec.json",

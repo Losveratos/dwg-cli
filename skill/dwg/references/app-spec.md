@@ -377,7 +377,8 @@ Seitengrund. `dwg check` prüft Schlüssel, Werte und Farben. Eine Stil-Vorlage 
 | dwg | MockupKitchen 0.15 | zurück ohne `--base` |
 |---|---|---|
 | `pages[]` (Name, `description`, `tab: false`, `viewGroup`, `viewLabel`, `pixelFree`) | Seite (Frage, Rolle detail, Ansicht `viewOf`, `pixelFree`) | gleich |
-| `tiles[].rect` | Raster-Layout mit Brüchen des dwg-Rasters (`cell`) | pixelgleich; außerhalb des Inhalts hineingeschoben |
+| `pages[].id` (bzw. `viewGroup` der Hauptseite) | Seiten-ID; Leerzeichen und Sonderzeichen → `_`, eindeutig (Sprungziele und Ansichten ziehen mit) | bereinigt; mit `--base` die ID der Spec |
+| `tiles[].rect` | Raster-Layout mit Brüchen des dwg-Rasters (`cell`) | pixelgleich; außerhalb des Inhalts hineingeschoben; weniger Abstand als das Raster (Fabric Apps: 16 statt 18 px) auf gemeinsame Rasterkanten gerückt, nur echte Überlappung fällt mit Hinweis weg |
 | `tiles[].id` | Knoten-ID (`stableId`), doppelte mit `p<Seite>_` | mit Präfix |
 | ChartKitchen `chart.orientation` | Art: columns/colline/stackcol, bars/stackbar, dotplot, pareto, line, slope, varint, wfint, waterfall/wfkombi, stockflow, scatter/bubshare, kpi, table/ckmatrix, ckpnl | gleich |
 | P&L | pnl, pnlmega (Periode oder Template), pnlbs (T05A/B), pnltree, pnlsankey | gleich |
@@ -395,7 +396,7 @@ Seitengrund. `dwg check` prüft Schlüssel, Werte und Farben. Eine Stil-Vorlage 
 | `text` | Text (nativ), Inhalt `content`, gebundenes Feld als Rolle | gleich |
 | `image` | Bild (nativ), `alt` als Inhalt | ohne Datei (`src`, `fit` kommen mit `--base`) |
 | `placeholder` | die Art aus `kind` mit Engine und Rollen (Gantt, Deneb, Karte, Matrix …) | gleich; jede Art, die dwg nicht baut, kommt als Platzhalter |
-| `deploy.addOnly`, `pages[].framedFrom` | `meta.addOnly`, `pages[].framedFrom` (Einstieg „Bestehendes Projekt“, ab 0.16.0) | nur von MockupKitchen zu dwg; `mockup export` schreibt sie nicht, `--base` behält sie |
+| `deploy.addOnly`, `pages[].framedFrom` | `meta.addOnly`, `pages[].framedFrom` (Einstieg „Bestehendes Projekt“, ab 0.16.0); in der Arbeitsdatei `source.pbir` und `pages[].framedFrom` | gleich, in beide Richtungen (`mockup export` schreibt sie, MockupKitchen exportiert sie wieder); gerahmte Seiten allein setzen in MockupKitchen auch `meta.addOnly` |
 | `objects`, `sortBy`, `displayNames`, `filters`, `formats`, `measure`, `options`, `group`, `template`, `notation`, `visualHeaders`, `specVersion`, `crossFilter: false`, Seitengrößen je Seite | kein Platz | nur mit `--base` |
 
 ## Was daraus wird

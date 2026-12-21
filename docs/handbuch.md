@@ -93,7 +93,8 @@ Aus dem Repo-Root, einmalig `npm install` (oder `node install.mjs`).
 ```bash
 # Neues Visual-Release einspielen (ein Schritt: Kitchen-Stand nach .kitchen/, Adapter bauen, .pbiviz übernehmen,
 # Beispielberichte registrieren, Doku und CHANGELOG heben, npm test); erst --dry-run zeigt nur den Plan.
-# Kitchen-Klon neben diesem Repo, DWG_KITCHEN=<pfad> oder --kitchen <pfad>; Stand ist origin/main, --ref <tag> wählt
+# Kitchen-Klon: --kitchen <pfad> oder DWG_KITCHEN=<pfad> (dann nur dieser), sonst der Klon neben diesem Repo;
+# Stand ist origin/main, --ref <tag> wählt
 node dwg.mjs visuals update --dry-run
 node dwg.mjs visuals update [--commit]
 
@@ -693,6 +694,14 @@ diese, dazu einzelne P&L-Rollen und Szenario-Eigenschaften, und überlappende Ka
 mit `mockup open` (macht `--base` von selbst) oder mit `--base` arbeiten. Kacheln, die MockupKitchen nicht kennt
 (Gantt, Deneb, native Karte …), überleben als `placeholder`.
 
+- **Herkunft bleibt:** `deploy.addOnly` und `pages[].framedFrom` gehen als `meta.addOnly` und `framedFrom` nach
+  MockupKitchen (in der Arbeitsdatei als `source.pbir`) und kommen mit dem nächsten Export wieder zurück.
+- **Seiten-IDs** mit Leerzeichen oder Sonderzeichen bereinigt `mockup export` (`Umsatz Übersicht` → `Umsatz_Übersicht`),
+  Sprungziele und Ansichten ziehen mit; mit `--base` kommt die ID der Spec zurück.
+- **Enge Abstände:** Liegen Kacheln enger als das Raster (Fabric Apps mit 16 px bei 18 px Rasterabstand), rückt der
+  Export ihre gemeinsamen Kanten auf eine Rasterlinie, statt Kacheln wegzulassen. Nur Kacheln, die sich wirklich
+  überdecken, fallen mit Hinweis weg (mit `--base` kommen sie zurück).
+
 ### Spec verloren, App noch da
 
 Fehlt die Spec, aber die Rayfin-App mit `src/dwg/` ist da, holt `mockup export --app <Rayfin-App>` den Stand zurück:
@@ -728,7 +737,8 @@ In der Claude-App heißt der Weg „Aus Fabric holen“.
 - **Wiederholbar:** `fab` schreibt in einen Temp-Ordner im Ziel (`.dwg-pull-…`); erst wenn Bericht und Modell da sind,
   kommen sie an ihren Platz. Bricht `fab` ab (Timeout, Netz), bleibt das Ziel unverändert, derselbe Befehl läuft noch
   einmal.
-- **`--force`** holt einen früheren Pull neu. Der alte Ordner wird nicht gelöscht, sondern beiseitegelegt
+- **Ziel gibt es schon:** Die Meldung nennt zwei Wege: einen neuen Zielordner mit Datum (`--out ./vertrieb-pbip-2026-12-21`)
+  oder `--force`. **`--force`** holt einen früheren Pull neu. Der alte Ordner wird nicht gelöscht, sondern beiseitegelegt
   (`Umsatz.Report.vorher-20261221-112300`); der Hinweis nennt ihn. Einen Ordner, der nicht aus einem vollständigen
   `fabric pull` stammt, ersetzt `--force` nie.
 - **Merkdatei** `.dwg-fabric-pull.json` im Ziel: je Bericht Zeitpunkt, Workspace, Modell (mit Workspace) und die

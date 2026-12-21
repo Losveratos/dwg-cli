@@ -364,8 +364,9 @@ MockupKitchen ab 0.16.0 (Einstieg „Bestehendes Projekt“, Export mit `meta.ad
 
 1. **Holen**, wenn der Bericht nur im Workspace liegt (nur lesend, mit der `fab`-Anmeldung):
    `node dwg.mjs fabric pull --workspace "<ws>" --report "<Bericht>" --out <Ordner>`. Bricht `fab` ab (Timeout, Netz),
-   bleibt das Ziel unverändert: denselben Befehl noch einmal. `--force` holt einen früheren Pull neu und legt den alten
-   Ordner beiseite (`….vorher-<Zeit>`); einen fremden Ordner ersetzt es nie. Den Deploy-Hinweis am Ende übernehmen, er
+   bleibt das Ziel unverändert: denselben Befehl noch einmal. Liegt der Bericht im Ziel schon, nennt die Meldung zwei
+   Wege: neuer Zielordner mit Datum (`--out <Ordner>-2026-12-21`) oder `--force` (holt neu und legt den alten
+   Ordner beiseite, `….vorher-<Zeit>`); einen fremden Ordner ersetzt `--force` nie. Michael fragen, welcher Weg. Den Deploy-Hinweis am Ende übernehmen, er
    nennt `--model` (Modell in anderem Workspace: `"<ws>/<Modell>"`).
    Rayfin-App, die dwg gebaut hat (`src/dwg`): MockupKitchen liest sie über `mockup export --app <App> --out -`; von
    Hand `node dwg.mjs mockup export --app <App> --spec-out <alt.json> --out <alt.mockup.json>`. Fremde Apps ohne

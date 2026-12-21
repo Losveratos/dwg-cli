@@ -9,6 +9,17 @@ This plugin brings the skill `dwg` and a local MCP server `dwg`. It is generated
 [Losveratos/dwg-cli](https://github.com/Losveratos/dwg-cli) (MIT), version {{VERSION}}. Tests, examples, the handbook
 and the build tools of the visuals live there, not here.
 
+## Install
+
+In Claude Code 2.1.275 or later, one line installs the plugin from the dwg marketplace:
+
+```
+/plugin install dwg --marketplace Losveratos/dwg-cli
+```
+
+In older versions add the marketplace first: `/plugin marketplace add Losveratos/dwg-cli`, then
+`/plugin install dwg@dwg-cli`. Start a new session (or `/reload-plugins`) afterwards.
+
 ## What you can ask for
 
 - „Open my app spec in MockupKitchen.“ Claude opens the sketch, you both edit the same pages, and the button
