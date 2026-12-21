@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { spawnSync } from "node:child_process";
-import { generateAppPages, connectorsOf, slug, checkSpec, tileFormats, checkFields } from "../lib/app.mjs";
+import { generateAppPages, connectorsOf, slug, checkSpec, tileFormats, checkFields, addOnlyOf } from "../lib/app.mjs";
 import { readModel, unquoteFormat } from "../../pbip/lib/tmdl.mjs";
 import { layoutOf, zonesOf, chromeOf } from "../lib/app.mjs";
 import { place } from "../../layout/pixelgrid.mjs";
@@ -189,6 +189,17 @@ await test("checkSpec: pages, Seitenname, tiles", () => {
     assert.match(specMessage(noName), /Seite 1: name fehlt/);
     const noTiles = tileSpec(); delete noTiles.pages[0].tiles;
     assert.match(specMessage(noTiles), /Seite „P“: tiles fehlt oder ist keine Liste/);
+});
+
+await test("checkSpec: deploy.addOnly und pages[].framedFrom (Herkunft aus einem bestehenden Projekt)", () => {
+    const ok = tileSpec(); ok.deploy = { addOnly: true }; ok.pages[0].framedFrom = { name: "Alt", page: "abc" };
+    assert.equal(specMessage(ok), "");
+    assert.equal(addOnlyOf(ok), true);
+    assert.equal(addOnlyOf(tileSpec()), false);
+    const bad = tileSpec(); bad.deploy = { addOnly: "ja" }; bad.pages[0].framedFrom = { page: 3 };
+    assert.match(specMessage(bad), /deploy\.addOnly muss true oder false sein/);
+    assert.match(specMessage(bad), /Seite „P“: framedFrom braucht name/);
+    assert.match(specMessage({ ...tileSpec(), deploy: true }), /deploy muss ein Objekt sein/);
 });
 
 await test("checkSpec: Kachel id, visual, bindings", () => {
@@ -456,6 +467,38 @@ const GOOGLE_INDEX = `<!doctype html>
   </body>
 </html>
 `;
+
+await test("app page mit deploy.addOnly: fremde App bleibt unverändert, nur neue Dateien, Hinweise zum Einbinden (E6)", async () => {
+    const app = fakeApp();
+    const front = path.join(app, "packages/frontend");
+    fs.writeFileSync(path.join(front, "index.html"), GOOGLE_INDEX);
+    fs.writeFileSync(path.join(front, "src/App.tsx"), "export const App = () => null;\n");
+    fs.writeFileSync(path.join(app, "fabscan.json"), '{ "eigen": true }\n');
+    const list = dir => fs.readdirSync(dir, { recursive: true }).sort().filter(f => fs.statSync(path.join(dir, f)).isFile()).map(f => `${f}:${fs.readFileSync(path.join(dir, f), "utf8")}`);
+    const before = new Set(list(app));
+    const spec = { ...structuredClone(SPEC), name: "Spike (Standard)", deploy: { addOnly: true } };
+    const r = await generateAppPages({ appDir: app, spec, connector: "guv", model: MODEL });
+    assert.ok(r.addOnly && r.foreign);
+    for (const f of before) { assert.ok(list(app).includes(f), `unverändert: ${f.split(":")[0]}`); }
+    assert.ok(!r.written.some(w => w.startsWith("index.html") || w.includes("fabscan.json")), r.written.join("\n"));
+    assert.ok(r.manual.some(m => m.includes("/src/vendor/dwg-fonts/dwg-fonts.css")), r.manual.join("\n"));
+    assert.ok(r.manual.some(m => /fabscan\.json der App nicht geändert/.test(m)));
+    assert.ok(r.manual.some(m => /App\.tsx und Router .* nicht geändert.*dwg\/apps\/spike-standard/.test(m)));
+    assert.ok(fs.existsSync(path.join(front, "src/dwg/apps/spike-standard.ts")));
+    // zweiter Lauf derselben Spec: eigene Dateien, geht; Seite einer anderen Spec mit gleichem Namen: Abbruch vor dem Schreiben
+    await generateAppPages({ appDir: app, spec, connector: "guv" });
+    const pageFile = fs.readdirSync(path.join(front, "src/dwg/pages")).find(f => f.endsWith(".ts"));
+    const snap = list(app).join("\n");
+    await assert.rejects(generateAppPages({ appDir: app, spec: { ...spec, name: "Andere" }, connector: "guv" }),
+        e => e.message.includes("nichts geschrieben") && e.message.includes("aus der App-Spec „Spike (Standard)“") && /Andere Namen wählen/.test(e.message));
+    assert.equal(list(app).join("\n"), snap, "Abbruch lässt die App unverändert");
+    assert.ok(pageFile);
+    // ohne deploy.addOnly wie bisher: index.html wird umgestellt
+    const plain = fakeApp();
+    fs.writeFileSync(path.join(plain, "packages/frontend/index.html"), GOOGLE_INDEX);
+    const g = await generateAppPages({ appDir: plain, spec: SPEC, connector: "guv" });
+    assert.ok(!g.addOnly && !g.foreign && !g.manual.length && g.written.some(w => w.startsWith("index.html")));
+});
 
 await test("app page liefert die Schriften lokal mit und entfernt die Google-Links aus index.html", async () => {
     const app = fakeApp();

@@ -21,7 +21,7 @@
 //   node dwg.mjs mockup pull [--out <app-spec.json>] [--port <n> | --spec <app-spec.json>] [--json]   Stand der offenen Seite
 //   node dwg.mjs mockup push --in <app-spec.json> [--port <n> | --spec <app-spec.json>] [--if-rev <n>]  neuer Stand hinein
 //   node dwg.mjs mcp [--kitchen <Klon> | --live]                   MCP-Server (stdio): MockupKitchen im Chat mit dem Agenten
-//   node dwg.mjs deploy --spec <app-spec.json> --workspace <ws> [--model <Modell>] [--app <Rayfin-App>] [--pbip <Ordner>] [--plan | --yes]
+//   node dwg.mjs deploy --spec <app-spec.json> --workspace <ws> [--model <Modell> | <ws>/<Modell>] [--app <Rayfin-App>] [--pbip <Ordner>] [--add-only] [--plan | --yes]
 //                                                                  App und Bericht in einen Workspace (Standard: nur der Plan)
 //   node dwg.mjs templates [<ID>] [--visual chartkitchen|pnl] [--lang en] [--json]  Template-Katalog
 //   node dwg.mjs tile add --spec <datei> --page <Seite> --template <ID> [--model <Y.SemanticModel>] …  Kachel anlegen
@@ -126,7 +126,8 @@ const HELP = `dwg · eine App-Spec für Fabric App und Power BI
   fabric pull --workspace <ws> --report <Name> --out <Ordner> [--model <Name>] [--model-workspace <ws>] [--no-model]
               [--force] [--json]
                                          Bericht (PBIR) und Semantikmodell (TMDL) aus dem Workspace als PBIP-Ordner holen,
-                                         nur lesend (fab export). definition.pbir zeigt danach aufs geholte Modell, die
+                                         nur lesend (fab export), wiederholbar; --force holt neu und legt den alten
+                                         Ordner beiseite. definition.pbir zeigt danach aufs geholte Modell, die
                                          Verbindung steht in definition.pbir.fabric. Für MockupKitchen „Bestehendes
                                          Projekt“; zurück mit deploy --pbip <Ordner> --add-only
   mcp [--kitchen <Klon> | --live]        MCP-Server über stdio für Claude und andere Agenten: MockupKitchen im Chat
@@ -135,7 +136,7 @@ const HELP = `dwg · eine App-Spec für Fabric App und Power BI
                                          dwg_check, dwg_build_app, dwg_build_pbip, dwg_deploy. Dieselbe Sitzung wie mockup open:
                                          mockup pull|push gehen auch auf eine per MCP geöffnete Seite.
                                          Einrichten: claude mcp add dwg -- node <pfad>/dwg.mjs mcp
-  deploy --spec <datei> --workspace <ws> [--model <Modell im Workspace>] [--app <Rayfin-App>] [--connector <name>]
+  deploy --spec <datei> --workspace <ws> [--model <Modell> | <ws>/<Modell>] [--app <Rayfin-App>] [--connector <name>]
          [--item-name <name>] [--pbip <Projektordner | X.Report>] [--report <Name>] [--local-model <X.SemanticModel>]
          [--no-app] [--no-pbip] [--no-validate] [--pbir] [--refresh] [--add-only] [--plan | --yes] [--json]
                                          Letzter Schritt in einem Befehl. Ohne --yes nur der Plan (Seiten, Konnektor,
@@ -147,7 +148,10 @@ const HELP = `dwg · eine App-Spec für Fabric App und Power BI
                                          Release-ID und schreibt .dwg/deploys/<Release-ID>.json neben die Spec; bei
                                          Teilerfolg steht dort, was live ist, und wie der Wiederanlauf geht. Exit 0
                                          fertig bzw. Plan ohne Probleme, 1 Probleme oder Abbruch, 2 Aufruffehler. --add-only: der Bericht
-                                         bekommt nur neue Seiten, vorhandene bleiben (gerahmte Seiten aus MockupKitchen)
+                                         bekommt nur neue Seiten, vorhandene und Theme bleiben (gerahmte Seiten aus
+                                         MockupKitchen; auch mit deploy.addOnly in der Spec). Für einen Ordner aus
+                                         fabric pull warnt der Plan (SERVICE_REPLACE) und vergleicht mit dem Workspace.
+                                         <ws>/<Modell>: Modell in einem anderen Workspace
   templates [<ID>] [--visual chartkitchen|pnl] [--lang en] [--json]
                                          Templates von ChartKitchen und P&L: Zweck, Pflicht- und Kannrollen, Einstellungen
   tile add --spec <datei> (--page <Seite> | --new-page "<Name>" [--group "<Gruppe>"] [--description "…"]) --template <ID>
@@ -300,6 +304,8 @@ try {
         const r = await generateAppPages({ appDir: a.app, spec, connector: a.connector, model: a.model === true ? undefined : a.model, specDir: path.dirname(path.resolve(a.spec)) });
         for (const f of r.written) { console.log(`  ${f}`); }
         for (const n of r.notes ?? []) { console.log(`  Hinweis: ${n}`); }
+        if (r.addOnly) { console.log(`\nBestehende App (deploy.addOnly): nur neue Dateien${r.foreign ? ", der Code der App bleibt unverändert" : ""}.`); }
+        if (r.manual?.length) { console.log(`Selbst einbinden:\n  ${r.manual.join("\n  ")}`); }
         console.log(r.slicers
             ? `\nIn der App einbinden (App.tsx), ganze Spec mit Navigation und Filter-Panel:\n  import { DwgShell } from './dwg/DwgShell';\n  import { app } from './dwg/apps/${r.app}';\n  <DwgShell app={app} connection="${r.connector}" isDark={isDark} />`
             : `\nIn der App einbinden (z. B. App.tsx):\n  import { DwgPage } from './dwg/DwgPage';\n  import { page } from './dwg/pages/<seite>';\n  <DwgPage page={page} connection="${r.connector}" isDark={isDark} />\n` +
@@ -326,6 +332,7 @@ try {
         if (a.json) { console.log(JSON.stringify(r, null, 2)); }
         else {
             console.log(`${a.out}: ${r.spec.pages.length} Seiten, ${tiles} Kacheln, ${(r.spec.slicers ?? []).length} Slicer`);
+            if (r.spec.deploy?.addOnly) { console.log("Stand aus einem bestehenden Projekt (deploy.addOnly): pbip pages, deploy und app page legen nur neue Seiten an."); }
             if (r.hints.length) { console.log(`\nHinweise (${r.hints.length}):\n  ${r.hints.join("\n  ")}`); }
             const l = lintSpec(r.spec);
             console.log(`\ndwg lint: ${l.counts.error} Fehler, ${l.counts.warn} Warnungen, ${l.counts.info} Hinweise (Details: node dwg.mjs lint --spec ${a.out})`);

@@ -1,8 +1,8 @@
 {
   "note": "Erzeugt von `dwg mockup build`. Quelle ist das Kitchen-Repo (PowerBI-Kitchen-), nicht von Hand ändern.",
   "kitchen": {
-    "branch": "origin/main",
-    "commit": "43a5042b81e3787beb04248307f93f263900c303",
+    "branch": "claude/project-thread-bfta9c",
+    "commit": "f4a6f1ca63b53a972242dca4c2f61b590e59840c",
     "dirty": false
   },
   "files": {
@@ -33,18 +33,18 @@
     },
     "mockup/vendor/skill/scripts/mockup_spec.py": {
       "from": ".claude/skills/mockup-to-powerbi/scripts/mockup_spec.py",
-      "sourceSha256": "f4465162cf83e87a1a8197f30a8d549798860cd93bc923cf94fc395f69d9c37e",
-      "sha256": "f4465162cf83e87a1a8197f30a8d549798860cd93bc923cf94fc395f69d9c37e"
+      "sourceSha256": "e35456dd31b5465423dbe4e283094525b742246b06bf07181258bdd4578de019",
+      "sha256": "e35456dd31b5465423dbe4e283094525b742246b06bf07181258bdd4578de019"
     },
     "mockup/vendor/skill/scripts/mockup_to_pbir.py": {
       "from": ".claude/skills/mockup-to-powerbi/scripts/mockup_to_pbir.py",
-      "sourceSha256": "0a253d0e86ea9613e50c9e656becd3e8d9b0f4dcaa3dd318b43c3e0387b5d491",
-      "sha256": "0a253d0e86ea9613e50c9e656becd3e8d9b0f4dcaa3dd318b43c3e0387b5d491"
+      "sourceSha256": "cdb13ef5e44393ae5f777bb1df54b65ccc808cf4f11476533e97081c39fd476d",
+      "sha256": "cdb13ef5e44393ae5f777bb1df54b65ccc808cf4f11476533e97081c39fd476d"
     },
     "mockup/vendor/skill/references/mockup-spec.schema.json": {
       "from": ".claude/skills/mockup-to-powerbi/references/mockup-spec.schema.json",
-      "sourceSha256": "b27cf361c88ca862d1b1920d0e091057701612902404e52a53fdee77bb5949ea",
-      "sha256": "b27cf361c88ca862d1b1920d0e091057701612902404e52a53fdee77bb5949ea"
+      "sourceSha256": "45b1344094590d84d403b6c8725e22adb0d8c5822f7a6a5bc9a75c96c4ceb646",
+      "sha256": "45b1344094590d84d403b6c8725e22adb0d8c5822f7a6a5bc9a75c96c4ceb646"
     },
     "mockup/test/contract/pbi-quer-ansichten-wechsel.mockup-spec.json": {
       "from": "tests/mockup/contract.fixtures/pbi-quer-ansichten-wechsel.mockup-spec.json",

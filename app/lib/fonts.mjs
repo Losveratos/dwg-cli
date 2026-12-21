@@ -35,15 +35,18 @@ export function localizeFontsHtml(html) {
     return { html: out, removed, added: !linked };
 }
 
-/** Schriften nach src/vendor/dwg-fonts/ kopieren und index.html umstellen. @returns {string[]} geschriebene Pfade */
-export function installFonts(front) {
+/**
+ * Schriften nach src/vendor/dwg-fonts/ kopieren und index.html umstellen. `html: false` (bestehende App, deploy.addOnly):
+ * index.html bleibt, wie es ist. @returns {string[]} geschriebene Pfade
+ */
+export function installFonts(front, { html = true } = {}) {
     const dst = path.join(front, "src", "vendor", "dwg-fonts");
     fs.rmSync(dst, { recursive: true, force: true });
     fs.mkdirSync(dst, { recursive: true });
     for (const f of fs.readdirSync(FONTS)) { fs.copyFileSync(path.join(FONTS, f), path.join(dst, f)); }
     const written = ["src/vendor/dwg-fonts/"];
     const index = path.join(front, "index.html");
-    if (fs.existsSync(index)) {
+    if (html && fs.existsSync(index)) {
         const before = fs.readFileSync(index, "utf8");
         const r = localizeFontsHtml(before);
         if (r.html !== before) {

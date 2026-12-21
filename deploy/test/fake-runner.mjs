@@ -11,8 +11,8 @@ export const IDS = {
     app: "44444444-4444-4444-8444-444444444444",
 };
 
-/** Antwort der Attrappe; fail: { tool, match } */
-export function fakeAnswer({ tool, args }, { fail } = {}) {
+/** Antwort der Attrappe; fail: { tool, match }; service: Report-Ordner, den fab export als Stand im Workspace liefert */
+export function fakeAnswer({ tool, args }, { fail, service = process.env.DWG_FAKE_SERVICE } = {}) {
     const line = args.join(" ");
     if (fail && fail.tool === tool && line.includes(fail.match)) {
         return { code: 1, stdout: `x [${fail.match}] Fehler der Attrappe: Item kann nicht angelegt werden\n  Ursache: PowerBIEntityNotFound\n  Request Id: 00000000-dead-beef-0000-000000000000\n`, stderr: "" };
@@ -21,6 +21,12 @@ export function fakeAnswer({ tool, args }, { fail } = {}) {
         const p = args[1];
         const id = p.endsWith(".SemanticModel") ? IDS.model : p.endsWith(".Report") ? IDS.report : IDS.workspace;
         return { code: 0, stdout: `${id}\n`, stderr: "" };
+    }
+    if (tool === "fab" && args[0] === "export") {
+        if (!service) { return { code: 1, stdout: "", stderr: "[NotFound] Attrappe ohne Stand im Workspace" }; }
+        const out = args[args.indexOf("-o") + 1];
+        fs.cpSync(service, path.join(out, args[1].split("/").pop()), { recursive: true });
+        return { code: 0, stdout: "Exported\n", stderr: "" };
     }
     if (tool === "fab" && args[0] === "import") {
         const src = args[args.indexOf("-i") + 1];
@@ -43,11 +49,11 @@ export function fakeAnswer({ tool, args }, { fail } = {}) {
 }
 
 /** Runner-Fabrik: calls sammelt die Aufrufe */
-export function fakeRunner({ calls = [], fail, dwg = defaultRunner } = {}) {
+export function fakeRunner({ calls = [], fail, dwg = defaultRunner, service } = {}) {
     return async req => {
         calls.push({ tool: req.tool, args: req.tool === "dwg" ? req.args.slice(1) : req.tool === "rayfin" ? req.args.slice(1) : req.args, cwd: req.cwd });
         if (req.tool === "dwg") { return dwg(req); }
-        return fakeAnswer({ tool: req.tool, args: req.tool === "rayfin" ? req.args.slice(1) : req.args }, { fail });
+        return fakeAnswer({ tool: req.tool, args: req.tool === "rayfin" ? req.args.slice(1) : req.args }, { fail, service });
     };
 }
 

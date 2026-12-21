@@ -12,12 +12,14 @@ import zlib from "node:zlib";
 import { fileURLToPath } from "node:url";
 import { verifyVendor, FILES, CONTRACT } from "../build.mjs";
 import { lintSpec, shellPalette, formatFindings } from "../lib/lint.mjs";
-import { importMockup, daxRef, skillInput, buildSpec, runSkill, readMockupInput, checkSpecVersion, langOf, skillArgs } from "../lib/import.mjs";
+import { importMockup, daxRef, skillInput, skillKnows, buildSpec, runSkill, readMockupInput, checkSpecVersion, langOf, skillArgs } from "../lib/import.mjs";
 import { layoutOf } from "../../app/lib/app.mjs";
 import { PG } from "../lib/shared.mjs";
 import { hasScalingComma, scalingCommas, scalingCommaWarning } from "../../templates/lib/formats.mjs";
 import { modelFormatWarnings } from "../../app/lib/check.mjs";
 import { addPages } from "../../pbip/lib/report.mjs";
+import { ensureSessionDir, sessionDirProblem, isLocalApi } from "../lib/open.mjs";
+import { listSessions } from "../lib/session.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DWG = path.resolve(HERE, "../..");
@@ -160,6 +162,34 @@ test("import: Sprache aus meta.lang (en, en-US), Deutsch als Vorgabe; der Konver
     assert.deepEqual(skillArgs("m.json", "plan", langOf(readJson(MOCKUP))).slice(-2), ["--lang", "de"]);
 });
 
+test("Sitzungsordner: 0700, nur eigener Ordner (POSIX), Sitzungen nur mit Adresse auf diesem Rechner (A16)", () => {
+    assert.ok(isLocalApi("http://127.0.0.1:4711/__dwg/") && isLocalApi("http://localhost:1/x") && isLocalApi("http://[::1]:2/"));
+    for (const bad of ["https://127.0.0.1:1/", "http://evil.example/__dwg/", "http://u:p@127.0.0.1:1/", "http://127.0.0.1.evil.example/", "file:///etc/passwd", null]) { assert.ok(!isLocalApi(bad), String(bad)); }
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), "dwg-sess-"));
+    const dir = ensureSessionDir(path.join(base, "s"));
+    const posix = process.platform !== "win32" && typeof process.getuid === "function";
+    if (posix) {
+        assert.equal(fs.statSync(dir).mode & 0o777, 0o700);
+        fs.chmodSync(dir, 0o777);
+        assert.equal(sessionDirProblem(dir), null);
+        assert.equal(fs.statSync(dir).mode & 0o777, 0o700, "zu offene Rechte auf 0700");
+        assert.match(sessionDirProblem(dir, { uid: process.getuid() + 1 }), /gehört einem anderen Benutzer/);
+        fs.symlinkSync(dir, path.join(base, "link"));
+        assert.match(sessionDirProblem(path.join(base, "link")), /kein Ordner/);
+    }
+    // Sitzung mit fremder Adresse zählt nicht, lokale schon
+    const write = (port, api) => fs.writeFileSync(path.join(dir, `${port}.json`), JSON.stringify({ api, token: "t".repeat(20), port, pid: process.pid, started: new Date().toISOString() }));
+    write(1111, "http://evil.example:80/__dwg/");
+    write(2222, "http://127.0.0.1:2222/__dwg/");
+    assert.deepEqual(listSessions(dir).map(x => x.port), [2222]);
+    if (posix && process.getuid() === 0) {
+        fs.chownSync(dir, 65534, 65534);
+        assert.throws(() => listSessions(dir), /Sitzungsordner unsicher: .*gehört einem anderen Benutzer/);
+        assert.throws(() => ensureSessionDir(dir), /Sitzungsordner unsicher/);
+    }
+    fs.rmSync(base, { recursive: true, force: true });
+});
+
 const python = ["python", "python3", "py"].some(c => spawnSync(c, ["--version"], { encoding: "utf8" }).status === 0);
 if (!python) {
     console.log("  --  import mit dem Skill-Konverter übersprungen: Python 3 fehlt");
@@ -179,6 +209,60 @@ if (!python) {
             { column: "'Kalender'[Jahr]", label: "Jahr", multi: false, default: [2026] },
             { column: "'Produkt'[Sorte]", label: "Sorte", multi: true, sortBy: "'Produkt'[Sorte Sort]" },
         ]);
+    });
+
+    test("import: Herkunft aus einem bestehenden Projekt (meta.addOnly → deploy.addOnly, pages[].framedFrom), bleibt mit --base", () => {
+        const m = readJson(MOCKUP);
+        m.meta.addOnly = true;
+        m.pages[0].framedFrom = { name: "Umsatz alt", page: "a1b2c3" };
+        m.pages[1].framedFrom = { name: "GuV alt" };
+        m.pages[1].visuals[0].framedFrom = { kind: "columns", page: "a1b2c3", visual: "v1" };
+        // das mitgebrachte Schema (Kitchen 0.16.0) kennt meta.addOnly und pages[].framedFrom: beides geht an den
+        // Konverter; framedFrom an einer Kachel kennt es nicht, das fällt weg
+        assert.deepEqual(skillKnows(), { addOnly: true, pageFramedFrom: true, visualFramedFrom: false });
+        const inp = skillInput(m);
+        assert.equal(inp.meta.addOnly, true);
+        assert.deepEqual(inp.pages.map(p => p.framedFrom), [m.pages[0].framedFrom, m.pages[1].framedFrom]);
+        assert.ok(inp.pages.flatMap(p => p.visuals).every(v => v.framedFrom === undefined));
+        // ältere Schema-Kopie (ohne die Felder, additionalProperties false): herausgenommen, wie vor dem Vendoring
+        const old = skillInput(m, skillKnows(path.join(os.tmpdir(), "gibt-es-nicht.schema.json")));
+        assert.equal(old.meta.addOnly, undefined);
+        assert.ok(old.pages.every(p => p.framedFrom === undefined));
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dwg-import-ff-"));
+        fs.writeFileSync(path.join(dir, "m.json"), JSON.stringify(m));
+        const r = importMockup({ input: path.join(dir, "m.json"), output: path.join(dir, "app-spec.json"), modelDir: MODEL });
+        assert.deepEqual(r.spec.deploy, { addOnly: true });
+        assert.deepEqual(r.spec.pages.map(p => p.framedFrom), [{ name: "Umsatz alt", page: "a1b2c3" }, { name: "GuV alt" }]);
+        // der Konverter baut mit der Herkunft dieselben Kacheln
+        assert.deepEqual(r.spec.pages.map(p => p.tiles), spec.pages.map(p => p.tiles));
+        assert.deepEqual(spec.deploy, undefined, "ohne meta.addOnly kein deploy-Block");
+        // --base mit addOnly, Mockup ohne: nur neue Seiten bleibt gesetzt
+        const merged = importMockup({ input: MOCKUP, output: path.join(dir, "b.json"), modelDir: MODEL, base: r.spec });
+        assert.equal(merged.spec.deploy?.addOnly, true);
+        fs.rmSync(dir, { recursive: true, force: true });
+    });
+
+    test("import: Altbestand unter meta.addOnly (pbir ohne framedFrom) bleibt im Bericht, dwg legt ihn nicht an, auch mit --base", () => {
+        const m = readJson(MOCKUP);
+        m.meta.addOnly = true;
+        m.pages[0].pbir = { page: "a1b2c3" };                      // aus dem Bericht eingelesen, nicht gerahmt
+        m.pages[1].framedFrom = { name: "GuV alt", page: "d4e5f6" };  // gerahmt: neue Seite
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dwg-import-kept-"));
+        fs.writeFileSync(path.join(dir, "m.json"), JSON.stringify(m));
+        const r = importMockup({ input: path.join(dir, "m.json"), output: path.join(dir, "app-spec.json"), modelDir: MODEL });
+        assert.deepEqual(r.spec.pages.map(p => p.name), ["GuV"], "nur die gerahmte Seite");
+        assert.deepEqual(r.spec.pages[0].tiles, page("GuV").tiles, "gleiche Kacheln wie ohne Altbestand");
+        assert.ok(r.hints.some(h => /Nur neue Seiten \(meta\.addOnly\): „Umsatz und Absatz“ stammt aus dem Bericht/.test(h)), r.hints.join("\n"));
+        // --base: Seiten über den Namen zuordnen, nicht über die Stelle im Mockup (die gerahmte Seite steht an Stelle 2)
+        const merged = importMockup({ input: path.join(dir, "m.json"), output: path.join(dir, "b.json"), modelDir: MODEL, base: r.spec });
+        assert.deepEqual(merged.spec.pages.map(p => p.name), ["GuV"]);
+        assert.deepEqual(merged.spec.pages[0].tiles, r.spec.pages[0].tiles);
+        // ohne meta.addOnly bleibt die eingelesene Seite eine Seite der Spec (bisheriges Verhalten)
+        delete m.meta.addOnly;
+        fs.writeFileSync(path.join(dir, "m2.json"), JSON.stringify(m));
+        const r2 = importMockup({ input: path.join(dir, "m2.json"), output: path.join(dir, "c.json"), modelDir: MODEL });
+        assert.deepEqual(r2.spec.pages.map(p => p.name), ["Umsatz und Absatz", "GuV"]);
+        fs.rmSync(dir, { recursive: true, force: true });
     });
 
     test("import: ChartKitchen-Rollen und Formatbereich vom Skill-Konverter", () => {

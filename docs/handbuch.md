@@ -93,7 +93,8 @@ Aus dem Repo-Root, einmalig `npm install` (oder `node install.mjs`).
 ```bash
 # Neues Visual-Release einspielen (ein Schritt: Kitchen-Stand nach .kitchen/, Adapter bauen, .pbiviz übernehmen,
 # Beispielberichte registrieren, Doku und CHANGELOG heben, npm test); erst --dry-run zeigt nur den Plan.
-# Kitchen-Klon neben diesem Repo, DWG_KITCHEN=<pfad> oder --kitchen <pfad>; Stand ist origin/main, --ref <tag> wählt
+# Kitchen-Klon: --kitchen <pfad> oder DWG_KITCHEN=<pfad> (dann nur dieser), sonst der Klon neben diesem Repo;
+# Stand ist origin/main, --ref <tag> wählt
 node dwg.mjs visuals update --dry-run
 node dwg.mjs visuals update [--commit]
 
@@ -115,6 +116,14 @@ node dwg.mjs pbip pages --report "dwg Spike.Report" --spec specs/spike.json
 node dwg.mjs validate "dwg Spike.Report"
 # Seiten, die nicht mehr in der Spec stehen (umbenannt, entfernt), nennt pbip pages am Ende; --prune entfernt die von dwg
 node dwg.mjs pbip pages --report "dwg Spike.Report" --spec specs/spike.json --prune
+# Bestehender Bericht: nur neue Seiten (gerahmte Seiten aus MockupKitchen), Theme und fremde Seiten bleiben
+node dwg.mjs pbip pages --report "Vertrieb.Report" --spec mockup/app-spec.json --add-only
+
+# Bericht aus dem Fabric-Workspace holen (nur lesend) und gerahmt zurück (siehe „Bericht aus dem Fabric-Workspace“)
+node dwg.mjs fabric pull --workspace Vertrieb --report Umsatz --out ./vertrieb-pbip
+node dwg.mjs deploy --spec mockup/app-spec.json --workspace Vertrieb --model Vertrieb --pbip ./vertrieb-pbip --add-only --no-app --plan
+# App-Spec aus einer von dwg gebauten Rayfin-App zurück nach MockupKitchen
+node dwg.mjs mockup export --app <Rayfin-App> --out app.mockup.json --spec-out app-spec.json
 
 # Templates ansehen und eine Kachel aus einem Template anlegen, Felder schlägt dwg aus dem Modell vor (siehe unten)
 node dwg.mjs templates
@@ -160,6 +169,8 @@ npm run test:all
 | `lang`, `locale` (Spec) | Bedienung deutsch (Standard) oder englisch, Visuals in `de-DE` bzw. `en-US` (oder `locale`). Gilt über `DwgShell`; wer `DwgPage` ohne Rahmen einbindet, gibt `lang` und `locale` als Props mit | nicht genutzt |
 | `tiles[].options` | Live-Optionen je Kachel im einklappbaren Panel neben dem Visual (Formatbereich, keine neue Abfrage) | nicht genutzt, nur `objects` |
 | `group`, `template`, `description` (Seite) | Navigation oben, „C03 Name“, Erklärtext im Kopf der Seite | Seitenname „C03 Name“, Kopf-Textfeld |
+| `deploy.addOnly` (Spec) | `app page`: nur neue Dateien, siehe „Bestehende App“ | nur neue Seiten, Theme bleibt (wie `--add-only`) |
+| `framedFrom` (Seite) | nicht genutzt | nicht genutzt; der Plan von `deploy` nennt die alte Seite („Umsatz (Standard) (aus „Umsatz“)“) |
 
 **Regel für beide Ziele:** Kennzahlen sind Modell-Measures (`'Tabelle'[Measure]`). Freie DAX-Ausdrücke gehen nur in
 der App; `dwg pbip` lehnt sie ab, `dwg app page --model` lässt sie durch, `dwg check` meldet sie als Hinweis
@@ -179,11 +190,23 @@ Nicht in der Spec: „GuV Statement“ (ohne dwg-Kennung, bleibt), „C07 Abweic
 Seiten, Seiten aus älteren dwg-Läufen ohne Kennung und Seiten einer anderen Spec bleiben immer; sie werden nur
 gemeldet. Bericht-Measures der Skala auf entfernten Seiten fallen mit weg.
 
-`--add-only` ist das Gegenstück für einen bestehenden Bericht: dwg legt nur neue Seiten an und ersetzt nie eine
-vorhandene. Steht eine Seite der Spec schon im Bericht (gleicher Name, von dwg oder von Hand), bricht der Lauf ab,
-bevor etwas geschrieben ist. So kommen die gerahmten Seiten aus MockupKitchen (Einstieg „Bestehendes Projekt“, Seiten
-„… (Standard)“) neben die alten Seiten, das Original bleibt unberührt. `dwg deploy --add-only` prüft das schon im Plan.
-Mit `--prune` zusammen geht es nicht.
+`--add-only` ist das Gegenstück für einen bestehenden Bericht: dwg legt nur neue Seiten an. So kommen die gerahmten
+Seiten aus MockupKitchen (Einstieg „Bestehendes Projekt“, Seiten „… (Standard)“) neben die alten Seiten, das Original
+bleibt unberührt:
+
+- Eine Seite ersetzt dwg nur, wenn es sie selbst aus dieser Spec angelegt hat (Annotation `dwg.spec` mit dem Namen der
+  Spec). Ein zweiter Deploy derselben gerahmten Seiten geht also, ihre IDs bleiben.
+- Trägt eine Seite der Spec den Namen einer fremden Seite (von Hand gebaut oder von dwg aus einer anderen Spec), bricht
+  der Lauf ab, bevor etwas geschrieben ist: „Seite „Umsatz“ gibt es im Bericht schon und stammt nicht von dwg. Andere
+  Seitennamen wählen.“
+- `report.json`, das Theme und `reportExtensions.json` bleiben unverändert (nur ein neues Bild kommt als Ressource
+  dazu). Abweichungsfarben, Akzent und Schrift aus `design` stehen in den Objekten der neuen Visuals; die Datenfarben
+  (`nativePalette`) gelten nur über ein Theme, dwg setzt sie dann nicht und sagt es als Hinweis.
+- Mit `--prune` zusammen geht es nicht.
+
+Trägt die App-Spec `"deploy": { "addOnly": true }` (schreibt `mockup import`, wenn MockupKitchen `meta.addOnly`
+exportiert), gilt das auch ohne Flag, in `pbip pages`, `deploy` und `app page`. `dwg deploy` prüft die Seitennamen
+schon im Plan.
 
 ```bash
 node dwg.mjs pbip pages --report "Vertrieb.Report" --spec mockup/app-spec.json --add-only
@@ -233,6 +256,19 @@ Die App zeigt diese Filter als Chips; fabscan ab 0.6.2 meldet die passenden TREA
 Slicer gehören nicht dazu, sie stehen nicht in den `.dax`-Dateien. Jeder Lauf ersetzt die Einträge mit
 `"source": "dwg"` zu den Seiten, die er schreibt; Einträge anderer Seiten (eine zweite Spec mit eigenem Konnektor in
 derselben App) und eigene Einträge bleiben.
+
+**Bestehende App (`deploy.addOnly` in der Spec, Einstieg „Bestehendes Projekt“ in MockupKitchen):** `app page` legt
+nur neue Dateien an. `index.html` bleibt, wie es ist (Google-Fonts-Links bleiben stehen); fehlt der Link auf
+`/src/vendor/dwg-fonts/dwg-fonts.css`, nennt das Ergebnis ihn unter „Selbst einbinden“. Seiten- und App-Dateien unter
+`src/dwg/`, die aus einer anderen App-Spec stammen, ersetzt dwg nicht, es bricht vorher ab. Hat die App noch kein
+`src/dwg` (fremde App), bleibt auch `fabscan.json` unverändert, und `App.tsx` und Router muss der Nutzer selbst um eine
+Route für die neue App ergänzen (auch das steht unter „Selbst einbinden“). Hat die App schon `src/dwg` (von dwg
+gebaut), kommen die gemeinsamen dwg-Dateien (`vendor/dwg-*`, `src/dwg/*.tsx`) auf den Stand dieser dwg-Version; das
+gilt auch für die alte App darin.
+
+Ohne `deploy.addOnly` behandelt `app page` die App wie die Rayfin-Vorlage: es stellt `index.html` um (siehe oben) und
+ergänzt `fabscan.json`. Für eine fremde App mit eigenem Code daher die Spec aus MockupKitchen nehmen (mit
+`deploy.addOnly`) oder vorher committen.
 
 Eingebunden wird die Seite in der App selbst (`App.tsx` gehört der App):
 
@@ -326,7 +362,7 @@ Was MockupKitchen neben ChartKitchen und P&L skizziert, kommt nicht mehr als blo
 - **`table`**: native Tabelle. App: eigene Abfrage (`tableQuery` in `app/lib/native.mjs`, `SUMMARIZECOLUMNS` über
   `rows`, Werte als `[v1]` …), Kopf im Akzent, Formate aus dem Modell. PBIP: `tableEx` mit Anzeigenamen und Sortierung
   nach einem Wert. Auch als Fassung im Visual-Wechsel.
-- **`columnFormats`** (an `table`, ab MockupKitchen 0.15.2 aus `analysis.columnFormats`): bedingte Formatierung je
+- **`columnFormats`** (an `table`, ab MockupKitchen 0.16.0 aus `analysis.columnFormats`): bedingte Formatierung je
   Spalte, `[{ "field": "'T'[Feld]", "rule": "dataBars", "note": "unter -5 %" }]`. `field` steht in `rows` oder
   `values`, `rule` ist eine von `dataBars` (Balken nach Betrag), `colorScale` (Grund nach Wert), `icons` (● gut, schlecht,
   neutral nach Vorzeichen), `signColor` (Schrift gut/schlecht), `threshold` (Schwelle aus `note`, z. B. „unter -5 %“ oder
@@ -658,6 +694,14 @@ diese, dazu einzelne P&L-Rollen und Szenario-Eigenschaften, und überlappende Ka
 mit `mockup open` (macht `--base` von selbst) oder mit `--base` arbeiten. Kacheln, die MockupKitchen nicht kennt
 (Gantt, Deneb, native Karte …), überleben als `placeholder`.
 
+- **Herkunft bleibt:** `deploy.addOnly` und `pages[].framedFrom` gehen als `meta.addOnly` und `framedFrom` nach
+  MockupKitchen (in der Arbeitsdatei als `source.pbir`) und kommen mit dem nächsten Export wieder zurück.
+- **Seiten-IDs** mit Leerzeichen oder Sonderzeichen bereinigt `mockup export` (`Umsatz Übersicht` → `Umsatz_Übersicht`),
+  Sprungziele und Ansichten ziehen mit; mit `--base` kommt die ID der Spec zurück.
+- **Enge Abstände:** Liegen Kacheln enger als das Raster (Fabric Apps mit 16 px bei 18 px Rasterabstand), rückt der
+  Export ihre gemeinsamen Kanten auf eine Rasterlinie, statt Kacheln wegzulassen. Nur Kacheln, die sich wirklich
+  überdecken, fallen mit Hinweis weg (mit `--base` kommen sie zurück).
+
 ### Spec verloren, App noch da
 
 Fehlt die Spec, aber die Rayfin-App mit `src/dwg/` ist da, holt `mockup export --app <Rayfin-App>` den Stand zurück:
@@ -672,7 +716,9 @@ node dwg.mjs mockup export --app ../vertrieb-app --spec-out vertrieb.app.json --
 MockupKitchen nutzt denselben Weg beim Einstieg „Bestehendes Projekt“ in der Claude-App (`--out -` gibt die
 Arbeitsdatei auf stdout aus). Fremde Rayfin-Apps ohne `src/dwg` liest MockupKitchen selbst, genähert aus den
 DAX-Abfragen und Chart-Komponenten. Die gerahmte Fassung bekommt einen eigenen App-Namen („… (Standard)“), `app page`
-legt sie unter `src/dwg/` neben die alte, der übrige Code der App bleibt unverändert.
+legt sie unter `src/dwg/` neben die alte. Der übrige Code der App bleibt nur dann unverändert, wenn die Spec
+`deploy.addOnly` trägt (MockupKitchen ab 0.16.0, `meta.addOnly`); siehe „Bestehende App“ unter „Was `dwg app page` in
+die App schreibt“. Einbinden (Route, Schriften) muss der Nutzer die neue App selbst.
 
 ### Bericht aus dem Fabric-Workspace
 
@@ -687,6 +733,26 @@ node dwg.mjs fabric pull --workspace Vertrieb --report Umsatz --out ./vertrieb-p
 Danach ist der Ordner ein normales PBIP: in MockupKitchen „Bestehendes Projekt“ öffnen und rahmen, dann mit
 `deploy --add-only` zurück. Die Verbindung zum Modell im Workspace liegt als `definition.pbir.fabric` daneben.
 In der Claude-App heißt der Weg „Aus Fabric holen“.
+
+- **Wiederholbar:** `fab` schreibt in einen Temp-Ordner im Ziel (`.dwg-pull-…`); erst wenn Bericht und Modell da sind,
+  kommen sie an ihren Platz. Bricht `fab` ab (Timeout, Netz), bleibt das Ziel unverändert, derselbe Befehl läuft noch
+  einmal.
+- **Ziel gibt es schon:** Die Meldung nennt zwei Wege: einen neuen Zielordner mit Datum (`--out ./vertrieb-pbip-2026-12-21`)
+  oder `--force`. **`--force`** holt einen früheren Pull neu. Der alte Ordner wird nicht gelöscht, sondern beiseitegelegt
+  (`Umsatz.Report.vorher-20261221-112300`); der Hinweis nennt ihn. Einen Ordner, der nicht aus einem vollständigen
+  `fabric pull` stammt, ersetzt `--force` nie.
+- **Merkdatei** `.dwg-fabric-pull.json` im Ziel: je Bericht Zeitpunkt, Workspace, Modell (mit Workspace) und die
+  Prüfsumme der Definition, wie sie geholt wurde.
+- **Modell in einem anderen Workspace:** `--json` gibt `modelWorkspace` und `modelName` aus. `deploy --model` nimmt
+  dann `"<Workspace>/<Modell>"` (der Hinweis am Ende von `fabric pull` nennt den fertigen Befehl).
+
+`dwg deploy` ersetzt den Bericht im Workspace per `fab import -f` durch die lokale Kopie. Für einen geholten Bericht
+warnt der Plan deshalb (`SERVICE_REPLACE`: „Der Bericht im Workspace wird ersetzt. Änderungen im Service seit dem Holen
+am … gehen verloren.“) und vergleicht per `fab export` (nur lesend, Temp-Ordner), ob sich der Bericht im Workspace
+seitdem geändert hat. Abweichend ist ein Problem im Plan, der Lauf startet nicht: erst neu holen (`fabric pull …
+--force`), dann erneut deployen; die Seiten baut dwg aus der Spec neu. Geht der Vergleich nicht (nicht angemeldet, kein
+Zugriff), bleibt es bei der Warnung. Nach dem Rebind merkt sich der Lauf den neuen Stand (Schritt „Stand merken“), der
+nächste Plan vergleicht dagegen.
 
 ### Konflikte
 

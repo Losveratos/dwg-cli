@@ -41,9 +41,10 @@ const HELP = `dwg pbip · App-Spec → Power-BI-Projekt (PBIR)
             Am Ende stehen die Seiten, die im Bericht sind, aber nicht in der Spec („Nicht in der Spec“).
             --prune entfernt davon die Seiten, die dwg aus dieser Spec angelegt hat (Annotation dwg.spec in
             page.json); von Hand gebaute Seiten bleiben immer
-            --add-only legt nur neue Seiten an und ersetzt nie eine vorhandene: gibt es eine Seite der Spec im
-            Bericht schon (gleicher Name), bricht der Lauf ab, bevor etwas geschrieben ist (für gerahmte Seiten aus
-            MockupKitchen, Einstieg „Bestehendes Projekt“)
+            --add-only legt nur neue Seiten an (für gerahmte Seiten aus MockupKitchen, Einstieg „Bestehendes
+            Projekt“; gilt auch ohne Flag, wenn die Spec deploy.addOnly trägt). Ersetzt werden nur Seiten, die dwg
+            aus dieser Spec angelegt hat (zweiter Deploy); trägt eine Seite der Spec den Namen einer fremden Seite,
+            bricht der Lauf ab, bevor etwas geschrieben ist. Theme und Berichtseinstellungen bleiben
 `;
 
 /** Seite im Bericht, die nicht in der Spec steht, mit dem, was --prune mit ihr täte */
@@ -74,8 +75,9 @@ export function main(argv) {
         const auto = scaleFileOf(specFile);
         const scaleFile = a["no-scale"] ? null : a.scale ?? (isNotationSpec(spec) && fs.existsSync(auto) ? auto : null);
         const scale = scaleFile ? readScaleFile(scaleFile) : null;
-        const { created, warnings, scaleMeasures, stale, pruned, images, theme } = addPages(need(a, "report"), spec, { scale, prune: Boolean(a.prune), addOnly: Boolean(a["add-only"]), specDir: path.dirname(path.resolve(specFile)) });
-        for (const p of created) { console.log(`Seite „${p.name}“: ${p.tiles} Kacheln (${p.id})`); }
+        const { created, warnings, scaleMeasures, stale, pruned, images, theme, addOnly, replaced } = addPages(need(a, "report"), spec, { scale, prune: Boolean(a.prune), addOnly: Boolean(a["add-only"]), specDir: path.dirname(path.resolve(specFile)) });
+        if (addOnly) { console.log(`Nur neue Seiten (${addOnly}): vorhandene Seiten und Theme bleiben unverändert.`); }
+        for (const p of created) { console.log(`Seite „${p.name}“: ${p.tiles} Kacheln (${p.id})${addOnly && replaced.includes(p.id) ? ", ersetzt (von dwg aus dieser Spec)" : ""}`); }
         if (images.length) { console.log(`Bilder: ${images.join(", ")} (StaticResources/RegisteredResources)`); }
         if (theme) { console.log(`Theme: ${theme} (Farben aus design: Akzent, Paletten, Schrift; Grundlage das eigene Theme des Berichts)`); }
         if (scale) { console.log(`Skala: ${scaleMeasures} Bericht-Measures aus ${path.basename(scaleFile)} (Stand ${scale.stand})`); }

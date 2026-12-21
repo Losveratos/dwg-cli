@@ -164,7 +164,7 @@ export const TOOLS = [
         inputSchema: {
             type: "object", additionalProperties: false, required: ["report", "spec"],
             properties: { report: str("X.Report-Ordner"), spec: str("App-Spec"), prune: { type: "boolean", description: "von dwg angelegte Seiten entfernen, die nicht mehr in der Spec stehen" },
-                add_only: { type: "boolean", description: "nur neue Seiten anlegen, nie eine vorhandene ersetzen (gerahmte Seiten aus MockupKitchen)" } },
+                add_only: { type: "boolean", description: "nur neue Seiten anlegen, fremde Seiten und Theme bleiben; eigene Seiten aus derselben Spec ersetzt dwg (gerahmte Seiten aus MockupKitchen; gilt auch, wenn die Spec deploy.addOnly trägt)" } },
         },
         annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
     },
@@ -181,7 +181,7 @@ export const TOOLS = [
                 spec: str("App-Spec"), workspace: str("Fabric-Workspace (Anzeigename)"), model: str("Semantikmodell im Workspace (Anzeigename)"),
                 app: str("Optional: Ordner der Rayfin-App"), connector: str("Optional: Konnektor in rayfin.yml"), item_name: str("Optional: Name des App-Items"),
                 pbip: str("Optional: PBIP-Projektordner oder X.Report"), report: str("Optional: Bericht im PBIP-Ordner"), local_model: str("Optional: lokales X.SemanticModel"),
-                no_app: { type: "boolean" }, no_pbip: { type: "boolean" }, no_validate: { type: "boolean", description: "ohne te und pbir validate" }, pbir: { type: "boolean", description: "zusätzlich pbir validate (externe pbir CLI, nur nicht-kommerziell lizenziert)" }, add_only: { type: "boolean", description: "Bericht: nur neue Seiten, vorhandene bleiben unverändert" },
+                no_app: { type: "boolean" }, no_pbip: { type: "boolean" }, no_validate: { type: "boolean", description: "ohne te und pbir validate" }, pbir: { type: "boolean", description: "zusätzlich pbir validate (externe pbir CLI, nur nicht-kommerziell lizenziert)" }, add_only: { type: "boolean", description: "Bericht: nur neue Seiten, fremde Seiten und Theme bleiben unverändert (gilt auch, wenn die Spec deploy.addOnly trägt)" },
                 refresh: { type: "boolean", description: "Modell danach aktualisieren" },
                 confirm: { type: "boolean", description: "true: wirklich deployen (nur nach Freigabe des Menschen, nach einem Plan mit denselben Argumenten)" },
             },

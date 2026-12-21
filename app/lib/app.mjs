@@ -15,7 +15,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { readModel, resolveField, parseRef } from "../../pbip/lib/tmdl.mjs";
 import { valueProblem } from "../../pbip/lib/pbir.mjs";
 import { zones as gridZones, inside, DWG_CHROME } from "../../layout/pixelgrid.mjs";
-import { installFonts } from "./fonts.mjs";
+import { installFonts, FONT_CSS_HREF } from "./fonts.mjs";
 import { PAGES_DAX, visibleFiltersOf, writeFabscanConfig } from "./fabscan.mjs";
 import { isNotationSpec, notationProblems } from "../../notation/lib/source.mjs";
 import { applyNotation } from "../../notation/lib/apply.mjs";
@@ -78,6 +78,12 @@ export const isPhone = spec => spec.resolution === "phone";
 export const navigationOf = spec => spec.navigation ?? (isPhone(spec) ? "tabs" : "menu");
 /** Basisbreite des Pixelrasters (pixelgrid opts.base): 400 im Handy-Format, sonst 1280 */
 export const gridBase = spec => (isPhone(spec) ? PHONE.base : undefined);
+/**
+ * Stand aus einem bestehenden Projekt (MockupKitchen „Bestehendes Projekt“, meta.addOnly → deploy.addOnly): Bericht und
+ * App bekommen nur neue Seiten, vorhandene Seiten, Theme und Code bleiben. Gilt in pbip pages, deploy und app page
+ * auch ohne --add-only.
+ */
+export const addOnlyOf = spec => spec?.deploy?.addOnly === true;
 
 /**
  * Zonen einer Seite (Kopf, Filter, Fuß, Inhalt) nach dem Pixelraster. Querformat: Filter-Panel links nur mit Slicern;
@@ -230,6 +236,11 @@ export function specProblems(spec) {
     }
     if (spec.crossFilter != null && typeof spec.crossFilter !== "boolean") { problems.push("crossFilter muss true oder false sein."); }
     if (spec.chipRow != null && spec.chipRow !== false) { problems.push("chipRow kennt nur false (Chip-Zeile der gespeicherten Filter ausblenden); ohne Angabe ist sie sichtbar."); }
+    // Deploy-Angaben: addOnly (Stand aus einem bestehenden Projekt, MockupKitchen meta.addOnly)
+    if (spec.deploy != null) {
+        if (!isObject(spec.deploy)) { problems.push("deploy muss ein Objekt sein, z. B. { \"addOnly\": true }."); }
+        else if (spec.deploy.addOnly != null && typeof spec.deploy.addOnly !== "boolean") { problems.push("deploy.addOnly muss true oder false sein."); }
+    }
     problems.push(...savedFilterProblems(spec.savedFilters));
     problems.push(...designProblems(spec.design));
     if (spec.lang != null && !LANGS.includes(spec.lang)) { problems.push(`lang „${spec.lang}“ gibt es nicht (${LANGS.join(", ")}).`); }
@@ -256,6 +267,11 @@ export function specProblems(spec) {
         if (page.viewGroup != null && (typeof page.viewGroup !== "string" || !page.viewGroup)) { problems.push(`${at}: viewGroup muss ein Text sein (Kennung der Ansichtsgruppe).`); }
         if (page.viewLabel != null && typeof page.viewLabel !== "string") { problems.push(`${at}: viewLabel muss ein Text sein.`); }
         if (page.tab != null && typeof page.tab !== "boolean") { problems.push(`${at}: tab muss true oder false sein.`); }
+        // Herkunft einer gerahmten Seite (MockupKitchen „In DatenWG-Standards bringen“): Name der alten Seite, page = ihre Kennung
+        if (page.framedFrom != null && (!isObject(page.framedFrom) || typeof page.framedFrom.name !== "string" || !page.framedFrom.name
+            || (page.framedFrom.page != null && typeof page.framedFrom.page !== "string"))) {
+            problems.push(`${at}: framedFrom braucht name (Name der alten Seite) und optional page (Text).`);
+        }
         if (isPhone(spec) && (page.width ?? PHONE.width) !== PHONE.width) { problems.push(`${at}: Handy-Seiten sind ${PHONE.width} px breit (width), Höhe frei (Standard ${PHONE.height}).`); }
         if (!Array.isArray(page.tiles)) { problems.push(`${at}: tiles fehlt oder ist keine Liste.`); continue; }
         const layout = shell ? layoutOf(spec, { ...page, name: page.name ?? "" }) : null;
@@ -506,8 +522,21 @@ export async function generateAppPages({ appDir, spec, connector, model: modelDi
     const problems = [];
     const notes = [];               // Hinweise ohne Abbruch (dynamischer Formatstring)
     const written = [];
+    const manual = [];              // was der Nutzer selbst einbinden muss (bestehende App)
 
     const src = path.join(front, "src");
+    // Stand aus einem bestehenden Projekt (deploy.addOnly): nur neue Dateien. Seiten- und App-Dateien einer anderen
+    // Spec ersetzt dwg nicht; ohne src/dwg ist es eine fremde App, dann bleiben index.html und fabscan.json unverändert
+    const addOnly = addOnlyOf(spec);
+    const foreign = addOnly && !fs.existsSync(path.join(src, "dwg"));
+    if (addOnly) {
+        const owner = file => (fs.readFileSync(file, "utf8").match(/^\/\/ erzeugt von `dwg app page` aus der App-Spec „(.*)“/) ?? [])[1] ?? null;
+        const clash = [];
+        const check = (file, what, mine) => { if (fs.existsSync(file) && owner(file) !== mine) { const o = owner(file); clash.push(`${what} gibt es in der App schon (${o != null ? `aus der App-Spec „${o}“` : "nicht von dwg"}).`); } };
+        for (const page of spec.pages) { check(path.join(src, "dwg", "pages", `${slug(page.name)}.ts`), `Seite „${page.name}“`, spec.name ?? page.name); }
+        check(path.join(src, "dwg", "apps", `${slug(spec.name ?? "app")}.ts`), `App „${spec.name ?? "app"}“`, spec.name ?? slug(spec.name ?? "app"));
+        if (clash.length) { throw new Error(`Nur neue Seiten (Spec, deploy.addOnly), nichts geschrieben. ${clash.join(" ")} Andere Namen wählen.`); }
+    }
     fs.rmSync(path.join(src, "vendor", "dwg-visuals"), { recursive: true, force: true });
     // templates.json ist der Katalog für die CLI (dwg templates, tile add), die App braucht ihn nicht
     copyDir(DIST, path.join(src, "vendor", "dwg-visuals"), f => f.endsWith(".map") || path.basename(f) === "templates.json");
@@ -526,8 +555,12 @@ export async function generateAppPages({ appDir, spec, connector, model: modelDi
     fs.copyFileSync(path.join(HERE, "native.mjs"), path.join(nativeDir, "native.js"));
     fs.copyFileSync(path.join(HERE, "native.d.ts"), path.join(nativeDir, "native.d.ts"));
     written.push("src/vendor/dwg-native/");
-    // Schriften lokal statt fonts.googleapis.com (index.html der Rayfin-Vorlage)
-    written.push(...installFonts(front));
+    // Schriften lokal statt fonts.googleapis.com (index.html der Rayfin-Vorlage); eine bestehende App behält ihr index.html
+    written.push(...installFonts(front, { html: !addOnly }));
+    const index = path.join(front, "index.html");
+    if (addOnly && fs.existsSync(index) && !fs.readFileSync(index, "utf8").includes(FONT_CSS_HREF)) {
+        manual.push(`Schriften: in packages/frontend/index.html <link rel="stylesheet" href="${FONT_CSS_HREF}" /> in den <head> (dwg ändert index.html einer bestehenden App nicht).`);
+    }
     for (const f of fs.readdirSync(TEMPLATES)) {
         fs.mkdirSync(path.join(src, "dwg"), { recursive: true });
         fs.copyFileSync(path.join(TEMPLATES, f), path.join(src, "dwg", f));
@@ -679,11 +712,14 @@ export async function generateAppPages({ appDir, spec, connector, model: modelDi
     }
     // für fabscan: Modell auffindbar (statt LIN-NO-MODEL), feste Filter als sichtbar gemeldet (Hinweis statt QRY-HARDCODED)
     const visible = visibleFiltersOf(spec, page => slug(page.name));
-    const fabscan = writeFabscanConfig({ appDir, connector: con.name, modelDir, visibleFilters: visible,
+    const keepFabscan = foreign && fs.existsSync(path.join(appDir, "fabscan.json"));
+    if (keepFabscan && (modelDir || visible.length)) { manual.push("fabscan.json der App nicht geändert (bestehende App): Konnektor, Modell und sichtbare Filter bei Bedarf von Hand eintragen (siehe Handbuch, fabscan.json)."); }
+    const fabscan = keepFabscan ? null : writeFabscanConfig({ appDir, connector: con.name, modelDir, visibleFilters: visible,
         pageFiles: pageModules.map(m => `${PAGES_DAX}/${m}.dax`) });
     if (fabscan) {
         const what = [fabscan.model && `Konnektor ${con.name} → Modell „${fabscan.model}“`, `${visible.length} feste Filter sichtbar`].filter(Boolean);
         written.push(`../../fabscan.json (${what.join(", ")}, für fabscan)`);
     }
-    return { written, connector: con.name, app: appName, slicers: slicers.length, fabscan: fabscan?.file ?? null, notes };
+    if (foreign) { manual.push(`Neue App einbinden: App.tsx und Router der App hat dwg nicht geändert; <DwgShell app={app} connection="${con.name}" … /> mit app aus './dwg/apps/${appName}' auf einer eigenen Route.`); }
+    return { written, connector: con.name, app: appName, slicers: slicers.length, fabscan: fabscan?.file ?? null, notes, addOnly, foreign, manual };
 }

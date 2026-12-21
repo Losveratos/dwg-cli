@@ -21,10 +21,11 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { readSpec } from "../../templates/lib/readspec.mjs";
-import { connectorsOf } from "../../app/lib/app.mjs";
+import { connectorsOf, addOnlyOf } from "../../app/lib/app.mjs";
 import { readModel } from "../../pbip/lib/tmdl.mjs";
-import { pageConflicts } from "../../pbip/lib/report.mjs";
+import { pageConflicts, conflictText } from "../../pbip/lib/report.mjs";
 import { runCheck } from "../../rules/lib/engine.mjs";
+import { PULL_MARKER, readPullMarker, writePullMarker, reportHash } from "../../fabric/pull.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT = path.resolve(HERE, "../..");
@@ -135,6 +136,65 @@ function localModelOf(reportDir) {
 export const toolCmd = (tool, env = process.env) => ({ fab: env.DWG_FAB || "fab", te: env.DWG_TE || "te", pbir: env.DWG_PBIR || "pbir" })[tool];
 
 /**
+ * --model: Name des Modells oder "<Workspace>/<Modell>", wenn es in einem anderen Workspace liegt als der Bericht (wie
+ * `dwg fabric pull` es ausgibt). Getrennt wird am ersten „/“, wie in den Pfaden der Fabric CLI.
+ */
+export function modelRefOf(value, workspace) {
+    if (value == null) { return { model: null, modelWorkspace: null }; }
+    const s = String(value), i = s.indexOf("/");
+    if (i < 0) { return { model: strip(s, ".SemanticModel"), modelWorkspace: null }; }
+    const mws = strip(s.slice(0, i).trim(), ".Workspace"), model = strip(s.slice(i + 1).trim(), ".SemanticModel");
+    if (!mws || !model) { throw new Error(`--model „${s}“: erwartet <Modell> oder <Workspace>/<Modell>.`); }
+    return { model, modelWorkspace: workspace && mws.toLowerCase() === workspace.toLowerCase() ? null : mws };
+}
+
+/** Datum und Uhrzeit für Meldungen (21.12.2026, 11:23) */
+const when = iso => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? String(iso) : d.toLocaleString("de-DE", { dateStyle: "medium", timeStyle: "short" }); };
+
+/**
+ * Bericht aus dem Workspace exportieren (Temp-Ordner, danach weg) und seine Prüfsumme bilden, wie dwg fabric pull sie
+ * beim Holen merkt. { hash } oder { error } (nicht angemeldet, kein Zugriff, Bericht fehlt).
+ */
+async function serviceHash(fabItem, runner) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dwg-vergleich-"));
+    try {
+        const r = await runner({ tool: "fab", cmd: toolCmd("fab"), args: ["export", fabItem, "-o", dir, "-f"], cwd: dir });
+        if (r.code !== 0) { return { error: (full(r).split("\n").find(l => l.trim()) ?? "").trim().slice(0, 200) || `Exit ${r.code}` }; }
+        const sub = fs.readdirSync(dir).find(n => /\.Report$/i.test(n));
+        return sub ? { hash: reportHash(path.join(dir, sub)) } : { error: "fab export hat keinen Bericht geschrieben" };
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
+
+/**
+ * Bericht aus `dwg fabric pull` (Merkdatei .dwg-fabric-pull.json neben dem Bericht): Warnung, dass der Deploy den
+ * Bericht im Workspace ersetzt; mit Runner Vergleich mit dem Stand im Workspace (abweichend: Problem).
+ */
+async function pulledCheck(plan, { dir, name, workspace, runner, problems, notes }) {
+    const outDir = path.dirname(dir);
+    const entry = readPullMarker(outDir).reports[path.basename(dir)];
+    if (!entry) { return; }
+    plan.pbip.pulled = { ...entry, file: path.join(outDir, PULL_MARKER) };
+    const same = String(entry.workspace ?? "").toLowerCase() === workspace.toLowerCase() && String(entry.report ?? "").toLowerCase() === name.toLowerCase();
+    if (!same) {
+        notes.push(`Bericht geholt aus „${entry.workspace}“ („${entry.report}“), Ziel ist „${workspace}“ („${name}“): fab import -f ersetzt dort einen gleichnamigen Bericht.`);
+        return;
+    }
+    const since = entry.syncedAt ? `dem letzten Deploy am ${when(entry.syncedAt)}` : `dem Holen am ${when(entry.pulledAt)}`;
+    plan.warnings.push({ code: "SERVICE_REPLACE", text: `Der Bericht im Workspace wird ersetzt. Änderungen im Service seit ${since} gehen verloren.` });
+    if (!runner || !entry.reportHash) {
+        notes.push(`Vergleich mit dem Workspace: ${entry.reportHash ? "nicht geprüft" : "nicht möglich (keine Prüfsumme gemerkt)"}; die Warnung SERVICE_REPLACE gilt.`);
+        return;
+    }
+    const c = await serviceHash(plan.pbip.fabItem, runner);
+    plan.pbip.service = c.error ? { error: c.error } : { same: c.hash === entry.reportHash };
+    if (c.error) { notes.push(`Vergleich mit dem Workspace nicht möglich (${c.error}); die Warnung SERVICE_REPLACE gilt.`); }
+    else if (c.hash !== entry.reportHash) {
+        problems.push(`Bericht: „${name}“ wurde im Workspace seit ${since} geändert; der Deploy würde diese Änderungen überschreiben. Erst neu holen `
+            + `(node dwg.mjs fabric pull --workspace "${workspace}" --report "${entry.report}" --out "${rel(outDir)}" --force), dann erneut deployen; die Seiten baut dwg aus der Spec neu.`);
+    } else { notes.push(`Bericht im Workspace unverändert seit ${since} (Vergleich per fab export).`); }
+}
+
+/**
  * Plan: liest nur. Probleme (problems) verhindern den Lauf; Hinweise (notes) nicht.
  * @param {object} o
  * @param {string} o.spec          App-Spec
@@ -150,18 +210,21 @@ export const toolCmd = (tool, env = process.env) => ({ fab: env.DWG_FAB || "fab"
  * @param {boolean} [o.pbir]      zusätzlich pbir validate (externe CLI, nur nicht-kommerziell lizenziert)
  * @param {boolean} [o.allowSandboxData]  Sandbox-Modell (SANDBOX_DATA) trotzdem in einen Workspace ohne „sandbox“
  * @param {RegExp|string} [o.workspacePattern]  Muster für Sandbox-Workspaces (Vorgabe SANDBOX_WS)
+ * @param {object} [deps]
+ * @param {Function} [deps.runner]  mit Runner vergleicht der Plan einen mit `dwg fabric pull` geholten Bericht mit dem
+ *                                  Stand im Workspace (fab export, nur lesend); ohne bleibt es bei der Warnung
  */
-export async function planDeploy(o) {
+export async function planDeploy(o, { runner = null } = {}) {
     const problems = [], notes = [];
     if (!o.spec) { throw new Error("--spec fehlt."); }
     if (!o.workspace) { throw new Error("--workspace fehlt (Anzeigename des Fabric-Workspace)."); }
     const specFile = path.resolve(o.spec);
     const spec = readSpec(specFile);
     const workspace = strip(String(o.workspace), ".Workspace");
-    const model = o.model ? strip(String(o.model), ".SemanticModel") : null;
+    const { model, modelWorkspace } = modelRefOf(o.model || null, workspace);
     const ws = `${workspace}.Workspace`;
-    const plan = { specFile, spec, workspace, model, fab: { workspace: ws, model: model ? `${ws}/${model}.SemanticModel` : null },
-        app: null, pbip: null, refresh: !!o.refresh, validate: !o.noValidate, pbirValidate: !!o.pbir && !o.noValidate, check: null, problems, notes };
+    const plan = { specFile, spec, workspace, model, modelWorkspace, fab: { workspace: ws, model: model ? `${modelWorkspace ? `${modelWorkspace}.Workspace` : ws}/${model}.SemanticModel` : null },
+        app: null, pbip: null, refresh: !!o.refresh, validate: !o.noValidate, pbirValidate: !!o.pbir && !o.noValidate, check: null, problems, notes, warnings: [] };
     if (o.pbir && o.noValidate) { notes.push("--pbir zusammen mit --no-validate: pbir validate entfällt."); }
 
     // Bericht zuerst: sein Modell ist das lokale Modell für check und app page
@@ -176,11 +239,15 @@ export async function planDeploy(o) {
             localModel ??= byPath;
             const name = reportName(dir);
             const pages = fs.existsSync(path.join(dir, "definition", "pages")) ? fs.readdirSync(path.join(dir, "definition", "pages")).filter(n => n !== "pages.json").length : 0;
-            plan.pbip = { dir, name, byPath, pagesBefore: pages, fabItem: `${ws}/${name}.Report`, addOnly: !!o.addOnly };
-            if (o.addOnly) {
+            // nur neue Seiten: mit --add-only oder wenn die Spec es verlangt (deploy.addOnly, Stand aus einem bestehenden Projekt)
+            const addOnly = o.addOnly ? "--add-only" : addOnlyOf(spec) ? "Spec (deploy.addOnly)" : null;
+            plan.pbip = { dir, name, byPath, pagesBefore: pages, fabItem: `${ws}/${name}.Report`, addOnly: Boolean(addOnly), addOnlySource: addOnly };
+            if (addOnly) {
                 const clash = pageConflicts(dir, spec);
-                if (clash.length) { problems.push(`Bericht: --add-only, ${clash.map(n => `„${n}“`).join(", ")} gibt es schon. In der Spec umbenennen oder ohne --add-only ersetzen.`); }
+                if (clash.length) { problems.push(`Bericht: nur neue Seiten (${addOnly}). ${conflictText(clash)}`); }
             }
+            // mit dwg fabric pull geholt: fab import -f ersetzt den Bericht im Workspace durch die lokale Kopie
+            await pulledCheck(plan, { dir, name, workspace, runner, problems, notes });
             if (!model) { problems.push("Bericht: --model fehlt (Semantikmodell im Workspace, auf das der Bericht zeigt)."); }
             plan.schema = schemaPackages();
             if (!plan.schema && !plan.pbirValidate) { problems.push(`Bericht: ohne die npm-Pakete von dwg (ajv, als Plugin installiert) entfällt dwg validate, und nichts prüft die PBIR-Schemas. Im Repo-Klon \`npm ci\`, oder --pbir (externe pbir CLI, nur nicht-kommerziell lizenziert, siehe LIZENZEN.md).`); }
@@ -191,7 +258,6 @@ export async function planDeploy(o) {
     if (localModel && !fs.existsSync(path.join(localModel, "definition"))) { problems.push(`Lokales Modell ${localModel} nicht gefunden (definition fehlt).`); localModel = null; }
     plan.localModel = localModel;
     // Modell mit synthetischen Daten (dwg sandbox: Tabelle _Sandbox oder Markierung) nur in einen Sandbox-Workspace
-    plan.warnings = [];
     if (localModel) {
         let sandbox = fs.existsSync(path.join(localModel, SANDBOX_MARKER));
         try { sandbox ||= readModel(localModel).tables.has("_Sandbox"); } catch { /* Lesefehler meldet dwg check */ }
@@ -263,7 +329,8 @@ function steps(plan) {
     const s = [], specArgs = ["--spec", rel(plan.specFile)];
     const lm = plan.localModel ? ["--model", rel(plan.localModel)] : [];
     s.push({ id: "check", title: "dwg check", show: shell("node dwg.mjs", ["check", ...specArgs, ...lm]) });
-    s.push({ id: "ids", title: "IDs lesen", show: [shell("fab", ["get", plan.fab.workspace, "-q", "id"]), ...(plan.model ? [shell("fab", ["get", plan.fab.model, "-q", "id"])] : [])].join(NL) });
+    s.push({ id: "ids", title: "IDs lesen", show: [shell("fab", ["get", plan.fab.workspace, "-q", "id"]), ...(plan.model ? [shell("fab", ["get", plan.fab.model, "-q", "id"])] : []),
+        ...(plan.modelWorkspace ? [shell("fab", ["get", `${plan.modelWorkspace}.Workspace`, "-q", "id"])] : [])].join(NL) });
     // Phase 1: lokal erzeugen und prüfen (online ändert sich nichts)
     if (plan.app) {
         const a = plan.app;
@@ -284,9 +351,11 @@ function steps(plan) {
         const p = plan.pbip;
         s.push({ id: "import", title: "Bericht importieren", show: `Kopie im Temp-Ordner, definition.pbir byConnection semanticmodelid=<Modell-ID>, dann${NL}${shell("fab", ["import", p.fabItem, "-i", "<Kopie>", "-f"])}` });
         s.push({ id: "rebind", title: "Rebind", show: `${shell("fab", ["get", p.fabItem, "-q", "id"])}${NL}${shell("fab", ["api", "-A", "powerbi", "groups/<Workspace-ID>/reports/<Bericht-ID>/Rebind", "-X", "post", "-i"])} <Datei: {"datasetId": "<Modell-ID>"}>` });
+        // mit dwg fabric pull geholt: neuen Stand im Workspace merken, damit der nächste Plan wieder vergleichen kann
+        if (p.pulled) { s.push({ id: "remember", title: "Stand merken", show: `${shell("fab", ["export", p.fabItem, "-o", "<Temp>", "-f"])} (Prüfsumme nach ${PULL_MARKER}, nur lesend)` }); }
     }
     if (plan.refresh && plan.model) {
-        s.push({ id: "refresh", title: "Refresh", show: `${shell("fab", ["api", "-A", "powerbi", "groups/<Workspace-ID>/datasets/<Modell-ID>/refreshes", "-X", "post", "-i"])} <Datei: {"notifyOption": "NoNotification"}>` });
+        s.push({ id: "refresh", title: "Refresh", show: `${shell("fab", ["api", "-A", "powerbi", `groups/<${plan.modelWorkspace ? "Modell-Workspace-ID" : "Workspace-ID"}>/datasets/<Modell-ID>/refreshes`, "-X", "post", "-i"])} <Datei: {"notifyOption": "NoNotification"}>` });
     }
     return s;
 }
@@ -302,8 +371,9 @@ export function formatPlan(plan, { yes = false } = {}) {
     const tiles = pages.reduce((n, p) => n + (p.tiles?.length ?? 0), 0);
     L.push(yes ? "dwg deploy" : "dwg deploy · Plan (ändert nichts, auch lokal nicht; ausführen mit --yes)");
     L.push(`Spec: ${rel(plan.specFile)} („${plan.spec.name ?? ""}“), ${pages.length} Seiten, ${tiles} Kacheln`);
-    L.push(`  Seiten: ${pages.map(p => p.name).join(", ") || "keine"}`);
-    L.push(`Workspace: „${plan.workspace}“${plan.model ? `, Modell „${plan.model}“` : ""} (IDs liest der Lauf mit fab get)`);
+    // gerahmte Seiten nennen die alte Seite (framedFrom aus MockupKitchen)
+    L.push(`  Seiten: ${pages.map(p => (p.framedFrom?.name ? `${p.name} (aus „${p.framedFrom.name}“)` : p.name)).join(", ") || "keine"}`);
+    L.push(`Workspace: „${plan.workspace}“${plan.model ? `, Modell „${plan.model}“${plan.modelWorkspace ? ` aus Workspace „${plan.modelWorkspace}“` : ""}` : ""} (IDs liest der Lauf mit fab get)`);
     if (plan.localModel) { L.push(`Lokales Modell: ${rel(plan.localModel)}`); }
     if (plan.check) { L.push(`dwg check: ${plan.check.counts.error} Fehler, ${plan.check.counts.warn} Warnungen, ${plan.check.counts.info} Hinweise${plan.check.top.length ? `\n  ${plan.check.top.join("\n  ")}` : ""}`); }
     if (plan.app) {
@@ -314,15 +384,15 @@ export function formatPlan(plan, { yes = false } = {}) {
     } else { L.push("Fabric App: aus"); }
     if (plan.pbip) {
         const p = plan.pbip;
-        L.push(`Power-BI-Bericht: ${rel(p.dir)} (${p.pagesBefore} Seiten bisher; ${p.addOnly ? "--add-only: nur neue Seiten, vorhandene bleiben unverändert" : "pbip pages ersetzt gleichnamige"})`);
-        L.push(`  Ziel-Item: ${p.fabItem} (fab import -f überschreibt ein vorhandenes)`);
+        L.push(`Power-BI-Bericht: ${rel(p.dir)} (${p.pagesBefore} Seiten bisher; ${p.addOnly ? `${p.addOnlySource ?? "--add-only"}: nur neue Seiten, vorhandene und Theme bleiben unverändert, eigene Seiten aus dieser Spec ersetzt dwg` : "pbip pages ersetzt gleichnamige"})`);
+        L.push(`  Ziel-Item: ${p.fabItem} (fab import -f überschreibt ein vorhandenes${p.pulled ? `; geholt am ${when(p.pulled.pulledAt)}${p.service?.same ? ", im Workspace seitdem unverändert" : p.service?.same === false ? ", im Workspace seitdem GEÄNDERT" : ""}` : ""})`);
         L.push(`  Rebind: auf „${plan.model ?? "?"}“`);
         L.push(`  Prüfung: ${[plan.schema ? "dwg validate" : null, ...(plan.validate ? [plan.localModel ? "te validate" : null, plan.pbirValidate ? "pbir validate" : null] : [])].filter(Boolean).join(", ") || "keine"}${plan.validate ? "" : " (--no-validate: ohne te und pbir)"}`);
     } else { L.push("Power-BI-Bericht: aus"); }
     L.push(`Refresh des Modells: ${plan.refresh ? (plan.model ? "ja" : "ja, aber ohne --model nicht möglich") : "nein (--refresh schaltet ein)"}`);
     L.push("", "Schritte (erst alles lokal erzeugen und prüfen, dann veröffentlichen):");
     plan.steps.forEach((st, i) => {
-        if (PUBLISH.includes(st.id) && !PUBLISH.includes(plan.steps[i - 1]?.id)) { L.push("  ── ab hier online ──"); }
+        if (PUBLISH.includes(st.id) && !plan.steps.slice(0, i).some(x => PUBLISH.includes(x.id))) { L.push("  ── ab hier online ──"); }
         L.push(`  ${i + 1}. ${st.title}: ${st.show}`);
     });
     if (plan.warnings?.length) { L.push("", "Warnungen:", ...plan.warnings.map(w => `  ${w.code}: ${w.text}`)); }
@@ -385,7 +455,7 @@ export async function runDeploy(plan, { runner = defaultRunner, log = console.lo
     if (plan.problems.length) { return { ok: false, failed: "plan", error: `Plan mit ${plan.problems.length} Problemen:\n  ${plan.problems.join("\n  ")}`, ids: {}, links: {}, done: [], release: null, status: "failed-local", published: [], protocol: null }; }
     const started = now().toISOString();
     log(`Release ${release}`);
-    const r = await runSteps(plan, { runner, log });
+    const r = await runSteps(plan, { runner, log, now, release });
     r.release = release;
     r.published = r.done.filter(d => PUBLISH.includes(d));
     r.status = r.ok ? "ok" : r.published.length ? "partial" : "failed-local";
@@ -423,7 +493,7 @@ function writeProtocol(plan, r, { protocolDir, started, finished }) {
     const file = path.join(protocolDir, `${r.release}.json`);
     const data = { release: r.release, status: r.status, started, finished, dwg: DWG_VERSION,
         spec: { file: plan.specFile, name: plan.spec.name ?? null, sha256: specHash(plan) },
-        workspace: plan.workspace, model: plan.model, app: plan.app ? { dir: plan.app.dir, item: plan.app.item } : null,
+        workspace: plan.workspace, model: plan.model, ...(plan.modelWorkspace ? { modelWorkspace: plan.modelWorkspace } : {}), app: plan.app ? { dir: plan.app.dir, item: plan.app.item } : null,
         report: plan.pbip ? { dir: plan.pbip.dir, item: plan.pbip.fabItem } : null,
         steps: plan.steps.map(s => ({ id: s.id, title: s.title, state: r.done.includes(s.id) ? "ok" : s.id === r.failed ? "failed" : "skipped", online: PUBLISH.includes(s.id) })),
         published: r.published, failed: r.failed, error: r.error, resume: r.resume, ids: r.ids, links: r.links };
@@ -431,7 +501,7 @@ function writeProtocol(plan, r, { protocolDir, started, finished }) {
     catch { return null; }
 }
 
-async function runSteps(plan, { runner, log }) {
+async function runSteps(plan, { runner, log, now = () => new Date(), release = null }) {
     const ids = {}, links = {}, done = [];
     const tmp = [];
     let n = 0;
@@ -477,7 +547,8 @@ async function runSteps(plan, { runner, log }) {
         step("IDs lesen");
         ids.workspace = await idOf(plan.fab.workspace, `Workspace „${plan.workspace}“`);
         if (plan.model) { ids.model = await idOf(plan.fab.model, `Modell „${plan.model}“`); }
-        log(`  Workspace ${ids.workspace}${ids.model ? `, Modell ${ids.model}` : ""}`);
+        if (plan.model && plan.modelWorkspace) { ids.modelWorkspace = await idOf(`${plan.modelWorkspace}.Workspace`, `Workspace „${plan.modelWorkspace}“ des Modells`); }
+        log(`  Workspace ${ids.workspace}${ids.model ? `, Modell ${ids.model}` : ""}${ids.modelWorkspace ? ` (Workspace ${ids.modelWorkspace})` : ""}`);
         done.push("ids");
 
         if (plan.app) {
@@ -553,15 +624,27 @@ async function runSteps(plan, { runner, log }) {
             links.report = `https://app.powerbi.com/groups/${ids.workspace}/reports/${ids.report}`;
             log(`  ${links.report}`);
             done.push("rebind");
+            if (p.pulled) {
+                // nur lesend: neuer Stand im Workspace als Bezug für den nächsten Plan; scheitert es, bricht der Lauf nicht ab
+                step("Stand merken");
+                const outDir = path.dirname(p.dir), key = path.basename(p.dir);
+                const { file, ...entry } = p.pulled;
+                const c = await serviceHash(p.fabItem, async req => { log(`  > ${shell("fab", req.args)}`); return runner(req); });
+                try { writePullMarker(outDir, key, { ...entry, reportHash: c.hash ?? null, syncedAt: now().toISOString(), release }); }
+                catch (e) { log(`  Hinweis: ${PULL_MARKER} nicht geschrieben (${e.message}).`); }
+                log(c.hash ? `  in ${PULL_MARKER} gemerkt` : `  Hinweis: Stand nicht gemerkt (${c.error}); der nächste Plan kann nicht vergleichen.`);
+                done.push("remember");
+            }
         }
 
+        const mwsId = ids.modelWorkspace ?? ids.workspace;
         if (plan.refresh && ids.model) {
             step("Refresh des Modells");
-            await fabApi(`groups/${ids.workspace}/datasets/${ids.model}/refreshes`, { notifyOption: "NoNotification" }, "Refresh");
+            await fabApi(`groups/${mwsId}/datasets/${ids.model}/refreshes`, { notifyOption: "NoNotification" }, "Refresh");
             log("  angestoßen (läuft im Dienst weiter)");
             done.push("refresh");
         }
-        if (ids.model) { links.model = `https://app.powerbi.com/groups/${ids.workspace}/datasets/${ids.model}/details`; }
+        if (ids.model) { links.model = `https://app.powerbi.com/groups/${mwsId}/datasets/${ids.model}/details`; }
         return { ok: true, failed: null, error: null, ids, links, done };
     } catch (e) {
         if (!(e instanceof StepError)) { throw e; }
@@ -582,7 +665,7 @@ export function formatResult(r) {
         if (r.release) { L.push("", `Status: ${{ partial: "TEILWEISE VERÖFFENTLICHT", "failed-local": "nichts veröffentlicht" }[r.status] ?? r.status} (Release ${r.release})`); }
         if (r.resume) { L.push(r.resume); }
     }
-    const id = Object.entries(r.ids).map(([k, v]) => `  ${{ workspace: "Workspace", model: "Modell", app: "App-Item", report: "Bericht" }[k] ?? k}: ${v}`);
+    const id = Object.entries(r.ids).map(([k, v]) => `  ${{ workspace: "Workspace", model: "Modell", modelWorkspace: "Workspace des Modells", app: "App-Item", report: "Bericht" }[k] ?? k}: ${v}`);
     if (id.length) { L.push("IDs:", ...id); }
     const ln = Object.entries(r.links).filter(([, v]) => v).map(([k, v]) => `  ${{ app: "App", appPortal: "App im Portal", report: "Bericht", model: "Modell" }[k] ?? k}: ${v}`);
     if (ln.length) { L.push("Links:", ...ln); }
@@ -623,8 +706,9 @@ export function planJson(plan) {
 export async function main(a, { log = console.log, runner } = {}) {
     let o;
     try { o = optionsOf(a); } catch (e) { console.error(`Fehler: ${e.message}`); return 2; }
+    runner ??= await runnerFromEnv();
     let plan;
-    try { plan = await planDeploy(o); } catch (e) { console.error(`Fehler: ${e.message}`); return 2; }
+    try { plan = await planDeploy(o, { runner }); } catch (e) { console.error(`Fehler: ${e.message}`); return 2; }
     if (!o.yes) {
         log(o.json ? JSON.stringify({ mode: "plan", ...planJson(plan) }, null, 2) : formatPlan(plan));
         return plan.problems.length ? 1 : 0;
@@ -638,7 +722,7 @@ export async function main(a, { log = console.log, runner } = {}) {
         log(formatPlan(plan, { yes: true }).split("\n\nSchritte:")[0]);
         if (plan.warnings?.length) { log(["", "Warnungen:", ...plan.warnings.map(w => `  ${w.code}: ${w.text}`)].join("\n")); }
     }
-    const r = await runDeploy(plan, { runner: runner ?? await runnerFromEnv(), log: quiet });
+    const r = await runDeploy(plan, { runner, log: quiet });
     log(o.json ? JSON.stringify({ mode: "run", ...r, warnings: plan.warnings ?? [] }, null, 2) : formatResult(r));
     return r.ok ? 0 : 1;
 }

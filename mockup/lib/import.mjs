@@ -40,7 +40,7 @@ import { checkSpec, layoutOf, PHONE, LANGS, staticFieldProblems } from "../../ap
 import { isStaticVisual, normRef } from "../../app/lib/native.mjs";
 import { VISUAL_DEFAULTS } from "../../notation/lib/apply.mjs";
 import { readModel, resolveField } from "../../pbip/lib/tmdl.mjs";
-import { stateOf, specOf, signature, sameFrac, canon, mockupKindOf } from "./export.mjs";
+import { stateOf, specOf, signature, sameFrac, canon, mockupKindOf, framedFromOf } from "./export.mjs";
 import { DESIGN_COLORS, HEADER_RULES, TILE_STYLES, VARIANCE_PALETTES, NATIVE_PALETTES, KITCHEN_DEFAULTS, SHELL_LIGHT, tileInkOf } from "../../app/lib/design.mjs";
 
 /** ChartKitchen-Formatbereich, den dwg nicht aus dem Mockup übernimmt (App: Hell/Dunkel per Schalter, Schrift skaliert anders) */
@@ -89,19 +89,40 @@ function findPython() {
     return null;
 }
 
+// Herkunft einer gerahmten Seite: framedFromOf steht in export.mjs (beide Richtungen), hier für bisherige Aufrufer
+export { framedFromOf };
+
 /** Kennung der Fassung n (ab 1) einer Kachel mit Visual-Wechsel im Eingang des Konverters */
 const altId = (id, n) => `${id}__alt${n}`;
+
+/**
+ * Herkunftsfelder, die das Schema des mitgebrachten Konverters kennt (references/mockup-spec.schema.json, mit
+ * `dwg mockup build` geholt; ab Kitchen 0.16.0 meta.addOnly und pages[].framedFrom). Eine ältere Schema-Kopie lehnt
+ * unbekannte Felder ab (additionalProperties: false); nur dann nimmt skillInput sie heraus.
+ */
+export function skillKnows(schemaFile = path.join(SKILL_SCRIPTS, "..", "references", "mockup-spec.schema.json")) {
+    try {
+        const s = JSON.parse(fs.readFileSync(schemaFile, "utf8"));
+        const has = (o, k) => Object.prototype.hasOwnProperty.call(o?.properties ?? {}, k);
+        return { addOnly: has(s.properties?.meta, "addOnly"), pageFramedFrom: has(s.$defs?.page, "framedFrom"), visualFramedFrom: has(s.$defs?.visual, "framedFrom") };
+    } catch { return { addOnly: false, pageFramedFrom: false, visualFramedFrom: false }; }
+}
+const SKILL_KNOWS = skillKnows();
 
 /**
  * Eingang für den Konverter des Skills: die Mockup-Spec unverändert (Tabs, Burger, gespeicherte Filter und Handy kennt
  * der Skill seit MockupKitchen 0.13.0 selbst), dazu weitere Fassungen einer Kachel (alternatives, ab 0.8.1) als eigene
  * Kacheln, denn der Konverter baut nur die gezeigte Fassung; so rechnet er auch ihre Rollen und ihren Formatbereich.
+ * Herkunft (meta.addOnly, framedFrom) geht mit, soweit das Schema des Konverters sie kennt (knows, siehe skillKnows).
  */
-export function skillInput(mockup) {
+export function skillInput(mockup, knows = SKILL_KNOWS) {
     const m = JSON.parse(JSON.stringify(mockup));
+    if (m.meta && !knows.addOnly) { delete m.meta.addOnly; }
     const fields = new Map((m.fields ?? []).map(f => [f.ref, f]));
     const field = ref => fields.get(ref) ?? (() => { const i = ref.indexOf("."); return { table: ref.slice(0, i), name: ref.slice(i + 1), kind: "column", ref }; })();
     for (const p of m.pages ?? []) {
+        if (!knows.pageFramedFrom) { delete p.framedFrom; }
+        if (!knows.visualFramedFrom) { for (const v of p.visuals ?? []) { delete v.framedFrom; } }
         const extra = [];
         for (const v of p.visuals ?? []) {
             (v.alternatives ?? []).forEach((a, i) => {
@@ -346,17 +367,19 @@ export function linksOf(mockup) {
     return out;
 }
 
-function applyLinks(mockup, spec, hints) {
+function applyLinks(mockup, spec, hints, pageAt = pi => spec.pages[pi], kept = () => false) {
     const visualOf = new Map((mockup.pages ?? []).flatMap((p, pi) => (p.visuals ?? []).map(v => [v.id, { v, pi }])));
     for (const l of linksOf(mockup)) {
         const src = visualOf.get(l.fromVisual);
         if (!src) { hints.push(`Verknüpfung ${l.fromPage} → ${l.toPage}: Quellkachel ${l.fromVisual} fehlt im Mockup, weggelassen.`); continue; }
+        // Altbestand (add-only): die Seite bleibt im Bericht, wie sie ist, samt ihren Verknüpfungen
+        if (kept(src.pi)) { continue; }
         const label = `Seite „${l.fromPage}“, ${src.v.title || src.v.label || src.v.kind}`;
         if (l.kind !== "drillthrough") { hints.push(`${label}: Seitenwechsel per Knopf nach „${l.toPage}“ gibt es in dwg nicht (keine Knopf-Kacheln), weggelassen.`); continue; }
-        const tile = spec.pages[src.pi]?.tiles.find(t => t.id === (src.v.stableId || src.v.id.replace(/^mk_/, "")));
+        const tile = pageAt(src.pi)?.tiles.find(t => t.id === (src.v.stableId || src.v.id.replace(/^mk_/, "")));
         const target = spec.pages.find(p => p.name === l.toPage);
         if (!tile) { hints.push(`${label}: Drill-through nach „${l.toPage}“ ohne Kachel in dwg, weggelassen.`); continue; }
-        if (!target || target === spec.pages[src.pi]) { hints.push(`${label}: Drill-through-Ziel „${l.toPage}“ gibt es nicht, weggelassen.`); continue; }
+        if (!target || target === pageAt(src.pi)) { hints.push(`${label}: Drill-through-Ziel „${l.toPage}“ gibt es nicht, weggelassen.`); continue; }
         if (!l.drillField) { hints.push(`${label}: Drill-through nach „${l.toPage}“ ohne Drill-Feld (Kachel ohne Kategorie), weggelassen. In MockupKitchen eine Kategorie binden.`); continue; }
         const field = daxRef(l.drillField);
         tile.link = { page: target.name };
@@ -495,11 +518,20 @@ export function buildSpec(mockup, slots, { model, width, height, pageSize } = {}
     if (shell.crossFilter === false) { spec.crossFilter = false; }
     const design = designFrom(mockup);
     if (design) { spec.design = design; }
+    // Stand aus einem bestehenden Projekt (MockupKitchen „Bestehendes Projekt“): pbip pages, deploy und app page legen
+    // nur neue Seiten an, auch ohne --add-only
+    if (mockup.meta?.addOnly === true) { spec.deploy = { addOnly: true }; }
     spec.pages = [];
     const to0 = layoutOf({ ...spec, navigation }, { width: W, height: H });
 
     const customColors = new Set();
-    for (const page of mockup.pages ?? []) {
+    // Altbestand (meta.addOnly): Seiten, die MockupKitchen aus dem Bericht eingelesen und nicht gerahmt hat (pbir ohne
+    // framedFrom), stehen schon im Bericht und bleiben dort unverändert. dwg legt sie nicht an; sonst hieße jede wie eine
+    // fremde Seite im Bericht und der Deploy bräche ab (H3). Wie kept_page() im Skill-Konverter.
+    const keptPage = page => mockup.meta?.addOnly === true && !!page?.pbir && !framedFromOf(page);
+    const pageOut = new Map(), keptIdx = new Set();
+    for (const [pi, page] of (mockup.pages ?? []).entries()) {
+        if (keptPage(page)) { keptIdx.add(pi); continue; }
         const tiles = [];
         // --base: jede Seite in ihrer Größe aus der Ausgangs-Spec (MockupKitchen hat eine Größe für alle Seiten)
         const size = pageSize?.(page);
@@ -567,6 +599,9 @@ export function buildSpec(mockup, slots, { model, width, height, pageSize } = {}
             }
         }
         const out = { name: page.name, width: size?.width ?? W, height: size?.height ?? H, ...(page.pixelFree === true ? { pixelFree: true } : {}), tiles };
+        // Herkunft einer gerahmten Seite (Name der alten Seite, Kennung im Bericht)
+        const ff = framedFromOf(page);
+        if (ff) { out.framedFrom = ff; }
         if (page.question) { out.description = page.question; }
         // Ansichten (ab 0.8.0): Seiten mit gleicher viewGroup sind eine Seite mit Umschalter, die Filter bleiben
         if (page.viewGroup) { out.viewGroup = page.viewGroup; out.viewLabel = page.viewLabel || page.name; }
@@ -574,6 +609,11 @@ export function buildSpec(mockup, slots, { model, width, height, pageSize } = {}
         const isView = page.viewGroup && page.viewGroup !== page.id;
         if (!isView && ((page.role && page.role !== "nav") || (tabNames.length && !tabNames.includes(page.name)))) { out.tab = false; }
         spec.pages.push(out);
+        pageOut.set(pi, out);
+    }
+    if (keptIdx.size) {
+        const names = [...keptIdx].map(i => `„${mockup.pages[i].name}“`).join(", ");
+        hints.push(`Nur neue Seiten (meta.addOnly): ${names} ${keptIdx.size === 1 ? "stammt" : "stammen"} aus dem Bericht und ${keptIdx.size === 1 ? "bleibt" : "bleiben"} dort unverändert; dwg legt ${keptIdx.size === 1 ? "sie" : "sie"} nicht neu an.`);
     }
     // Abweichungsfarben der Palette (teal, ibcs) trägt design.variancePalette; nur eigene Farben bleiben ein Hinweis
     for (const pair of [...customColors].filter(x => !Object.values(VARIANCE_PALETTES).some(v => x.toUpperCase() === `${v.good} ${v.bad}`))) {
@@ -581,7 +621,7 @@ export function buildSpec(mockup, slots, { model, width, height, pageSize } = {}
         hints.push(`Abweichungsfarben des Mockups (gut ${good}, schlecht ${bad}) nicht übernommen: als Text in der Spec zeichnet ChartKitchen in der App alle Abweichungen schwarz. `
             + `Die Kacheln zeigen die Vorgabe des Visuals (${CK_VARIANCE["colors.goodColor"]}, ${CK_VARIANCE["colors.badColor"]}).`);
     }
-    applyLinks(mockup, spec, hints);
+    applyLinks(mockup, spec, hints, pi => pageOut.get(pi), pi => keptIdx.has(pi));
     for (const i of mockup.issues ?? []) {
         if (i.level !== "info" && !ISSUE_OWN.test(i.code ?? "")) { hints.push(`Mockup${i.page ? ` „${i.page}“` : ""}: ${i.text}`); }
     }
@@ -713,8 +753,11 @@ export function mergeBase(built, mockup, prep) {
     const wasPage = new Map(was.pages.map(p => [p.id, p]));
     const pages = [];
     const keptPages = new Set();
-    (mockup.pages ?? []).forEach((mp, i) => {
-        const bt = built.pages[i];
+    // Seite des Imports je Mockup-Seite über den Namen (Altbestand unter meta.addOnly fehlt im Import, die Indizes
+    // stimmen dann nicht mehr überein)
+    const builtByName = new Map(built.pages.map(p => [p.name, p]));
+    (mockup.pages ?? []).forEach(mp => {
+        const bt = builtByName.get(mp.name);
         if (!bt) { return; }
         const bi = pageIndex.get(mp.id), bp = base.pages[bi], wp = wasPage.get(mp.id);
         if (!bp || !wp) { pages.push(bt); return; }
@@ -784,6 +827,7 @@ export function mergeBase(built, mockup, prep) {
             .map(l => ({ from: l.fromVisual, field: l.drillField ?? null })).sort((a, b) => a.from.localeCompare(b.from)));
         setOrDrop(o, "drillthrough", (mp.role ?? "nav") === (wp.role ?? "nav") && into(mockup) === into(was) ? bp.drillthrough : bt.drillthrough);
         setOrDrop(o, "pixelFree", same(mp.pixelFree, wp.pixelFree) ? bp.pixelFree : bt.pixelFree);
+        setOrDrop(o, "framedFrom", bt.framedFrom ?? bp.framedFrom);
         pages.push(o);
     });
     base.pages.forEach((p, i) => { if (!keptPages.has(i)) { hints.push(`Seite „${p.name}“ fehlt im Mockup und entfällt.`); } });
@@ -805,6 +849,8 @@ export function mergeBase(built, mockup, prep) {
     const frameSame = same(frameOf(mockup), frameOf(was));
     takeIf(frameSame, "navigation"); takeIf(frameSame, "resolution");
     if (mockup.app?.shell?.crossFilter === false) { spec.crossFilter = false; }
+    // nur neue Seiten: einmal gesetzt (Ausgangs-Spec oder MockupKitchen), bleibt es
+    if (built.deploy?.addOnly) { spec.deploy = { ...(spec.deploy ?? {}), addOnly: true }; }
     const footer = mockup.zones?.footer?.text ?? "";
     if (footer !== (was.zones.footer?.text ?? "")) { setOrDrop(spec, "footer", footer || undefined); }
     // Gestaltung mit Oberflächen-Stil (MockupKitchen ab 0.15): design wie Kacheln, unverändert → aus der Ausgangs-Spec

@@ -1,18 +1,25 @@
 // dwg mockup pull|push: mit einer laufenden `dwg mockup open`-Sitzung sprechen (Agent neben dem Menschen).
-// Die Sitzung legt %TEMP%\dwg-mockup-sessions\<port>.json an (api, token, spec, pid) und löscht sie beim Ende.
+// Die Sitzung legt %TEMP%\dwg-mockup-sessions\<port>.json an (api, token, spec, pid) und löscht sie beim Ende. Der
+// Ordner ist nur für den Benutzer (0700); einen Ordner eines anderen Benutzers liest dwg nicht (open.mjs, sessionDirProblem).
 import fs from "node:fs";
 import path from "node:path";
-import { SESSION_DIR, shownPath } from "./open.mjs";
+import { SESSION_DIR, shownPath, sessionDirProblem, isLocalApi } from "./open.mjs";
 
 const alive = pid => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === "EPERM"; } };
 
-/** laufende Sitzungen; verwaiste Dateien (Prozess weg) werden entfernt */
+/**
+ * laufende Sitzungen; verwaiste Dateien (Prozess weg) werden entfernt. Der Ordner muss diesem Benutzer gehören (POSIX),
+ * eine Sitzung zählt nur mit einer Adresse auf diesem Rechner (http auf 127.0.0.1, localhost oder [::1]).
+ */
 export function listSessions(dir = SESSION_DIR) {
     if (!fs.existsSync(dir)) { return []; }
+    const bad = sessionDirProblem(dir);
+    if (bad) { throw new Error(`Sitzungsordner unsicher: ${bad}. dwg liest dort keine Sitzungen; den Ordner entfernen (lassen).`); }
     const out = [];
     for (const f of fs.readdirSync(dir).filter(x => /^\d+\.json$/.test(x))) {
         const file = path.join(dir, f);
         let s; try { s = JSON.parse(fs.readFileSync(file, "utf8")); } catch { continue; }
+        if (!isLocalApi(s?.api)) { continue; }
         if (!s?.pid || !alive(s.pid)) { fs.rmSync(file, { force: true }); continue; }
         out.push({ ...s, file });
     }

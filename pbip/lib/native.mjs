@@ -270,19 +270,27 @@ export function themeFragment(reportDir, report, colors) {
 /**
  * Schreibt Bilder und Theme-Fragment in StaticResources/RegisteredResources und trägt sie in report.json ein. Ohne
  * Farben fällt ein früheres Fragment von dwg weg, das eigene Theme des Berichts gilt wieder.
+ * `theme: false` (nur neue Seiten, --add-only): Theme und themeCollection bleiben, wie sie sind; report.json wird nur
+ * geschrieben, wenn ein neues Bild dazukommt (nur dessen Eintrag).
  */
-export function writeResources(reportDir, resources, colors) {
+export function writeResources(reportDir, resources, colors, { theme: withTheme = true } = {}) {
     const rjPath = path.join(reportDir, "definition", "report.json");
     const report = JSON.parse(fs.readFileSync(rjPath, "utf8"));
     const dir = path.join(reportDir, "StaticResources", REGISTERED);
     report.resourcePackages ??= [];
     let reg = report.resourcePackages.find(p => p.type === REGISTERED);
     const ensure = () => { if (!reg) { reg = { name: REGISTERED, type: REGISTERED, items: [] }; report.resourcePackages.push(reg); } return reg; };
+    let added = 0;
     for (const r of resources) {
         fs.mkdirSync(dir, { recursive: true });
         fs.writeFileSync(path.join(dir, r.name), r.data);
         const items = ensure().items;
-        if (!items.some(i => i.name === r.name)) { items.push({ name: r.name, path: r.name, type: "Image" }); }
+        if (!items.some(i => i.name === r.name)) { items.push({ name: r.name, path: r.name, type: "Image" }); added++; }
+    }
+    const images = resources.filter(r => r.kind === "image").map(r => r.name);
+    if (!withTheme) {
+        if (added) { fs.writeFileSync(rjPath, JSON.stringify(report, null, 2) + "\n"); }
+        return { images, theme: null };
     }
     const current = report.themeCollection?.customTheme;
     if (!resources.length && !colors && current?.name !== DWG_THEME) { return { images: [], theme: null }; }
@@ -306,5 +314,5 @@ export function writeResources(reportDir, resources, colors) {
     }
     if (reg && !reg.items.length) { report.resourcePackages = report.resourcePackages.filter(p => p !== reg); }
     fs.writeFileSync(rjPath, JSON.stringify(report, null, 2) + "\n");
-    return { images: resources.filter(r => r.kind === "image").map(r => r.name), theme: theme ? DWG_THEME : null };
+    return { images, theme: theme ? DWG_THEME : null };
 }

@@ -120,13 +120,20 @@ await test("changelogWithVisuals: Zeile unter Unreleased, anlegen, ersetzen, Zei
     assert.ok(d.includes("\r\n") && !/[^\r]\n/.test(d));
 });
 
-await test("Kommandozeile: visuals update ohne Kitchen-Klon meldet den Pfad und endet mit 1", () => {
+await test("Kommandozeile: visuals update ohne Kitchen-Klon meldet den Pfad und endet mit 1, fasst den Klon daneben nicht an", () => {
+    // hermetisch: ein genannter Ordner (--kitchen, DWG_KITCHEN) gilt allein; ../PowerBI-Kitchen- neben dem Repo wird
+    // weder gesucht noch geholt (kein git fetch in fremden Repos), auch wenn es ihn gibt
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "dwg-nokitchen-"));
-    const r = spawnSync(process.execPath, [path.join(ROOT, "dwg.mjs"), "visuals", "update", "--dry-run", "--kitchen", tmp],
-        { encoding: "utf8", cwd: ROOT, env: { ...process.env, DWG_KITCHEN: tmp } });
-    assert.equal(r.status, 1, r.stdout + r.stderr);
-    assert.match(r.stderr, /Kitchen-Repo nicht gefunden/);
-    assert.ok(r.stderr.includes(tmp));
+    const sibling = path.resolve(ROOT, "..", "PowerBI-Kitchen-");
+    for (const [args, env] of [[["--kitchen", tmp], {}], [[], { DWG_KITCHEN: tmp }], [["--kitchen", tmp], { DWG_KITCHEN: tmp }]]) {
+        const r = spawnSync(process.execPath, [path.join(ROOT, "dwg.mjs"), "visuals", "update", "--dry-run", "--no-fetch", ...args],
+            { encoding: "utf8", cwd: tmp, env: { ...process.env, DWG_KITCHEN: "", ...env } });
+        assert.equal(r.status, 1, r.stdout + r.stderr);
+        assert.match(r.stderr, /Kitchen-Repo nicht gefunden/);
+        assert.ok(r.stderr.includes(tmp));
+        assert.ok(!r.stderr.includes(sibling) && !r.stdout.includes("Kitchen-Klon:"), `${args.join(" ")}: ${r.stdout}${r.stderr}`);
+    }
+    fs.rmSync(tmp, { recursive: true, force: true });
 });
 
 console.log(`release: ${n} Tests grün`);

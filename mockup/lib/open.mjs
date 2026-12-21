@@ -208,6 +208,36 @@ function readBody(req) {
 export const SESSION_DIR = path.join(os.tmpdir(), "dwg-mockup-sessions");
 
 /**
+ * Sitzungsordner prüfen (POSIX; unter Windows ist der Temp-Ordner je Benutzer): ein echter Ordner (kein Verweis), der
+ * diesem Benutzer gehört. Sonst könnte ein anderer Benutzer im gemeinsamen /tmp Sitzungsdateien mit eigener Adresse
+ * unterschieben, und pull/push schickten Token und Spec dorthin. Zu offene Rechte stellt dwg auf 0700. null: in Ordnung.
+ */
+export function sessionDirProblem(dir = SESSION_DIR, { uid = typeof process.getuid === "function" ? process.getuid() : null } = {}) {
+    if (process.platform === "win32" || uid == null) { return null; }
+    let st;
+    try { st = fs.lstatSync(dir); } catch { return null; }
+    if (st.isSymbolicLink() || !st.isDirectory()) { return `${dir} ist kein Ordner (Verweis oder Datei)`; }
+    if (st.uid !== uid) { return `${dir} gehört einem anderen Benutzer (uid ${st.uid})`; }
+    if (st.mode & 0o077) { fs.chmodSync(dir, 0o700); }
+    return null;
+}
+
+/** Sitzungsordner anlegen (0700) bzw. prüfen; wirft mit klarer Meldung, wenn er nicht sicher ist */
+export function ensureSessionDir(dir = SESSION_DIR) {
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const p = sessionDirProblem(dir);
+    if (p) { throw new Error(`Sitzungsordner unsicher: ${p}. dwg legt dort keine Sitzung ab und liest keine; den Ordner entfernen (lassen).`); }
+    return dir;
+}
+
+/** Adresse einer Sitzung: nur http auf diesem Rechner (127.0.0.1, localhost, [::1]), ohne Nutzer im Host */
+export function isLocalApi(api) {
+    let u;
+    try { u = new URL(String(api)); } catch { return false; }
+    return u.protocol === "http:" && ["127.0.0.1", "localhost", "[::1]"].includes(u.hostname) && !u.username && !u.password;
+}
+
+/**
  * Live-Stand einer App-Spec in MockupKitchen, ohne HTTP. Dieselbe Sitzung nutzen der Server von `mockup open`
  * (/__dwg/…, siehe serveLive) und `dwg mcp` (Ansicht im Chat über das Werkzeug kitchen_sync, Werkzeuge des Agenten).
  *
@@ -467,7 +497,7 @@ export async function serveLive(live, { source = null, port = 0, session = true 
     // Sitzungsdatei für `dwg mockup pull|push` (nur für diesen Benutzer lesbar, wie der Temp-Ordner)
     const sessionFile = session ? path.join(SESSION_DIR, `${boundPort}.json`) : null;
     if (sessionFile) {
-        fs.mkdirSync(SESSION_DIR, { recursive: true });
+        ensureSessionDir(SESSION_DIR);
         fs.writeFileSync(sessionFile, JSON.stringify({ api: apiUrl, url: page, token, port: boundPort, spec: live.specPath, target: live.target, pid: process.pid, started: new Date().toISOString() }, null, 2), { mode: 0o600 });
     }
     return {
