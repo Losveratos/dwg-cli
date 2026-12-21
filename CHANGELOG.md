@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **MockupKitchen 0.16.0 vendored (21.12.2026).** `mockup build` from Kitchen `main` after the December review
+  (018de9f); the vendored files are unchanged, only the source in `mockup/vendor/manifest.json` moves to `main`.
+
 - **`--add-only` keeps the theme and allows a second deploy (21.12.2026).** `report.json`, the theme and
   `reportExtensions.json` stay untouched; deviation colors, accent and font go into the new visuals, `nativePalette`
   only with a hint. Pages dwg built from the same spec (annotation `dwg.spec`) are replaced; a page of someone else
