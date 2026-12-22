@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Bind a workspace in MockupKitchen: `fabric status`, apps in `fabric list`, `fabric pull --update` (22.12.2026).**
+  `dwg fabric status --json` says whether `fab` is installed and signed in (with account), each with a sentence and
+  the next step, never an exception. `fabric list --workspace` now reads all items in one call and returns reports and
+  Fabric Apps (Rayfin, "App (preview)"); the workspace only holds the built app, so `--local <dir>[;<dir>]` finds the
+  source folder whose `rayfin/.deployments.json` names this workspace and item (or `rayfin.yml` id = item name).
+  `fabric pull --update` refreshes a bound copy: a new target as usual, an earlier dwg pull only when the report
+  changed in the workspace (old folder moved aside as with `--force`), otherwise nothing changes (`unchanged: true`).
+  Tests: `fabric/test/status.mjs`, `list.mjs`, `pull.mjs`.
+
 - **`dwg fabric list` (21.12.2026).** Lists the workspaces your `fab` login can see, or with `--workspace <name|id>` the
   reports in one, through the Fabric REST API (`fab api workspaces`, `workspaces/<id>/items?type=Report`, all pages).
   Read only. `--json` for MockupKitchen, which now lets you pick workspace and report from lists before `fabric pull`.

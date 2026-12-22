@@ -33,7 +33,7 @@ if (a[0] === "export") {
       con === "name" ? 'Data Source="powerbi://api.powerbi.com/v1.0/myorg/Finanzen Prod";initial catalog=Vertrieb;semanticmodelid=bbbbbbbb-0000-0000-0000-000000000001'
                      : "semanticmodelid=bbbbbbbb-0000-0000-0000-000000000001" } };
     w(path.join(d, "definition.pbir"), { version: "4.0", datasetReference: ref });
-    if (!process.env.FAKE_NOPBIR) { w(path.join(d, "definition/pages/pages.json"), { pageOrder: ["p1"] }); w(path.join(d, "definition/pages/p1/page.json"), { displayName: "Seite 1", width: 1280, height: 720 }); }
+    if (!process.env.FAKE_NOPBIR) { w(path.join(d, "definition/pages/pages.json"), { pageOrder: ["p1"] }); w(path.join(d, "definition/pages/p1/page.json"), { displayName: process.env.FAKE_REV ? "Seite 1 neu" : "Seite 1", width: 1280, height: 720 }); }
     else w(path.join(d, "report.json"), {});
   } else if (/\\.SemanticModel$/.test(item)) {
     if (process.env.FAKE_NOMODEL) { console.error("[Forbidden] no access"); process.exit(1); }
@@ -169,6 +169,26 @@ await test("Kommandozeile: --json, Hilfe", async () => {
     assert.match(t.stdout, /Bestehendes Projekt/); assert.match(t.stdout, /--add-only/);
     assert.match(t.stdout, /--model "Finanzen Prod\/Vertrieb"/);
     assert.match(spawnSync(process.execPath, [path.join(ROOT, "dwg.mjs")], { encoding: "utf8" }).stdout, /fabric pull --workspace/);
+});
+
+await test("--update: neu, unverändert (nichts ersetzt), geändert (alter Stand beiseite), fremder Ordner bleibt", async () => {
+    const out = path.join(dir, "upd");
+    const a = await run({ workspace: "Vertrieb", report: "Umsatz", out, update: true });
+    assert.equal(a.unchanged, false); assert.equal(a.changed, false); assert.equal(a.pages, 1);
+    const before = fs.readdirSync(out).sort();
+    const b = await run({ workspace: "Vertrieb", report: "Umsatz", out, update: true });
+    assert.equal(b.unchanged, true); assert.equal(b.modelName, "Vertrieb"); assert.ok(b.model && b.pbip);
+    assert.deepEqual(fs.readdirSync(out).sort(), before, "unverändert: kein Ordner beiseite, nichts Neues");
+    assert.ok(!calls().some(c => c[0] === "export" && /SemanticModel/.test(c[1])), "unverändert: Modell nicht neu geholt");
+    const c = await run({ workspace: "Vertrieb", report: "Umsatz", out, update: true }, { FAKE_REV: "1" });
+    assert.equal(c.unchanged, false); assert.equal(c.changed, true);
+    assert.ok(fs.readdirSync(out).some(f => /^Umsatz\.Report\.vorher-/.test(f)), "geändert: alter Bericht beiseite");
+    assert.match(fs.readFileSync(path.join(out, "Umsatz.Report/definition/pages/p1/page.json"), "utf8"), /Seite 1 neu/);
+    const own = path.join(dir, "upd-eigen");
+    fs.mkdirSync(path.join(own, "Umsatz.Report"), { recursive: true });
+    await assert.rejects(run({ workspace: "Vertrieb", report: "Umsatz", out: own, update: true }), /stammt nicht aus einem vollständigen dwg fabric pull/);
+    const t = spawnSync(process.execPath, [path.join(ROOT, "dwg.mjs"), "fabric", "pull", "--workspace", "Vertrieb", "--report", "Umsatz", "--out", out, "--update", "--json"], { env: env({ FAKE_REV: "1" }), encoding: "utf8" });
+    assert.equal(t.status, 0, t.stderr); assert.equal(JSON.parse(t.stdout).unchanged, true);
 });
 
 fs.rmSync(dir, { recursive: true, force: true });
