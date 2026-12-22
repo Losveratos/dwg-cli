@@ -1,7 +1,7 @@
 // dwg fabric pull: einen Bericht samt Semantikmodell aus einem Fabric-Workspace als PBIP-Ordner holen, nur lesend.
 //
 //   node dwg.mjs fabric pull --workspace <ws> --report <Name> --out <Ordner> [--model <Name>] [--model-workspace <ws>]
-//                            [--no-model] [--force] [--json]
+//                            [--no-model] [--force | --update] [--json]
 //
 // Ablauf mit der Anmeldung der Fabric CLI (fab auth login), ohne Token in dwg:
 //   1. fab export "<ws>.Workspace/<Name>.Report" -o <Ordner> -f        → <Ordner>/<Name>.Report (PBIR)
@@ -93,6 +93,9 @@ export function freshOut(out, repName, when = new Date()) {
  * @param {string} [o.modelWorkspace] Workspace des Modells (sonst aus der Verbindung bzw. der des Berichts)
  * @param {boolean} [o.noModel] nur den Bericht
  * @param {boolean} [o.force]   einen früheren vollständigen Pull ersetzen (der alte Ordner wird beiseitegelegt, nicht gelöscht)
+ * @param {boolean} [o.update]  auffrischen (für gebundene Workspaces in MockupKitchen): fehlt der Bericht im Ziel, wie ein
+ *                              normaler Pull; liegt dort ein früherer Pull von dwg, nur dann ersetzen (wie --force), wenn
+ *                              sich der Bericht im Workspace geändert hat, sonst bleibt alles, wie es ist (unchanged: true)
  *
  * Wiederholbar: fab exportiert in einen Temp-Ordner neben dem Ziel (<out>/.dwg-pull-…); erst wenn Bericht (und Modell)
  * vollständig da sind, kommen sie an ihren Platz. Bricht fab ab (Timeout, Netz), bleibt das Ziel unverändert, und
@@ -107,7 +110,7 @@ export async function pull(o, { runner = defaultRunner, env = process.env, log =
     const known = readPullMarker(out).reports[repName];
     if (fs.existsSync(repDir)) {
         const fresh = freshOut(out, repName, now());
-        if (!o.force) {
+        if (!o.force && !o.update) {
             throw new Error(`${repDir} gibt es schon. Zwei Wege: einen neuen Zielordner wählen, z. B. --out "${fresh}", `
                 + `oder --force: holt neu und legt den alten Ordner beiseite (${repName}.vorher-<Zeit>, nichts wird gelöscht).`);
         }
@@ -138,6 +141,15 @@ export async function pull(o, { runner = defaultRunner, env = process.env, log =
         if (!fs.existsSync(defDir)) { throw new Error(`fab export hat keinen Ordner ${path.join(repName, "definition")} geschrieben. Der Bericht ist nicht im PBIR-Format (in Power BI Desktop als PBIR speichern bzw. die Vorschau „PBIR“ im Workspace einschalten).`); }
         // Stand im Service, wie geholt (vor dem Umstellen auf das lokale Modell): für den Vergleich vor dem Deploy
         const hash = reportHash(tRep);
+        // --update und unverändert im Workspace: nichts ersetzen, auch das Modell nicht
+        if (o.update && known && fs.existsSync(repDir) && known.reportHash === hash) {
+            const pages = (() => { try { return fs.readdirSync(path.join(repDir, "definition", "pages"), { withFileTypes: true }).filter(e => e.isDirectory()).length; } catch { return 0; } })();
+            const md = known.modelDir ? path.join(out, known.modelDir) : null;
+            return { out, report: repDir, model: md && fs.existsSync(md) ? md : null, modelName: known.model ?? null, modelWorkspace: known.modelWorkspace ?? null,
+                pbip: path.join(out, `${fsSafe(rep)}.pbip`), pages, workspace: ws, pulledAt: known.pulledAt ?? null, marker: path.join(out, PULL_MARKER),
+                unchanged: true, changed: false, notes: ["Im Workspace unverändert seit dem letzten Holen."] };
+        }
+        const force = !!o.force || (!!o.update && !!known);
 
         let model = null, modelWs = o.modelWorkspace ? strip(o.modelWorkspace, ".Workspace") : null;
         const pbirFile = path.join(tRep, "definition.pbir");
@@ -162,7 +174,7 @@ export async function pull(o, { runner = defaultRunner, env = process.env, log =
         let modelDir = null, modelNew = false;
         if (model) {
             modelDir = path.join(out, `${fsSafe(model)}.SemanticModel`);
-            if (fs.existsSync(modelDir) && !o.force) { notes.push(`${path.basename(modelDir)} gibt es schon, nicht neu geholt.`); }
+            if (fs.existsSync(modelDir) && !force) { notes.push(`${path.basename(modelDir)} gibt es schon, nicht neu geholt.`); }
             else {
                 try { await run(["export", `${modelWs}.Workspace/${model}.SemanticModel`, "-o", tmp, "-f"], `Modell „${model}“ holen`); modelNew = fs.existsSync(path.join(tmp, path.basename(modelDir))); }
                 catch (e) { notes.push(`Modell „${model}“ nicht geholt (${e.message.split("\n")[0]}). MockupKitchen liest dann nur den Bericht.`); }
@@ -189,7 +201,7 @@ export async function pull(o, { runner = defaultRunner, env = process.env, log =
         place(repName, repDir);
         if (modelNew) { place(path.basename(modelDir), modelDir); }
         const pbip = path.join(out, `${fsSafe(rep)}.pbip`);
-        if (!fs.existsSync(pbip) || o.force) {
+        if (!fs.existsSync(pbip) || force) {
             fs.writeFileSync(pbip, JSON.stringify({ $schema: "https://developer.microsoft.com/json-schemas/fabric/pbip/pbipProperties/1.0.0/schema.json",
                 version: "1.0", artifacts: [{ report: { path: repName } }], settings: { enableAutoRecovery: true } }, null, 2) + "\n");
         }
@@ -198,7 +210,7 @@ export async function pull(o, { runner = defaultRunner, env = process.env, log =
             modelDir: modelDir ? path.basename(modelDir) : null });
         const pages = (() => { try { return fs.readdirSync(path.join(repDir, "definition", "pages"), { withFileTypes: true }).filter(e => e.isDirectory()).length; } catch { return 0; } })();
         return { out, report: repDir, model: modelDir, modelName: modelDir ? model : null, modelWorkspace: modelDir ? modelWs : null, pbip, pages, workspace: ws, pulledAt,
-            marker: path.join(out, PULL_MARKER), notes };
+            marker: path.join(out, PULL_MARKER), unchanged: false, changed: !!known, notes };
     } finally {
         fs.rmSync(tmp, { recursive: true, force: true });
     }
@@ -208,17 +220,19 @@ export async function pull(o, { runner = defaultRunner, env = process.env, log =
 export const deployModelArg = r => (r.modelName ? (r.modelWorkspace && r.modelWorkspace.toLowerCase() !== r.workspace.toLowerCase() ? `${r.modelWorkspace}/${r.modelName}` : r.modelName) : null);
 
 /** Kommandozeile: dwg fabric pull … */
-export const USAGE = `dwg fabric pull --workspace <ws> --report <Bericht> --out <Ordner> [--model <Modell>] [--model-workspace <ws>] [--no-model] [--force] [--json]
+export const USAGE = `dwg fabric pull --workspace <ws> --report <Bericht> --out <Ordner> [--model <Modell>] [--model-workspace <ws>] [--no-model] [--force | --update] [--json]
   Holt Bericht und Semantikmodell mit deiner fab-Anmeldung als PBIP-Ordner (nur lesend). Nach einem Abbruch läuft
   derselbe Befehl noch einmal. Liegt der Bericht im Ziel schon: neuen --out wählen (z. B. mit Datum) oder --force
-  (holt einen früheren Pull neu und legt den alten Ordner beiseite).`;
+  (holt einen früheren Pull neu und legt den alten Ordner beiseite). --update: wie --force, aber nur, wenn sich der
+  Bericht im Workspace geändert hat; sonst bleibt alles, wie es ist.`;
 
 export async function main(a, deps) {
     if (a.help || a.h) { console.log(USAGE); return 0; }
     const r = await pull({ workspace: a.workspace, report: a.report, out: a.out, model: a.model === true ? undefined : a.model,
-        modelWorkspace: a["model-workspace"] === true ? undefined : a["model-workspace"], noModel: !!a["no-model"], force: !!a.force },
+        modelWorkspace: a["model-workspace"] === true ? undefined : a["model-workspace"], noModel: !!a["no-model"], force: !!a.force, update: !!a.update },
     { ...deps, log: a.json ? () => {} : s => console.error(s) });
     if (a.json) { console.log(JSON.stringify(r, null, 2)); return 0; }
+    if (r.unchanged) { console.log(`${path.basename(r.report)} ist im Workspace „${r.workspace}“ unverändert, ${r.out} bleibt, wie er ist.`); return 0; }
     console.log(`Geholt aus „${r.workspace}“: ${path.basename(r.report)} (${r.pages} Seiten)${r.model ? ` und ${path.basename(r.model)}` : ", ohne Modell"} nach ${r.out}`);
     if (r.notes.length) { console.log(`\nHinweise:\n  ${r.notes.join("\n  ")}`); }
     console.log(`\nWeiter: in MockupKitchen „Bestehendes Projekt“ und den Ordner ${r.out} wählen (danach „In DatenWG-Standards bringen“).`);

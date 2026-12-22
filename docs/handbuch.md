@@ -730,8 +730,14 @@ nennt (auch aus einem anderen Workspace) oder du es mit `--model` angibst; `--no
 node dwg.mjs fabric pull --workspace Vertrieb --report Umsatz --out ./vertrieb-pbip
 ```
 
-Welche Workspaces und Berichte es gibt, zeigt `fabric list` (ohne `--workspace` die Workspaces, mit die Berichte
-darin). Die Claude-App bietet beides als Listen an.
+Welche Workspaces, Berichte und Fabric Apps es gibt, zeigt `fabric list` (ohne `--workspace` die Workspaces, mit die
+Berichte und Apps darin). Eine Fabric App liegt im Workspace nur gebaut, ohne Quellcode: `--local ~/Projekte` sucht
+darunter den Quellordner, dessen `rayfin/.deployments.json` diesen Workspace und dieses Item nennt. Ob `fab` bereit
+ist, sagt `fabric status` (mit `--json` für die App: Satz und nächster Schritt je Punkt).
+
+Die Claude-App bindet einen Workspace: Sie merkt ihn sich, zeigt seine Berichte und Apps und frischt die Kopie beim
+Öffnen mit `fabric pull --update` auf. Das holt nur neu, wenn sich der Bericht im Workspace geändert hat, und legt den
+alten Stand dann beiseite; sonst bleibt alles, wie es ist.
 
 Danach ist der Ordner ein normales PBIP: in MockupKitchen „Bestehendes Projekt“ öffnen und rahmen, dann mit
 `deploy --add-only` zurück. Die Verbindung zum Modell im Workspace liegt als `definition.pbir.fabric` daneben.
