@@ -730,6 +730,9 @@ nennt (auch aus einem anderen Workspace) oder du es mit `--model` angibst; `--no
 node dwg.mjs fabric pull --workspace Vertrieb --report Umsatz --out ./vertrieb-pbip
 ```
 
+Welche Workspaces und Berichte es gibt, zeigt `fabric list` (ohne `--workspace` die Workspaces, mit die Berichte
+darin). Die Claude-App bietet beides als Listen an.
+
 Danach ist der Ordner ein normales PBIP: in MockupKitchen „Bestehendes Projekt“ öffnen und rahmen, dann mit
 `deploy --add-only` zurück. Die Verbindung zum Modell im Workspace liegt als `definition.pbir.fabric` daneben.
 In der Claude-App heißt der Weg „Aus Fabric holen“.

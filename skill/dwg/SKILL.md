@@ -44,7 +44,7 @@ du Specs entwerfen und erklären, aber nichts erzeugen oder testen.
 | PBIP-Generator | `pbip/` | `dwg pbip new` · `register` · `pages`, `dwg validate` gegen die offiziellen PBIR-Schemas |
 | MockupKitchen-Bausteine | `mockup/`, `layout/` | `dwg lint --spec` (Pixelraster, Barrierefreiheit), `dwg mockup import` (mockup-spec.json oder Export-ZIP aus MockupKitchen, specVersion 3 und 4 → App-Spec, auch Handy-Format), `dwg mockup export` (App-Spec → MockupKitchen-Stand, zurück mit `import --base`; `--app` liest eine von dwg gebaute Rayfin-App), `dwg mockup open` (Rundlauf im Browser ohne Dateien von Hand), `dwg mcp` (MCP-Server: MockupKitchen im Chat mit dem Agenten, Ablauf I), `dwg mockup build` (aus dem Kitchen-Repo holen; nicht von Hand ändern, `--check` läuft in der CI) |
 | Modell | `model/` | `dwg model check` (Reifeprüfung des Semantikmodells für P&L und ChartKitchen, Ampel und Fix je Punkt), `dwg model scaffold` (Fehlendes anlegen über `te`, Ablauf J) |
-| Fabric | `fabric/` | `dwg fabric pull` (Bericht und Modell aus dem Workspace als PBIP holen, nur lesend, Ablauf M), `dwg fabric serve` (MCP-Server: Semantikmodelle mit der `fab`-Anmeldung lesen) |
+| Fabric | `fabric/` | `dwg fabric list` (Workspaces und Berichte, nur lesend), `dwg fabric pull` (Bericht und Modell aus dem Workspace als PBIP holen, nur lesend, Ablauf M), `dwg fabric serve` (MCP-Server: Semantikmodelle mit der `fab`-Anmeldung lesen) |
 | Sandbox | `sandbox/` | `dwg sandbox` (Ablauf K): synthetische Beispieldaten aus TMDL oder Gold-Lakehouse, Sandbox in Fabric, am Ende nur die Verbindung tauschen |
 | Beispiele | `specs/`, `examples/` | `spike.json`, `guv.json`, `showcase.json` (jedes Template eine Seite) mit Modellen und Berichten |
 
@@ -362,7 +362,8 @@ Für „rahme unseren bestehenden Bericht (oder die Fabric App) in unsere Standa
 Seiten heißen „<alter Name> (Standard)“ (dieselbe Endung in Deutsch und Englisch) und kommen daneben. Voraussetzung:
 MockupKitchen ab 0.16.0 (Einstieg „Bestehendes Projekt“, Export mit `meta.addOnly`).
 
-1. **Holen**, wenn der Bericht nur im Workspace liegt (nur lesend, mit der `fab`-Anmeldung):
+1. **Holen**, wenn der Bericht nur im Workspace liegt (nur lesend, mit der `fab`-Anmeldung). Namen unklar:
+   `node dwg.mjs fabric list` (Workspaces), `node dwg.mjs fabric list --workspace "<ws>"` (Berichte darin).
    `node dwg.mjs fabric pull --workspace "<ws>" --report "<Bericht>" --out <Ordner>`. Bricht `fab` ab (Timeout, Netz),
    bleibt das Ziel unverändert: denselben Befehl noch einmal. Liegt der Bericht im Ziel schon, nennt die Meldung zwei
    Wege: neuer Zielordner mit Datum (`--out <Ordner>-2026-12-21`) oder `--force` (holt neu und legt den alten

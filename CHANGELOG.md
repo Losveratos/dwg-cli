@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **`dwg fabric list` (21.12.2026).** Lists the workspaces your `fab` login can see, or with `--workspace <name|id>` the
+  reports in one, through the Fabric REST API (`fab api workspaces`, `workspaces/<id>/items?type=Report`, all pages).
+  Read only. `--json` for MockupKitchen, which now lets you pick workspace and report from lists before `fabric pull`.
+  Test: `fabric/test/list.mjs` with a fake `fab`.
+
 - **MockupKitchen 0.16.0 vendored (21.12.2026).** `mockup build` from Kitchen `main` after the December review
   (018de9f); the vendored files are unchanged, only the source in `mockup/vendor/manifest.json` moves to `main`.
 

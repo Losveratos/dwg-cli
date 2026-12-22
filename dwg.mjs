@@ -123,6 +123,9 @@ const HELP = `dwg · eine App-Spec für Fabric App und Power BI
   fabric serve                           MCP-Server über stdio: Semantikmodelle mit der Anmeldung der Fabric CLI lesen
                                          (find_models, execute_dax über executeQueries), z. B. für StoryKitchen
   fabric check                           prüft, ob fab angemeldet ist und die Power-BI-API erreicht
+  fabric list [--workspace <ws>] [--json]
+                                         Workspaces bzw. die Berichte darin auflisten (nur lesend, fab api), für die
+                                         Auswahl vor fabric pull
   fabric pull --workspace <ws> --report <Name> --out <Ordner> [--model <Name>] [--model-workspace <ws>] [--no-model]
               [--force] [--json]
                                          Bericht (PBIR) und Semantikmodell (TMDL) aus dem Workspace als PBIP-Ordner holen,
@@ -381,6 +384,10 @@ try {
         }
     } else if (cmd === "mockup" && sub === "open") {
         process.exit(await mockupOpen(rest));
+    } else if (cmd === "fabric" && sub === "list") {
+        // Workspaces bzw. Berichte eines Workspace (nur lesend), für die Auswahl vor fabric pull
+        const m = await import("./fabric/list.mjs");
+        process.exit(await m.main(args(rest)));
     } else if (cmd === "fabric" && sub === "pull") {
         // Bericht und Modell aus dem Workspace als PBIP-Ordner (nur lesend, Anmeldung der Fabric CLI)
         const m = await import("./fabric/pull.mjs");
