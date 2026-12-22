@@ -107,6 +107,6 @@ export declare const ROLES: {
     };
 };
 export declare const VERSIONS: {
-    readonly chartkitchen: "1.62.0.0";
-    readonly pnl: "1.12.0.0";
+    readonly chartkitchen: "1.63.0.0";
+    readonly pnl: "1.13.0.0";
 };

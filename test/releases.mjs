@@ -30,7 +30,8 @@ check("PBIR-Schemas wie im Beispielbericht", ["report", "page", "visualContainer
 check("fünf Ebenen der Parität", rel.parity.map(p => p.level).join(",") === "struktur,darstellung,daten,interaktion,dienst");
 check("pbir: nicht kommerziell und optional", rel.external.some(e => e.tool === "pbir" && e.commercial === "nein" && e.optional));
 const docs = read("README.md") + read("docs/handbuch.md") + read("RELEASES.md");
-check("Doku nennt keine älteren Visual-Versionen", !/ChartKitchen 1\.(?!62)\d+\.0\.0 and P&L Statement|ChartKitchen 1\.(?!62)\d+\.0\.0 und P&L Statement/.test(docs));
+check("Doku nennt keine älteren Visual-Versionen", (docs.match(/ChartKitchen \d+(?:\.\d+){3} (?:and|und) P&L Statement \d+(?:\.\d+){3}/g) ?? [])
+    .every(m => m.includes(`ChartKitchen ${bv.chartkitchen} `) && m.endsWith(` ${bv.pnl}`)));
 check("RELEASES.md nennt Release, Visuals und Templates", [rel.release, bv.chartkitchen, bv.pnl, `${list.length} (`].every(s => read("RELEASES.md").includes(s)));
 check("CHANGELOG hat einen Abschnitt für das Release", new RegExp(`^## v?${rel.release.replace(/\./g, "\\.")}\\b`, "m").test(read("CHANGELOG.md")));
 console.log(`releases: ${n - fails} von ${n} ok`);
