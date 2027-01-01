@@ -325,7 +325,13 @@ function nativeTileOf(v, label, hints) {
         return { visual: "table", ...title, bindings: { ...(rows.length ? { rows } : {}), ...(values.length ? { values } : {}) }, ...(columnFormats.length ? { columnFormats } : {}) };
     }
     const r = Object.fromEntries(Object.entries(roles).map(([k, l]) => [k, mockRefs(l)]).filter(([, l]) => l.length));
-    hints.push(`${label}: ${v.kind}${v.engine ? ` (${v.engine})` : ""} baut dwg nicht, als Platzhalter übernommen (App und Bericht zeigen ein beschriftetes Feld).`);
+    if (v.engine === "deneb") {
+        // Deneb-Kachel (MockupKitchen ab 0.17): dwg hat keinen Deneb-Baustein; Einstellungen stehen nur im Mockup
+        const set = Object.keys(v.deneb?.settings ?? {});
+        hints.push(`${label}: ${v.kind} als Deneb-Chart baut dwg nicht, als Platzhalter übernommen (App und Bericht zeigen ein beschriftetes Feld). In Power BI baut es der Skill mockup-to-powerbi; für dwg im Mockup ChartKitchen wählen.`
+            + (set.length ? ` Deneb-Einstellungen nicht übernommen: ${set.join(", ")}.` : ""));
+    }
+    else { hints.push(`${label}: ${v.kind}${v.engine ? ` (${v.engine})` : ""} baut dwg nicht, als Platzhalter übernommen (App und Bericht zeigen ein beschriftetes Feld).`); }
     return { visual: "placeholder", ...title, kind: v.kind, ...(v.engine ? { engine: v.engine } : {}), ...(Object.keys(r).length ? { roles: r } : {}), ...(v.content ? { text: v.content } : {}) };
 }
 

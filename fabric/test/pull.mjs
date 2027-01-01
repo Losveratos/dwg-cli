@@ -37,7 +37,7 @@ if (a[0] === "export") {
     else w(path.join(d, "report.json"), {});
   } else if (/\\.SemanticModel$/.test(item)) {
     if (process.env.FAKE_NOMODEL) { console.error("[Forbidden] no access"); process.exit(1); }
-    w(path.join(out, item, "definition/model.tmdl"), "model Model\\n"); w(path.join(out, item, "definition/tables/Kennzahlen.tmdl"), "table Kennzahlen\\n\\tmeasure Umsatz = 0\\n");
+    w(path.join(out, item, "definition/model.tmdl"), "model Model\\n"); w(path.join(out, item, "definition/tables/Kennzahlen.tmdl"), "table Kennzahlen\\n\\tmeasure Umsatz = " + (process.env.FAKE_MODELREV || "0") + "\\n");
   }
   console.log("Exported"); process.exit(0);
 }
@@ -179,7 +179,7 @@ await test("--update: neu, unverändert (nichts ersetzt), geändert (alter Stand
     const b = await run({ workspace: "Vertrieb", report: "Umsatz", out, update: true });
     assert.equal(b.unchanged, true); assert.equal(b.modelName, "Vertrieb"); assert.ok(b.model && b.pbip);
     assert.deepEqual(fs.readdirSync(out).sort(), before, "unverändert: kein Ordner beiseite, nichts Neues");
-    assert.ok(!calls().some(c => c[0] === "export" && /SemanticModel/.test(c[1])), "unverändert: Modell nicht neu geholt");
+    assert.ok(!calls().some(c => c[0] === "import" || c[0] === "set" || c[0] === "rm"), "nur lesend");
     const c = await run({ workspace: "Vertrieb", report: "Umsatz", out, update: true }, { FAKE_REV: "1" });
     assert.equal(c.unchanged, false); assert.equal(c.changed, true);
     assert.ok(fs.readdirSync(out).some(f => /^Umsatz\.Report\.vorher-/.test(f)), "geändert: alter Bericht beiseite");
@@ -189,6 +189,51 @@ await test("--update: neu, unverändert (nichts ersetzt), geändert (alter Stand
     await assert.rejects(run({ workspace: "Vertrieb", report: "Umsatz", out: own, update: true }), /stammt nicht aus einem vollständigen dwg fabric pull/);
     const t = spawnSync(process.execPath, [path.join(ROOT, "dwg.mjs"), "fabric", "pull", "--workspace", "Vertrieb", "--report", "Umsatz", "--out", out, "--update", "--json"], { env: env({ FAKE_REV: "1" }), encoding: "utf8" });
     assert.equal(t.status, 0, t.stderr); assert.equal(JSON.parse(t.stdout).unchanged, true);
+});
+
+await test("--update: nur das Modell geändert, ersetzt nur das Modell; eigene Änderungen, alte Merkdatei, Modell nicht erreichbar", async () => {
+    const out = path.join(dir, "updm"), o = { workspace: "Vertrieb", report: "Umsatz", out, update: true };
+    const tab = path.join(out, "Vertrieb.SemanticModel/definition/tables/Kennzahlen.tmdl");
+    const olds = k => fs.readdirSync(out).filter(f => f.startsWith(`${k}.vorher-`));
+    const entry = () => readPullMarker(out).reports["Umsatz.Report"];
+    await run(o);
+    const first = entry();
+    assert.match(first.modelHash, /^[0-9a-f]{64}$/);
+    // eigene Änderung an Bericht und Modell, im Workspace nichts neu: beides bleibt
+    fs.writeFileSync(path.join(out, "Umsatz.Report", "lokal.txt"), "x");
+    fs.appendFileSync(tab, "\t/// lokal\n");
+    let r = await run(o);
+    assert.equal(r.unchanged, true); assert.equal(r.modelChanged, false);
+    assert.match(fs.readFileSync(tab, "utf8"), /lokal/);
+    // Modell im Workspace neu: nur das Modell ersetzt, das alte beiseite, der Bericht bleibt
+    r = await run(o, { FAKE_MODELREV: "42" });
+    assert.equal(r.unchanged, false); assert.equal(r.changed, true); assert.equal(r.modelChanged, true);
+    assert.match(fs.readFileSync(tab, "utf8"), /Umsatz = 42/);
+    assert.equal(olds("Vertrieb.SemanticModel").length, 1); assert.equal(olds("Umsatz.Report").length, 0);
+    assert.ok(fs.existsSync(path.join(out, "Umsatz.Report", "lokal.txt")));
+    assert.match(r.notes[0], /Bericht im Workspace unverändert, das Modell ist neu geholt/);
+    assert.notEqual(entry().modelHash, first.modelHash); assert.equal(entry().reportHash, first.reportHash); assert.equal(entry().pulledAt, first.pulledAt);
+    // Modell nicht erreichbar: der frühere Stand bleibt, mit Hinweis
+    r = await run(o, { FAKE_NOMODEL: "1" });
+    assert.equal(r.unchanged, true); assert.ok(r.model);
+    assert.ok(r.notes.some(t => /nicht geholt.*Der frühere Stand des Modells bleibt/.test(t)));
+    // --no-model: nur der Bericht wird verglichen
+    r = await run({ ...o, noModel: true }, { FAKE_MODELREV: "43" });
+    assert.equal(r.unchanged, true); assert.ok(r.model);
+    assert.ok(!calls().some(c => /SemanticModel/.test(c[1])));
+    // Merkdatei von vor dem Modellvergleich: gleicher Stand ersetzt nichts und trägt die Prüfsumme nach
+    const m = readPullMarker(out); delete m.reports["Umsatz.Report"].modelHash;
+    fs.writeFileSync(path.join(out, ".dwg-fabric-pull.json"), JSON.stringify(m));
+    r = await run(o, { FAKE_MODELREV: "42" });
+    assert.equal(r.unchanged, true); assert.match(entry().modelHash, /^[0-9a-f]{64}$/);
+    assert.equal(olds("Vertrieb.SemanticModel").length, 1);
+    // beim ersten Holen kein Modell bekommen: das Auffrischen holt es nach und stellt den Bericht darauf um
+    const out2 = path.join(dir, "updn");
+    assert.equal((await run({ ...o, out: out2 }, { FAKE_NOMODEL: "1" })).model, null);
+    r = await run({ ...o, out: out2 });
+    assert.equal(r.modelChanged, true); assert.equal(path.basename(r.model), "Vertrieb.SemanticModel");
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(out2, "Umsatz.Report/definition.pbir"), "utf8")).datasetReference, { byPath: { path: "../Vertrieb.SemanticModel" } });
+    assert.equal(readPullMarker(out2).reports["Umsatz.Report"].modelWorkspace, "Finanzen Prod");
 });
 
 fs.rmSync(dir, { recursive: true, force: true });

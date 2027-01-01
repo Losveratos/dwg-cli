@@ -132,7 +132,7 @@ const HELP = `dwg · eine App-Spec für Fabric App und Power BI
               [--force | --update] [--json]
                                          Bericht (PBIR) und Semantikmodell (TMDL) aus dem Workspace als PBIP-Ordner holen,
                                          nur lesend (fab export), wiederholbar; --force holt neu und legt den alten
-                                         Ordner beiseite, --update nur, wenn sich der Bericht im Workspace geändert hat.
+                                         Ordner beiseite, --update nur, was sich im Workspace geändert hat.
                                          definition.pbir zeigt danach aufs geholte Modell, die
                                          Verbindung steht in definition.pbir.fabric. Für MockupKitchen „Bestehendes
                                          Projekt“; zurück mit deploy --pbip <Ordner> --add-only

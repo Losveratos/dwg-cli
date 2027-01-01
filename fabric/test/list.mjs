@@ -24,7 +24,7 @@ if (a[0] !== "api") { console.error("?"); process.exit(2); }
 const u = a[1];
 if (u === "workspaces") out(200, { value: [{ id: "11111111-0000-0000-0000-000000000001", displayName: "Vertrieb Prod", type: "Workspace" }, { id: "22222222-0000-0000-0000-000000000002", displayName: "My workspace", type: "Personal" }], continuationToken: "abc" });
 if (u === "workspaces?continuationToken=abc") out(200, { value: [{ id: "33333333-0000-0000-0000-000000000003", displayName: "Finanzen", type: "Workspace" }] });
-if (u === "workspaces/11111111-0000-0000-0000-000000000001/items") out(200, { value: [{ id: "r2", displayName: "Umsatz", type: "Report" }, { id: "r1", displayName: "Absatz", type: "Report" }, { id: "m1", displayName: "Vertrieb", type: "SemanticModel" }, { id: "a1", displayName: "Vertrieb App", type: "App" }, { id: "a2", displayName: "dwg-guv", type: "App" }, { id: "a3", displayName: "Fremd", type: "App" }, { id: "o1", displayName: "Org", type: "OrgApp" }] });
+if (u === "workspaces/11111111-0000-0000-0000-000000000001/items") out(200, { value: [{ id: "r2", displayName: "Umsatz", type: "Report" }, { id: "r1", displayName: "Absatz", type: "Report" }, { id: "m1", displayName: "Vertrieb", type: "SemanticModel" }, { id: "a1", displayName: "Vertrieb App", type: "App" }, { id: "a2", displayName: "dwg-guv", type: "AppBackend" }, { id: "a3", displayName: "Fremd", type: "App" }, { id: "o1", displayName: "Org", type: "OrgApp" }] });
 console.error("unbekannt " + u); process.exit(3);
 `, { mode: 0o755 });
 
@@ -48,7 +48,7 @@ await test("Berichte nach Name, ID, Groß-/Kleinschreibung und .Workspace", asyn
 });
 
 await test("Fabric Apps im Workspace, Quellordner über rayfin/.deployments.json und rayfin.yml-id", async () => {
-    assert.ok(isAppType("App") && isAppType("FabricApp") && !isAppType("OrgApp") && !isAppType("Report"));
+    assert.ok(isAppType("AppBackend") && isAppType("App") && isAppType("FabricApp") && !isAppType("OrgApp") && !isAppType("Report"));
     const root = path.join(dir, "Projekte");
     const mk = (name, id, dep) => {
         const d = path.join(root, ...name.split("/"));

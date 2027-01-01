@@ -736,8 +736,9 @@ darunter den Quellordner, dessen `rayfin/.deployments.json` diesen Workspace und
 ist, sagt `fabric status` (mit `--json` für die App: Satz und nächster Schritt je Punkt).
 
 Die Claude-App bindet einen Workspace: Sie merkt ihn sich, zeigt seine Berichte und Apps und frischt die Kopie beim
-Öffnen mit `fabric pull --update` auf. Das holt nur neu, wenn sich der Bericht im Workspace geändert hat, und legt den
-alten Stand dann beiseite; sonst bleibt alles, wie es ist.
+Öffnen mit `fabric pull --update` auf. Das holt nur neu, was sich im Workspace geändert hat, und legt den alten Stand
+dann beiseite: Bericht und Modell, oder nur das Modell, wenn der Bericht gleich geblieben ist. Sonst bleibt alles, wie
+es ist. Zum Vergleichen wird das Modell jedes Mal mit exportiert (`--no-model` spart das).
 
 Danach ist der Ordner ein normales PBIP: in MockupKitchen „Bestehendes Projekt“ öffnen und rahmen, dann mit
 `deploy --add-only` zurück. Die Verbindung zum Modell im Workspace liegt als `definition.pbir.fabric` daneben.
