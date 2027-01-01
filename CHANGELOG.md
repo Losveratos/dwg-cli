@@ -7,6 +7,16 @@
   were wrong: formulas with blank accounts, FY outlook with a column category, losses in % of revenue (now with a minus),
   AC plus FC in one month for costs, the variance bridge with new and discontinued categories, Δ panels in small tiles.
   To update an app, run `app page` again and redeploy; for a report, register the new `.pbiviz`.
+- **Fixes from the Kitchen review (01.01.2027).**
+  - `fabric list` recognises Fabric Apps by their documented item type `AppBackend`; before, the app list stayed empty.
+  - `fabric pull --update` also compares the semantic model (`modelHash` in `.dwg-fabric-pull.json`, `modelChanged` in
+    the result). If only the model changed, only the model is replaced (old one moved aside); a model that could not be
+    read the first time is fetched later; if it can't be read now, the earlier copy stays. The model is exported on
+    every update for this; `--no-model` skips it.
+  - MockupKitchen 0.17 vendored (Kitchen `main` 76ebc0f): `mockup import` accepts mockups with Deneb tiles again instead
+    of stopping at the schema. dwg does not build Deneb, so they become placeholders with kind, engine and roles; the
+    hint names the way in Power BI and the Deneb settings that are not carried over. New golden spec `pbi-deneb`.
+  - Tests: `fabric/test/list.mjs`, `fabric/test/pull.mjs`, `mockup/test/unit.mjs`.
 
 - **Bind a workspace in MockupKitchen: `fabric status`, apps in `fabric list`, `fabric pull --update` (22.12.2026).**
   `dwg fabric status --json` says whether `fab` is installed and signed in (with account), each with a sentence and

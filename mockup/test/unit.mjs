@@ -649,11 +649,11 @@ if (!python) {
 
     // ---------------------------------------------------------------- Vertrag specVersion 4 (Golden-Specs aus dem Kitchen-Repo)
     const CON = path.join(HERE, "contract");
-    const HASH = { "pbi-quer-ansichten-wechsel": "95942c58", "pbi-handy": "69a97e87", "app-quer-burger": "9d8ff0ca", "app-handy-chips-aus": "107bd04c", "pbi-raster-frei-en": "5fd168da" };
+    const HASH = { "pbi-quer-ansichten-wechsel": "95942c58", "pbi-handy": "69a97e87", "app-quer-burger": "9d8ff0ca", "app-handy-chips-aus": "107bd04c", "pbi-raster-frei-en": "5fd168da", "pbi-deneb": "68c32e70" };
     const con = n => readJson(path.join(CON, `${n}.mockup-spec.json`));
     const cimp = Object.fromEntries(CONTRACT.map(n => [n, importMockup({ input: path.join(CON, `${n}.mockup-spec.json`) })]));
 
-    test("Vertrag v4: fünf Golden-Specs 1:1 aus dem Kitchen-Repo (Manifest), specVersion 4, Hash wie vereinbart", () => {
+    test("Vertrag v4: Golden-Specs 1:1 aus dem Kitchen-Repo (Manifest), specVersion 4, Hash wie vereinbart", () => {
         assert.deepEqual(CONTRACT.slice().sort(), Object.keys(HASH).sort());
         const { manifest } = verifyVendor();
         for (const n of CONTRACT) {
@@ -672,12 +672,24 @@ if (!python) {
         assert.deepEqual(r.stdout.trim().split(/\r?\n/), CONTRACT.map(n => HASH[n]));
     });
 
-    test("Vertrag v4: jede Golden-Spec durch mockup import und dwg lint 0/0/0", () => {
+    test("Vertrag v4: jede Golden-Spec durch mockup import und dwg lint ohne Fehler", () => {
         for (const n of CONTRACT) {
             const l = lintSpec(cimp[n].spec);
-            assert.deepEqual(l.counts, { error: 0, warn: 0, info: 0 }, `${n}\n${formatFindings(l)}`);
+            // pbi-deneb: eine Kachel trägt ihren Titel im Deneb-Chart, der Platzhalter hat also keinen
+            assert.deepEqual(l.counts, { error: 0, warn: n === "pbi-deneb" ? 1 : 0, info: 0 }, `${n}\n${formatFindings(l)}`);
             assert.ok(!cimp[n].hints.some(h => /specVersion/.test(h)), n);
         }
+    });
+
+    test("Vertrag v4: Deneb-Kacheln kommen als Platzhalter mit Art, Engine und Rollen, der Hinweis nennt Weg und verlorene Einstellungen", () => {
+        const { spec, hints } = cimp["pbi-deneb"];
+        const tiles = spec.pages[0].tiles;
+        assert.equal(tiles.length, 6);
+        assert.ok(tiles.every(t => t.visual === "placeholder" && t.engine === "deneb"));
+        assert.deepEqual(tiles.find(t => t.kind === "bars").roles.ac, ["'_Measures'[AC]"]);
+        const h = hints.filter(x => /als Deneb-Chart baut dwg nicht.*mockup-to-powerbi/.test(x));
+        assert.equal(h.length, 6);
+        assert.equal(h.filter(x => /Deneb-Einstellungen nicht übernommen: titleMode, palette\.$/.test(x)).length, 1);
     });
 
     test("Vertrag v4: App-Handy pixelgleich (Tab-Leiste, Chip-Zeile aus), Burger, Ansichten, Wechsel, freie Seite und Kachel", () => {

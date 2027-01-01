@@ -19,8 +19,8 @@ export const USAGE = `dwg fabric list [--workspace <ws>] [--local <Ordner>[;<Ord
   Mit --workspace (Name oder ID): die Berichte und Fabric Apps darin. Nur lesend.
   --local: unter diesen Ordnern den Quellordner jeder Fabric App suchen (rayfin/.deployments.json).`;
 
-/** Item-Arten, die eine Fabric App (Rayfin) sind; der Name im REST ist noch nicht dokumentiert, daher großzügig */
-export const isAppType = t => typeof t === "string" && t !== "OrgApp" && /^(app|fabricapp|rayfinapp|apppreview)$|app$/i.test(t);
+/** Item-Arten, die eine Fabric App (Rayfin) sind: „AppBackend“ (Microsoft Learn, Fabric Apps, source control); die übrigen Namen großzügig für ältere Vorschaustände */
+export const isAppType = t => typeof t === "string" && t !== "OrgApp" && /^(app|fabricapp|rayfinapp|apppreview|appbackend)$|app$/i.test(t);
 
 /** Quellordner einer Fabric App suchen: rayfin/.deployments.json nennt Workspace und Item, sonst rayfin.yml-id = Name */
 export function findLocalApps(roots, wsName, apps, { depth = 3 } = {}) {

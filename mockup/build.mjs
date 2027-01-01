@@ -47,7 +47,7 @@ function esm(text, from) {
 }
 
 /** Golden-Specs des Vertrags (Kitchen tests/mockup/contract.fixtures, ab specVersion 4) */
-export const CONTRACT = ["pbi-quer-ansichten-wechsel", "pbi-handy", "app-quer-burger", "app-handy-chips-aus", "pbi-raster-frei-en"];
+export const CONTRACT = ["pbi-quer-ansichten-wechsel", "pbi-handy", "app-quer-burger", "app-handy-chips-aus", "pbi-raster-frei-en", "pbi-deneb"];
 
 /** Quelle (relativ zum Kitchen-Repo) → Ziele (relativ zu dwg/), optional umgeformt */
 export const FILES = [
