@@ -2,7 +2,7 @@
   "note": "Erzeugt von `dwg mockup build`. Quelle ist das Kitchen-Repo (PowerBI-Kitchen-), nicht von Hand ändern.",
   "kitchen": {
     "branch": "main",
-    "commit": "018de9f28fc27e70ddadb92d779e6dc2f3a5875c",
+    "commit": "76ebc0f1c8989c97daa86701ba52d398e456c489",
     "dirty": false
   },
   "files": {
@@ -33,18 +33,18 @@
     },
     "mockup/vendor/skill/scripts/mockup_spec.py": {
       "from": ".claude/skills/mockup-to-powerbi/scripts/mockup_spec.py",
-      "sourceSha256": "e35456dd31b5465423dbe4e283094525b742246b06bf07181258bdd4578de019",
-      "sha256": "e35456dd31b5465423dbe4e283094525b742246b06bf07181258bdd4578de019"
+      "sourceSha256": "7a6b52126ba5f587c029cd69fd1314ee15c4e309789bf0f2353dfb28529d790d",
+      "sha256": "7a6b52126ba5f587c029cd69fd1314ee15c4e309789bf0f2353dfb28529d790d"
     },
     "mockup/vendor/skill/scripts/mockup_to_pbir.py": {
       "from": ".claude/skills/mockup-to-powerbi/scripts/mockup_to_pbir.py",
-      "sourceSha256": "cdb13ef5e44393ae5f777bb1df54b65ccc808cf4f11476533e97081c39fd476d",
-      "sha256": "cdb13ef5e44393ae5f777bb1df54b65ccc808cf4f11476533e97081c39fd476d"
+      "sourceSha256": "f19f0161ada3b4dccf2abc0c308e3e12b6586e11e7d93cc3a92f0f5cbb59dec8",
+      "sha256": "f19f0161ada3b4dccf2abc0c308e3e12b6586e11e7d93cc3a92f0f5cbb59dec8"
     },
     "mockup/vendor/skill/references/mockup-spec.schema.json": {
       "from": ".claude/skills/mockup-to-powerbi/references/mockup-spec.schema.json",
-      "sourceSha256": "45b1344094590d84d403b6c8725e22adb0d8c5822f7a6a5bc9a75c96c4ceb646",
-      "sha256": "45b1344094590d84d403b6c8725e22adb0d8c5822f7a6a5bc9a75c96c4ceb646"
+      "sourceSha256": "deb96096417ada6d287eb41b5d83a8a3acb670af660af696346f8df146be1014",
+      "sha256": "deb96096417ada6d287eb41b5d83a8a3acb670af660af696346f8df146be1014"
     },
     "mockup/test/contract/pbi-quer-ansichten-wechsel.mockup-spec.json": {
       "from": "tests/mockup/contract.fixtures/pbi-quer-ansichten-wechsel.mockup-spec.json",
@@ -70,6 +70,11 @@
       "from": "tests/mockup/contract.fixtures/pbi-raster-frei-en.mockup-spec.json",
       "sourceSha256": "565e838d1eb42e951a901f4d7c7281294d7887a8e08bccaf7085bfc5e6da621c",
       "sha256": "565e838d1eb42e951a901f4d7c7281294d7887a8e08bccaf7085bfc5e6da621c"
+    },
+    "mockup/test/contract/pbi-deneb.mockup-spec.json": {
+      "from": "tests/mockup/contract.fixtures/pbi-deneb.mockup-spec.json",
+      "sourceSha256": "389003700caac7e757cc2748d061e43cc74902bca5147ed2198ab9f66c2d33f6",
+      "sha256": "389003700caac7e757cc2748d061e43cc74902bca5147ed2198ab9f66c2d33f6"
     }
   }
 }
