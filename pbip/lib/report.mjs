@@ -3,6 +3,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { readZip } from "./zip.mjs";
 import { readModel, resolveField, parseRef } from "./tmdl.mjs";
 import { SCHEMA, newName, objects, queryState, fieldExpr, categoricalFilter, visualContainer, pageJson, textbox, slicerVisual, shape, tileFrame, drillthroughPage, backButton } from "./pbir.mjs";
@@ -86,14 +87,38 @@ export function newReport({ out, name, modelDir, template }) {
     return out;
 }
 
-/** Trägt ein Custom Visual aus einer .pbiviz in den Report ein (ersetzt eine ältere Version). */
-export function registerVisual(reportDir, pbivizFile) {
-    needReport(reportDir);
+/** Inhalt einer .pbiviz: Dateien, Name der Paketdatei und deren JSON (visual, capabilities, content) */
+function readPbiviz(pbivizFile) {
     if (!fs.existsSync(pbivizFile)) { throw new Error(`Datei ${pbivizFile} nicht gefunden.`); }
     const files = readZip(fs.readFileSync(pbivizFile));
     const pkgName = Object.keys(files).find(f => /^resources\/.+\.pbiviz\.json$/.test(f));
     if (!files["package.json"] || !pkgName) { throw new Error(`${pbivizFile} ist keine gültige .pbiviz (package.json oder resources/*.pbiviz.json fehlt).`); }
-    const meta = JSON.parse(files[pkgName].toString("utf8"));
+    return { files, pkgName, meta: JSON.parse(files[pkgName].toString("utf8")) };
+}
+
+/** Mitgelieferte .pbiviz (ChartKitchen, P&L) */
+const PBIVIZ_DIR = fileURLToPath(new URL("../../visuals/pbiviz/", import.meta.url));
+
+/**
+ * Custom Visuals, die die Spec braucht und die im Bericht nicht eingetragen sind, mit der mitgelieferten .pbiviz:
+ * [{ visual, file, guid, displayName, version, meta }]. Liegt keine bei, fehlt file (addPages meldet das wie bisher).
+ */
+export function missingVisuals(reportDir, spec) {
+    const have = Object.keys(registeredVisuals(reportDir));
+    const used = new Set((spec.pages ?? []).flatMap(p => (p.tiles ?? []).map(t => t.visual)));
+    const files = fs.existsSync(PBIVIZ_DIR) ? fs.readdirSync(PBIVIZ_DIR).filter(f => f.endsWith(".pbiviz")).sort() : [];
+    return [...used].filter(v => VISUAL_KINDS[v] && !have.some(g => g.startsWith(VISUAL_KINDS[v]))).map(visual => {
+        const f = files.filter(x => x.startsWith(VISUAL_KINDS[visual])).pop();
+        if (!f) { return { visual }; }
+        const file = path.join(PBIVIZ_DIR, f), { meta } = readPbiviz(file);
+        return { visual, file, guid: meta.visual.guid, displayName: meta.visual.displayName, version: meta.visual.version, meta };
+    });
+}
+
+/** Trägt ein Custom Visual aus einer .pbiviz in den Report ein (ersetzt eine ältere Version). */
+export function registerVisual(reportDir, pbivizFile) {
+    needReport(reportDir);
+    const { files, pkgName, meta } = readPbiviz(pbivizFile);
     const guid = meta.visual.guid;
     const target = path.join(reportDir, "CustomVisuals", guid);
     fs.rmSync(target, { recursive: true, force: true });
@@ -224,17 +249,17 @@ export function registeredVisuals(reportDir) {
     for (const guid of fs.readdirSync(dir)) {
         const f = path.join(dir, guid, "resources", `${guid}.pbiviz.json`);
         if (!fs.existsSync(f)) { continue; }
-        const meta = readJson(f);
-        out[guid] = {
-            version: meta.visual.version,
-            roles: Object.fromEntries(meta.capabilities.dataRoles.map(r => [r.name, r.kind])),
-            max: Object.fromEntries(Object.entries(meta.capabilities.dataViewMappings?.[0]?.conditions?.[0] ?? {}).map(([r, c]) => [r, c.max])),
-            objects: Object.fromEntries(Object.entries(meta.capabilities.objects ?? {}).map(([o, d]) => [o, Object.keys(d.properties ?? {})])),
-            drill: meta.capabilities.drilldown?.roles ?? [],
-        };
+        out[guid] = visualCaps(readJson(f));
     }
     return out;
 }
+const visualCaps = meta => ({
+    version: meta.visual.version,
+    roles: Object.fromEntries(meta.capabilities.dataRoles.map(r => [r.name, r.kind])),
+    max: Object.fromEntries(Object.entries(meta.capabilities.dataViewMappings?.[0]?.conditions?.[0] ?? {}).map(([r, c]) => [r, c.max])),
+    objects: Object.fromEntries(Object.entries(meta.capabilities.objects ?? {}).map(([o, d]) => [o, Object.keys(d.properties ?? {})])),
+    drill: meta.capabilities.drilldown?.roles ?? [],
+});
 
 /**
  * Slicer-Startwerte, Seiten- und Kachelfilter gegen den Datentyp ihrer Spalte prüfen (Spalten, die fehlen, meldet
@@ -272,8 +297,10 @@ export function valueProblems(spec, model) {
  * gerahmter Seiten); trägt eine Seite der Spec den Namen einer fremden Seite, bricht der Lauf vor dem Schreiben ab.
  * report.json, Theme und Bericht-Measures bleiben unverändert (nur neue Bilder kommen als Ressource dazu); die Farben
  * der Spec stehen in den Objekten der neuen Visuals.
+ * `register`: fehlende Custom Visuals der Spec aus visuals/pbiviz mit eintragen (erst beim Schreiben; registered in der Rückgabe).
+ * `dryRun`: alles bauen und prüfen, aber nichts schreiben (dwg pbip plan).
  */
-export function addPages(reportDir, spec, { scale = null, prune = false, specDir = process.cwd(), addOnly = false } = {}) {
+export function addPages(reportDir, spec, { scale = null, prune = false, specDir = process.cwd(), addOnly = false, register = false, dryRun = false } = {}) {
     needReport(reportDir);
     checkSpec(spec);
     const addOnlySource = addOnly ? "--add-only" : addOnlyOf(spec) ? "Spec (deploy.addOnly)" : null;
@@ -284,6 +311,9 @@ export function addPages(reportDir, spec, { scale = null, prune = false, specDir
     const typeProblems = valueProblems(spec, model);
     if (typeProblems.length) { throw new Error(`Werte passen nicht zum Datentyp der Spalte:\n  ${typeProblems.join("\n  ")}`); }
     const visuals = registeredVisuals(reportDir);
+    const toRegister = register ? missingVisuals(reportDir, spec).filter(v => v.file) : [];
+    for (const v of toRegister) { visuals[v.guid] = visualCaps(v.meta); }
+    const registered = toRegister.map(({ displayName, version, guid }) => ({ displayName, version, guid }));
     const warnings = [];
     // Skala je Einheit (2.5b): Bericht-Measures aus der Begleitdatei, nur für Specs mit Notation (sonst keine Gruppen)
     const capsOf = visual => visuals[Object.keys(visuals).find(g => g.startsWith(VISUAL_KINDS[visual] ?? "\u0000"))]?.roles ?? {};
@@ -464,7 +494,18 @@ export function addPages(reportDir, spec, { scale = null, prune = false, specDir
     const pruned = prune ? others.filter(e => e.dwg && e.spec === specMark) : [];
     const stale = others.filter(e => !pruned.includes(e));
 
+    if (addOnly && colors) {
+        warnings.push(`Theme des Berichts bleibt (${addOnlySource}): Farben der Spec stehen nur in den neuen Visuals (Abweichung, Akzent, Schrift)`
+            + `${colors.dataColors ? "; die Datenfarben (nativePalette) setzt dwg nicht, sie gelten nur über ein Theme" : ""}.`);
+    }
+    const replaced = built.filter(b => b.reused).map(b => b.pageId);
+    const prunedList = pruned.map(({ id, name }) => ({ id, name }));
+    if (dryRun) {
+        return { created, warnings, scaleMeasures: (scaled?.measures ?? []).length, stale, pruned: prunedList, images: [], theme: null, addOnly: addOnlySource, replaced, registered };
+    }
+
     // schreiben: die alte Fassung einer Seite erst jetzt ersetzen
+    for (const v of toRegister) { registerVisual(reportDir, v.file); }
     for (const b of built) {
         for (const id of b.same) { fs.rmSync(path.join(pagesDir, id), { recursive: true, force: true }); }
         pagesJson.pageOrder = pagesJson.pageOrder.filter(p => p === b.pageId || !b.same.includes(p));
@@ -480,16 +521,12 @@ export function addPages(reportDir, spec, { scale = null, prune = false, specDir
     // Bilder und Theme-Fragment (RegisteredResources). Nur neue Seiten: das Theme gilt für den ganzen Bericht (auch die
     // alten Seiten), es bleibt; Abweichungsfarben, Akzent und Schrift stehen schon in den Objekten der neuen Visuals
     const written = writeResources(reportDir, resources, colors, { theme: !addOnly });
-    if (addOnly && colors) {
-        warnings.push(`Theme des Berichts bleibt (${addOnlySource}): Farben der Spec stehen nur in den neuen Visuals (Abweichung, Akzent, Schrift)`
-            + `${colors.dataColors ? "; die Datenfarben (nativePalette) setzt dwg nicht, sie gelten nur über ein Theme" : ""}.`);
-    }
     // Bericht-Measures der Skala: neu erzeugte und entfernte Seiten verlieren ihre alten. Nur neue Seiten: die Datei des
     // Berichts nur anfassen, wenn es Measures der Skala gibt oder eigene Seiten ersetzt werden
     const touchExt = !addOnly || (scaled?.measures ?? []).length > 0 || built.some(b => b.reused);
     const measures = touchExt ? writeExtensions(reportDir, [...labels, ...pruned.map(e => e.name)], scaled?.measures ?? []) : 0;
-    return { created, warnings, scaleMeasures: measures, stale, pruned: pruned.map(({ id, name }) => ({ id, name })), images: written.images, theme: written.theme,
-        addOnly: addOnlySource, replaced: built.filter(b => b.reused).map(b => b.pageId) };
+    return { created, warnings, scaleMeasures: measures, stale, pruned: prunedList, images: written.images, theme: written.theme,
+        addOnly: addOnlySource, replaced, registered };
 }
 
 /** Objekte zusammenführen (je Objekt Eigenschaften überlagern), ohne die Spec zu ändern */

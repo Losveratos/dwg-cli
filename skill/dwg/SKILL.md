@@ -318,6 +318,9 @@ node dwg.mjs validate "<Name>.Report"
   Spec ersetzt dwg (zweiter Deploy geht, IDs bleiben); eine fremde gleichnamige Seite bricht vor dem Schreiben ab
   („… stammt nicht von dwg. Andere Seitennamen wählen.“). Dann nicht ohne `--add-only` wiederholen, sondern den Nutzer
   nach einem anderen Seitennamen fragen. Ganzer Ablauf: Ablauf M.
+- Vor dem Schreiben in einen bestehenden Bericht `pbip plan` mit denselben Angaben aufrufen (schreibt nichts, `--json`,
+  Exit 1 mit Grund, wenn es nicht geht). Fehlen ChartKitchen oder P&L im Bericht, `--register` anhängen statt einzeln
+  `pbip register`; `dwg deploy` trägt sie selbst ein.
 - Drill-through-Seiten (`pages[].drillthrough`) werden ausgeblendete Drill-through-Seiten mit `pageBinding` und
   Zurück-Knopf; den Sprung bietet Power BI per Rechtsklick in jedem Visual mit dem Feld an (ChartKitchen: Kategorie und
   Small Multiples, P&L: Kontenschlüssel bzw. erste Ebene, nur mit Interaktionen). In Desktop einmal prüfen.

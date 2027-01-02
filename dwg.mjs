@@ -5,7 +5,7 @@
 //   node dwg.mjs visuals build [--kitchen <PowerBI-Kitchen-Klon>]   Adapter @visuals bauen
 //   node dwg.mjs visuals update [--kitchen <Klon>] [--ref origin/main] [--dry-run] [--commit]   neues Visual-Release einspielen
 //   node dwg.mjs app page --app <Rayfin-App> --spec <app-spec.json> --connector <name> [--model <Y.SemanticModel>]
-//   node dwg.mjs pbip new|register|pages …                         Power-BI-Projekt (siehe dwg pbip)
+//   node dwg.mjs pbip new|register|pages|plan …                    Power-BI-Projekt (siehe dwg pbip)
 //   node dwg.mjs validate [<X.Report> …]                           PBIR gegen die offiziellen Schemas prüfen
 //   node dwg.mjs scale snapshot --spec <app-spec.json> [--report <X.Report>] [--model <Y.SemanticModel>] [--out <datei>]
 //                                                                  gemeinsame Skala je Einheit für Power BI messen
@@ -57,9 +57,10 @@ const HELP = `dwg · eine App-Spec für Fabric App und Power BI
   app page --app <Rayfin-App> --spec <datei> --connector <name> [--model <Y.SemanticModel>]
                                          Seiten in eine Rayfin-App schreiben; Schriften lokal statt Google Fonts,
                                          mit --model auch fabscan.json (Konnektor → Modell für fabscan)
-  pbip new|register|pages …              Power-BI-Projekt erzeugen (dwg pbip ohne Argumente: Hilfe);
+  pbip new|register|pages|plan …         Power-BI-Projekt erzeugen (dwg pbip ohne Argumente: Hilfe);
                                          pages [--prune] nennt Seiten, die nicht in der Spec stehen, --prune entfernt
-                                         davon die von dwg angelegten
+                                         davon die von dwg angelegten; --register trägt fehlende Visuals ein;
+                                         plan: dasselbe wie pages, schreibt nichts
   validate [<X.Report> …]                PBIR gegen die offiziellen Schemas prüfen
   scale snapshot --spec <datei> [--report <X.Report>] [--model <Y.SemanticModel>] [--template <Z.Report>]
                  [--data <datensatz.mjs>] [--out <datei>] [--json] [--strict]

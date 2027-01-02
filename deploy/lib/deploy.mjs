@@ -23,7 +23,7 @@ import { fileURLToPath } from "node:url";
 import { readSpec } from "../../templates/lib/readspec.mjs";
 import { connectorsOf, addOnlyOf } from "../../app/lib/app.mjs";
 import { readModel } from "../../pbip/lib/tmdl.mjs";
-import { pageConflicts, conflictText } from "../../pbip/lib/report.mjs";
+import { pageConflicts, missingVisuals, conflictText } from "../../pbip/lib/report.mjs";
 import { runCheck } from "../../rules/lib/engine.mjs";
 import { PULL_MARKER, readPullMarker, writePullMarker, reportHash } from "../../fabric/pull.mjs";
 
@@ -246,6 +246,10 @@ export async function planDeploy(o, { runner = null } = {}) {
                 const clash = pageConflicts(dir, spec);
                 if (clash.length) { problems.push(`Bericht: nur neue Seiten (${addOnly}). ${conflictText(clash)}`); }
             }
+            // ChartKitchen und P&L, die im Bericht noch fehlen, trägt pbip pages --register ein
+            const reg = missingVisuals(dir, spec);
+            plan.pbip.registers = reg.filter(v => v.file).map(v => ({ displayName: v.displayName, version: v.version }));
+            if (plan.pbip.registers.length) { notes.push(`Bericht: trägt ${plan.pbip.registers.map(v => `${v.displayName} ${v.version}`).join(" und ")} ein (fehlt bisher im Bericht).`); }
             // mit dwg fabric pull geholt: fab import -f ersetzt den Bericht im Workspace durch die lokale Kopie
             await pulledCheck(plan, { dir, name, workspace, runner, problems, notes });
             if (!model) { problems.push("Bericht: --model fehlt (Semantikmodell im Workspace, auf das der Bericht zeigt)."); }
@@ -338,7 +342,7 @@ function steps(plan) {
     }
     if (plan.pbip) {
         const p = plan.pbip;
-        s.push({ id: "pages", title: "Bericht erzeugen", show: shell("node dwg.mjs", ["pbip", "pages", "--report", rel(p.dir), ...specArgs, ...(p.addOnly ? ["--add-only"] : [])]) });
+        s.push({ id: "pages", title: "Bericht erzeugen", show: shell("node dwg.mjs", ["pbip", "pages", "--report", rel(p.dir), ...specArgs, ...(p.addOnly ? ["--add-only"] : []), ...(p.registers?.length ? ["--register"] : [])]) });
         if (plan.schema) { s.push({ id: "schema", title: "PBIR-Schemas", show: shell("node dwg.mjs", ["validate", rel(p.dir)]) }); }
         if (plan.validate && plan.localModel) { s.push({ id: "te", title: "Modell prüfen", show: shell("te", ["validate", "-m", rel(plan.localModel), "--errors-only"]) }); }
         if (plan.pbirValidate) { s.push({ id: "pbir", title: "Bericht prüfen (pbir)", show: shell("pbir", ["validate", rel(p.dir)]) }); }
@@ -568,7 +572,7 @@ async function runSteps(plan, { runner, log, now = () => new Date(), release = n
         if (plan.pbip) {
             const p = plan.pbip;
             step("Bericht erzeugen (pbip pages)");
-            const pg = await must("dwg", ["pbip", "pages", "--report", p.dir, "--spec", plan.specFile, ...(p.addOnly ? ["--add-only"] : [])], "dwg pbip pages");
+            const pg = await must("dwg", ["pbip", "pages", "--report", p.dir, "--spec", plan.specFile, ...(p.addOnly ? ["--add-only"] : []), ...(p.registers?.length ? ["--register"] : [])], "dwg pbip pages");
             log(indent(pg.stdout));
             done.push("pages");
             if (plan.schema) {
