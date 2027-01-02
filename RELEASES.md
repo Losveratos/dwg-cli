@@ -10,8 +10,8 @@ prüft sie bei jedem `npm test` gegen `package.json`, `.claude-plugin/plugin.jso
 |---|---|---|---|
 | dwg cli | 0.2.0 | Preview | Node 20 und 22, `npm test` mit Attrappen für fab, te, pbir, rayfin |
 | dwg Claude-Code-Plugin | 0.2.0 | Preview | Claude Code, Marketplace `dwg-cli` |
-| ChartKitchen byDatenWG | 1.62.0.0 | stabil, nicht in AppSource | Power BI Desktop und Service, dwg-App |
-| P&L Statement byDatenWG | 1.12.0.0 | stabil, nicht in AppSource | Power BI Desktop und Service, dwg-App |
+| ChartKitchen byDatenWG | 1.63.0.0 | stabil, nicht in AppSource | dwg-App, Browser-Harness; Power BI Desktop und Service bis 1.62 |
+| P&L Statement byDatenWG | 1.13.0.0 | stabil, nicht in AppSource | dwg-App, Browser-Harness; Power BI Desktop und Service bis 1.12 |
 | MockupKitchen | 0.15.1 | Beta | Chrome und Edge, `dwg mockup open` und `import --base` |
 | MockupKitchen Live (`mk-live`) | 0.1.2, Runner 0.3.3 | Beta, nur Testkopien | Windows, Power BI Desktop ab August 2026, pbir 0.9.32, Bridge-CLI 0.1.1 |
 | Templates | 47 (24 ChartKitchen, 23 P&L) | | `dwg templates` |

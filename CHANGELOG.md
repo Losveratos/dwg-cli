@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Visuals:** adapter, `.pbiviz` and example reports on ChartKitchen 1.63.0.0 (from 1.62.0.0) and P&L 1.13.0.0 (from 1.12.0.0).
+  Corrections only, no new option, no change to templates or specs. Apps and reports show other numbers where 1.62/1.12
+  were wrong: formulas with blank accounts, FY outlook with a column category, losses in % of revenue (now with a minus),
+  AC plus FC in one month for costs, the variance bridge with new and discontinued categories, Δ panels in small tiles.
+  To update an app, run `app page` again and redeploy; for a report, register the new `.pbiviz`.
 - **Fixes from the Kitchen review (01.01.2027).**
   - `fabric list` recognises Fabric Apps by their documented item type `AppBackend`; before, the app list stayed empty.
   - `fabric pull --update` also compares the semantic model (`modelHash` in `.dwg-fabric-pull.json`, `modelChanged` in

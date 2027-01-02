@@ -22,8 +22,8 @@ ist immer der Lizenztext des jeweiligen Herstellers in der genannten Version.
 |---|---|---|---|---|---|
 | dwg cli | 0.2.0 | MIT | ja | Kern: check, app page, pbip pages, validate, deploy | – |
 | MockupKitchen | 0.15.1 | MIT (Repo PowerBI-Kitchen) | ja | Skizze, Export `mockup-spec.json` | – |
-| ChartKitchen byDatenWG | 1.62.0.0 | Apache 2.0 laut `package.json`, MIT laut Repo-`LICENSE` (offen, siehe unten) | ja | Visual im Bericht und in der App | – |
-| P&L Statement byDatenWG | 1.12.0.0 | MIT | ja | Visual im Bericht und in der App | – |
+| ChartKitchen byDatenWG | 1.63.0.0 | Apache 2.0 laut `package.json`, MIT laut Repo-`LICENSE` (offen, siehe unten) | ja | Visual im Bericht und in der App | – |
+| P&L Statement byDatenWG | 1.13.0.0 | MIT | ja | Visual im Bericht und in der App | – |
 | Fabric CLI `fab` (ms-fabric-cli) | getestet 1.x, aktuell 1.9.0 | MIT (Microsoft) | ja | `dwg deploy`: IDs, Import, Rebind, Refresh; `dwg fabric serve` | Bericht von Hand importieren |
 | Rayfin CLI (`@microsoft/rayfin-cli`) | aus `node_modules` der App | MIT (Microsoft, npm) | ja; Fabric Apps selbst nach Microsoft-Bedingungen | `rayfin up` | keine Fabric App |
 | Power BI Desktop Bridge CLI | 0.1.1 (Live) | MIT (Microsoft) | ja | nur Mockup Live | kein Live-Modus |
