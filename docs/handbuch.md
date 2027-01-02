@@ -204,6 +204,18 @@ bleibt unberührt:
   (`nativePalette`) gelten nur über ein Theme, dwg setzt sie dann nicht und sagt es als Hinweis.
 - Mit `--prune` zusammen geht es nicht.
 
+`--register` trägt ChartKitchen und P&L Statement aus `visuals/pbiviz` gleich mit ein, wenn die Spec sie braucht und der
+Bericht sie noch nicht hat. Das ist dann die einzige Änderung an `report.json`; schon eingetragene Visuals behalten ihre
+Version (heben: `pbip register`). `dwg deploy` macht das von selbst und nennt es im Plan.
+
+**`dwg pbip plan`** nimmt dieselben Angaben wie `pages`, schreibt aber nichts: neue und ersetzte Seiten, was bleibt,
+einzutragende Visuals, Hinweise und bei einem Problem den Grund. Exit 0 heißt geht, 1 heißt geht nicht. Mit `--json` liest
+MockupKitchen den Plan (Ziel „In mein Power-BI-Projekt“).
+
+```bash
+node dwg.mjs pbip plan --report "Vertrieb.Report" --spec mockup/app-spec.json --add-only --register
+```
+
 Trägt die App-Spec `"deploy": { "addOnly": true }` (schreibt `mockup import`, wenn MockupKitchen `meta.addOnly`
 exportiert), gilt das auch ohne Flag, in `pbip pages`, `deploy` und `app page`. `dwg deploy` prüft die Seitennamen
 schon im Plan.

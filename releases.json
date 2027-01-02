@@ -11,7 +11,7 @@
       "testedWith": ["Browser-Harness", "Power BI Desktop und Service bis 1.62", "dwg-App über den Adapter @dwg/visuals"], "notes": "Nicht in AppSource: im Tenant braucht es die Einstellung für SDK-Visuals." },
     { "id": "pnl", "name": "P&L Statement byDatenWG", "version": "1.13.0.0", "status": "stable", "repo": "Losveratos/PowerBI-Kitchen-", "source": "visuals/dist/BUILD.json", "license": "MIT",
       "testedWith": ["Browser-Harness", "Power BI Desktop und Service bis 1.12", "dwg-App über den Adapter @dwg/visuals"], "notes": "Nicht in AppSource: im Tenant braucht es die Einstellung für SDK-Visuals." },
-    { "id": "mockupkitchen", "name": "MockupKitchen byDatenWG", "version": "0.15.1", "status": "beta", "repo": "Losveratos/PowerBI-Kitchen-", "source": "assets/mockup/CHANGELOG.md", "license": "MIT",
+    { "id": "mockupkitchen", "name": "MockupKitchen byDatenWG", "version": "0.18.0", "status": "beta", "repo": "Losveratos/PowerBI-Kitchen-", "source": "assets/mockup/CHANGELOG.md", "license": "MIT",
       "testedWith": ["Chrome und Edge (File System Access API)", "dwg mockup open / import --base"] },
     { "id": "mockup-live", "name": "MockupKitchen Live (mk-live)", "version": "0.1.2", "status": "beta", "repo": "Losveratos/PowerBI-Kitchen-", "source": "mockup-live/BETA.md", "license": "MIT",
       "testedWith": ["Windows 10/11", "Power BI Desktop ab August 2026 (Store), zuletzt am echten Desktop 29.11.2026", "pbir 0.9.32", "Bridge-CLI 0.1.1"], "notes": "Runner 0.3.3. Braucht pbir (nur nicht-kommerziell lizenziert). Nur für Testkopien." }

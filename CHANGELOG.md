@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **`dwg pbip plan` and `pbip pages --register` (02.01.2027).** `pbip plan` takes the same arguments as `pbip pages`, writes
+  nothing and says what would happen: new and replaced pages, pages that stay, visuals to register, hints and the reason
+  if it can't be done (`--json`; exit 0 = works, 1 = does not). `pages --register` also registers ChartKitchen and
+  P&L Statement from `visuals/pbiviz` if the spec needs them and the report lacks them; registered versions stay as they
+  are. `dwg deploy` does this by itself and names it in the plan (`plan.pbip.registers`); before, a deploy into a report
+  without these visuals stopped. MockupKitchen 0.18 uses both for "Into my Power BI project".
+  Tests: `pbip/test/unit.mjs`, `deploy/test/deploy.mjs`.
+
 - **Visuals:** adapter, `.pbiviz` and example reports on ChartKitchen 1.63.0.0 (from 1.62.0.0) and P&L 1.13.0.0 (from 1.12.0.0).
   Corrections only, no new option, no change to templates or specs. Apps and reports show other numbers where 1.62/1.12
   were wrong: formulas with blank accounts, FY outlook with a column category, losses in % of revenue (now with a minus),

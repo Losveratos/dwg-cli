@@ -266,6 +266,31 @@ test("Abbruch von pbip pages lässt den Bericht unverändert, validate danach gr
     assert.equal(r.status, 0, r.stdout + r.stderr);
 });
 
+test("--register trägt fehlende Visuals ein, plan schreibt nichts", () => {
+    const d = reportCopy();
+    const rj = path.join(d, "definition", "report.json");
+    fs.rmSync(path.join(d, "CustomVisuals"), { recursive: true, force: true });
+    const j = readJson(rj); j.resourcePackages = (j.resourcePackages ?? []).filter(p => p.type !== "CustomVisual"); fs.writeFileSync(rj, JSON.stringify(j, null, 2));
+    const files = () => fs.readdirSync(d, { recursive: true }).filter(f => fs.statSync(path.join(d, f)).isFile()).sort().map(f => `${f}:${fs.readFileSync(path.join(d, f), "utf8")}`).join("\n");
+    const before = files();
+    const specFile = path.join(path.dirname(d), "spec.json"); fs.writeFileSync(specFile, JSON.stringify(SPEC));
+    const cli = (...a) => spawnSync(process.execPath, [path.join(ROOT, "dwg.mjs"), "pbip", ...a], { encoding: "utf8" });
+    // ohne --register: Grund statt Abbruch mitten im Schreiben
+    const no = cli("plan", "--report", d, "--spec", specFile, "--json");
+    assert.equal(no.status, 1); assert.match(JSON.parse(no.stdout).problems[0], /nicht eingetragen/);
+    const yes = cli("plan", "--report", d, "--spec", specFile, "--register", "--add-only", "--json"), p = JSON.parse(yes.stdout);
+    assert.equal(yes.status, 0, yes.stderr);
+    assert.deepEqual(p.pages.map(x => x.state), ["new", "new", "new"]);
+    assert.deepEqual(p.registers.map(x => x.displayName.split(" ")[0]), ["ChartKitchen"]);
+    assert.equal(files(), before);
+    const w = cli("pages", "--report", d, "--spec", specFile, "--register", "--add-only");
+    assert.equal(w.status, 0, w.stderr); assert.match(w.stdout, /Visual eingetragen: ChartKitchen/);
+    assert.ok(readJson(rj).resourcePackages.some(x => x.type === "CustomVisual" && x.name.startsWith("chartKitchenByDatenWG")));
+    // zweiter Plan: eigene Seiten werden ersetzt, nichts mehr einzutragen
+    const again = JSON.parse(cli("plan", "--report", d, "--spec", specFile, "--register", "--add-only", "--json").stdout);
+    assert.deepEqual(again.pages.map(x => x.state), ["replace", "replace", "replace"]); assert.deepEqual(again.registers, []);
+});
+
 test("--add-only: nur neue Seiten; eigene Seiten aus derselben Spec ersetzt der zweite Lauf, fremde nie (MockupKitchen, Bestehendes Projekt)", () => {
     const d = reportCopy();
     const pagesDir = path.join(d, "definition", "pages");
